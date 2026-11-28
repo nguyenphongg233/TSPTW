@@ -225,14 +225,15 @@ def convert_all(raw_dir="data/lit_raw", out_root="data/lit_inp"):
 
 
 def _solve_one_task(task):
-    suite, inst, n_orig, bks_cost, inp_path, out_dir, time_limit = task
+    suite, inst, n_orig, bks_cost, inp_path, out_dir, log_dir, time_limit, alns_only = task
     alns_out = os.path.join(out_dir, "alns", suite, f"{inst}.out")
     gvns_out = os.path.join(out_dir, "gvns", suite, f"{inst}.out")
+    alns_log = os.path.join(log_dir, suite, f"{inst}.log")
 
-    # 1. Chạy ALNS
+    # 1. Chạy ALNS (kèm ghi log riêng cho từng bài)
     t0 = time.perf_counter()
     subprocess.run(
-        ["./build/tsptw", inp_path, alns_out, "alns", "-t", str(time_limit)],
+        ["./build/tsptw", inp_path, alns_out, "alns", "-t", str(time_limit), "--log", alns_log],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         check=False,
@@ -245,15 +246,29 @@ def _solve_one_task(task):
         if toks:
             alns_feas, alns_cost, _ = evaluate_inp_route(inp_path, toks[1:])
 
-    # 2. Chạy GVNS Baseline
-    t0 = time.perf_counter()
-    subprocess.run(
-        ["./baseline/build/gvns_baseline", inp_path, gvns_out, "-t", str(time_limit)],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
-    gvns_time = time.perf_counter() - t0
+    alns_ttb = alns_time
+    if os.path.exists(alns_log):
+        with open(alns_log, "r", encoding="utf-8") as lf:
+            for line in lf:
+                if "Time To Best (TTB) =" in line:
+                    try:
+                        part = line.split("Time To Best (TTB) =")[1].strip().split("s")[0]
+                        alns_ttb = float(part)
+                    except ValueError:
+                        pass
+
+    # 2. Chạy GVNS Baseline (hoặc tái sử dụng file .out đã có nếu --alns-only)
+    gvns_time = 1.0
+    if not (alns_only and os.path.exists(gvns_out)):
+        t0 = time.perf_counter()
+        subprocess.run(
+            ["./baseline/build/gvns_baseline", inp_path, gvns_out, "-t", str(time_limit)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        gvns_time = time.perf_counter() - t0
+
     gvns_feas, gvns_cost = False, 0
     if os.path.exists(gvns_out):
         with open(gvns_out, "r", encoding="utf-8") as f:
@@ -274,18 +289,22 @@ def _solve_one_task(task):
         "alns_cost": alns_cost if alns_feas else 0,
         "alns_gap": ((alns_cost - bks_cost) * 100.0 / bks_cost) if (alns_feas and bks_cost > 0) else None,
         "alns_time": alns_time,
+        "alns_ttb": alns_ttb,
     }
 
 
-def run_lit_benchmark(mode="closed", time_limit=1.0, workers=0, filter_suite="all"):
+def run_lit_benchmark(mode="closed", time_limit=1.0, workers=0, filter_suite="all", alns_only=False):
     ref_csv = "data/lit_inp/lit_bks_reference.csv"
     if not os.path.exists(ref_csv):
         convert_all()
 
+    t_tag = f"{int(time_limit)}s" if float(time_limit).is_integer() else f"{time_limit}s"
     out_dir = f"data/output/lit_{mode}"
+    log_dir = f"results/logs_lit_{mode}_{t_tag}"
     for suite_name, _, _ in SUITES:
         os.makedirs(os.path.join(out_dir, "alns", suite_name), exist_ok=True)
         os.makedirs(os.path.join(out_dir, "gvns", suite_name), exist_ok=True)
+        os.makedirs(os.path.join(log_dir, suite_name), exist_ok=True)
 
     tasks = []
     with open(ref_csv, "r", encoding="utf-8") as f:
@@ -297,12 +316,12 @@ def run_lit_benchmark(mode="closed", time_limit=1.0, workers=0, filter_suite="al
             n_orig = int(row["n_orig"])
             bks_cost = int(row["bks_closed_cost"]) if mode == "closed" else int(row["bks_open_cost"])
             inp_path = os.path.join("data/lit_inp", mode, suite, f"{inst}.inp")
-            tasks.append((suite, inst, n_orig, bks_cost, inp_path, out_dir, time_limit))
+            tasks.append((suite, inst, n_orig, bks_cost, inp_path, out_dir, log_dir, time_limit, alns_only))
 
     if workers <= 0:
         workers = os.cpu_count() or 8
 
-    print(f"[Lit Benchmark] Mode={mode} | Cases={len(tasks)} | TimeLimit={time_limit}s/solver | Workers={workers}")
+    print(f"[Lit Benchmark] Mode={mode} | Cases={len(tasks)} | TimeLimit={time_limit}s | Workers={workers} | ALNSOnly={alns_only} | Logs='{log_dir}'")
     t_start = time.perf_counter()
 
     results = []
@@ -320,23 +339,26 @@ def run_lit_benchmark(mode="closed", time_limit=1.0, workers=0, filter_suite="al
 
     os.makedirs("results", exist_ok=True)
     csv_out = f"results/lit_{mode}_benchmark_results.csv"
-    with open(csv_out, "w", encoding="utf-8", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow([
-            "suite", "instance", "n_customers", "bks_cost",
-            "gvns_feasible", "gvns_cost", "gvns_gap_pct", "gvns_time_sec",
-            "alns_feasible", "alns_cost", "alns_gap_pct", "alns_time_sec",
-        ])
-        for r in results:
+    csv_tagged = f"results/lit_{mode}_{t_tag}_benchmark_results.csv"
+    for target_csv in (csv_out, csv_tagged):
+        with open(target_csv, "w", encoding="utf-8", newline="") as f:
+            writer = csv.writer(f)
             writer.writerow([
-                r["suite"], r["instance"], r["n_orig"], r["bks"],
-                r["gvns_feas"], r["gvns_cost"],
-                f"{r['gvns_gap']:.4f}" if r["gvns_gap"] is not None else "",
-                f"{r['gvns_time']:.4f}",
-                r["alns_feas"], r["alns_cost"],
-                f"{r['alns_gap']:.4f}" if r["alns_gap"] is not None else "",
-                f"{r['alns_time']:.4f}",
+                "suite", "instance", "n_customers", "bks_cost",
+                "gvns_feasible", "gvns_cost", "gvns_gap_pct", "gvns_time_sec",
+                "alns_feasible", "alns_cost", "alns_gap_pct", "alns_time_sec", "alns_ttb_sec",
             ])
+            for r in results:
+                writer.writerow([
+                    r["suite"], r["instance"], r["n_orig"], r["bks"],
+                    r["gvns_feas"], r["gvns_cost"],
+                    f"{r['gvns_gap']:.4f}" if r["gvns_gap"] is not None else "",
+                    f"{r['gvns_time']:.4f}",
+                    r["alns_feas"], r["alns_cost"],
+                    f"{r['alns_gap']:.4f}" if r["alns_gap"] is not None else "",
+                    f"{r['alns_time']:.4f}",
+                    f"{r['alns_ttb']:.4f}",
+                ])
 
     print("\n" + "=" * 102)
     print(f"{'Suite':<24} | {'Cases':<5} | {'GVNS Feas':<10} | {'GVNS Opt/BKS':<12} | {'GVNS Gap%':<10} | {'ALNS Feas':<10} | {'ALNS Opt/BKS':<12} | {'ALNS Gap%':<10}")
@@ -367,11 +389,19 @@ def main():
     parser.add_argument("-t", "--time", type=float, default=1.0, help="Time limit per instance per solver (seconds)")
     parser.add_argument("-j", "--workers", type=int, default=0, help="Parallel worker count")
     parser.add_argument("--suite", default="all", help="Filter suite: all, Dumas, GendreauDumasExtended, OhlmannThomas")
+    parser.add_argument("--alns-only", action="store_true", help="Only run ALNS (reuse cached GVNS .out if present)")
     args = parser.parse_args()
 
-    convert_all()
+    if not os.path.exists("data/lit_inp/lit_bks_reference.csv"):
+        convert_all()
     if not args.convert_only:
-        run_lit_benchmark(mode=args.mode, time_limit=args.time, workers=args.workers, filter_suite=args.suite)
+        run_lit_benchmark(
+            mode=args.mode,
+            time_limit=args.time,
+            workers=args.workers,
+            filter_suite=args.suite,
+            alns_only=args.alns_only,
+        )
 
 
 if __name__ == "__main__":

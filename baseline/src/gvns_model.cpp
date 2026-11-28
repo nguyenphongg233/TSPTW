@@ -147,4 +147,4 @@ void apply1ShiftMove(std::vector<int> &tour, int fromPos, int toPos) noexcept {
     tour[toPos] = movedNode;
 }
 
-} // namespace baseline
+}

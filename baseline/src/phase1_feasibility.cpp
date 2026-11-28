@@ -112,7 +112,6 @@ int64_t Phase1Feasibility::runPenaltyLocalSearch(std::vector<int> &tour,
         const int savedVSize = vSize;
         const int savedSSize = sSize;
 
-        // (a) Dịch các đỉnh đang vi phạm (U) về phía đầu tuyến (backward)
         while (keepStage && vSize > 0) {
             if ((++stepCounter & 31) == 0 && timer.elapsedSeconds() >= timeLimitSec) {
                 keepStage = false;
@@ -151,7 +150,6 @@ int64_t Phase1Feasibility::runPenaltyLocalSearch(std::vector<int> &tour,
             }
         }
 
-        // (b) Dịch các đỉnh đang thỏa mãn (F) về phía cuối tuyến (forward)
         while (keepStage && sSize > 0) {
             if ((++stepCounter & 31) == 0 && timer.elapsedSeconds() >= timeLimitSec) {
                 keepStage = false;
@@ -193,14 +191,11 @@ int64_t Phase1Feasibility::runPenaltyLocalSearch(std::vector<int> &tour,
         if (!keepStage || bestPenalty == 0) break;
         if (timer.elapsedSeconds() >= timeLimitSec) break;
 
-        // Khôi phục kích thước tập như trong TSPTWCons::local() nếu vòng trên chưa cải thiện
         if (vSize == 0 && sSize == 0) {
             vSize = savedVSize;
             sSize = savedSSize;
         }
 
-        // (c) Dịch các đỉnh đang vi phạm (U) về phía cuối tuyến (forward)
-        // [Sửa lỗi dòng 296 của tsptwcons.cpp: this-this>unfeasibleSize -> violatedPositions_[vSize]]
         while (keepStage && vSize > 0) {
             if ((++stepCounter & 31) == 0 && timer.elapsedSeconds() >= timeLimitSec) {
                 keepStage = false;
@@ -239,7 +234,6 @@ int64_t Phase1Feasibility::runPenaltyLocalSearch(std::vector<int> &tour,
             }
         }
 
-        // (d) Dịch các đỉnh đang thỏa mãn (F) về phía đầu tuyến (backward)
         while (keepStage && sSize > 0) {
             if ((++stepCounter & 31) == 0 && timer.elapsedSeconds() >= timeLimitSec) {
                 keepStage = false;
@@ -349,4 +343,4 @@ RouteSolution Phase1Feasibility::construct(std::mt19937 &rng,
     return bestCand;
 }
 
-} // namespace baseline
+}

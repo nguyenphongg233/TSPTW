@@ -12,7 +12,6 @@ namespace baseline {
 
 namespace {
 
-// Phép nhiễu VNS Shaking (tương ứng `VNS::disturb` trong `vns.cpp`, đã sửa lỗi dùng vị trí thay vì đỉnh)
 void shakeFeasibleSolution(const Instance &inst,
                            RouteSolution &sol,
                            int level,
@@ -27,7 +26,7 @@ void shakeFeasibleSolution(const Instance &inst,
     for (int step = 0; step < numPerturbations; step++) {
         candidateTargets.clear();
         const int fromPos = posDist(rng);
-        const int movedNode = sol.tour[fromPos]; // Sửa lỗi gốc vns.cpp:97,108 (dùng mã đỉnh thay vì vị trí)
+        const int movedNode = sol.tour[fromPos];
 
         for (int toPos = fromPos - 1; toPos >= 1; toPos--) {
             if (!inst.isCompatible(movedNode, sol.tour[toPos])) {
@@ -48,7 +47,6 @@ void shakeFeasibleSolution(const Instance &inst,
             const int pick = static_cast<int>(rng() % static_cast<uint32_t>(poolSize));
             const int toPos = candidateTargets[pick];
             if (Local1Shift::isShiftFeasible(inst, sol, fromPos, toPos)) {
-                // Tính deltaCost chuẩn xác cho phép dịch chuyển khả thi
                 const int uPrev = sol.tour[fromPos - 1];
                 const int64_t savingRemove = (fromPos < n)
                     ? (static_cast<int64_t>(inst.travel(uPrev, movedNode))
@@ -88,7 +86,6 @@ void runPhase2VNS(const Instance &inst,
                   std::mt19937 &rng,
                   const WallTimer &timer,
                   std::vector<int> &scratchTargets) {
-    // Tối ưu cục bộ ban đầu trước khi vào vòng VNS
     vnd.improve(sol, rng, timer, cfg.timeLimitSec);
 
     int level = 1;
@@ -113,7 +110,7 @@ void runPhase2VNS(const Instance &inst,
     }
 }
 
-} // namespace
+}
 
 RouteSolution solveGVNS(const Instance &inst,
                         const GVNSConfig &cfg,
@@ -155,7 +152,6 @@ RouteSolution solveGVNS(const Instance &inst,
             runPhase2VNS(inst, cand, vnd, cfg, rng, timer, scratchTargets);
         }
 
-        // Đánh giá lại đầy đủ để đảm bảo an toàn tuyệt đối
         evaluateFullRoute(inst, cand, true);
 
         bool updatedBest = false;
@@ -189,4 +185,4 @@ RouteSolution solveGVNS(const Instance &inst,
     return bestSol;
 }
 
-} // namespace baseline
+}

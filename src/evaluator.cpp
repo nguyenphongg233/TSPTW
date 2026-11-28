@@ -3,7 +3,7 @@
 
 bool isValidPermutation(const Problem& problem, const std::vector<int>& route){
     int n = problem.n;
-    if(route.size() != n)return false;
+    if(static_cast<int>(route.size()) != n)return false;
     std :: vector<bool> isExist (n);
     for(int i = 0;i < (int)route.size();i++){
         if(route[i] < 1 || route[i] > n)return false;
@@ -15,7 +15,7 @@ bool isValidPermutation(const Problem& problem, const std::vector<int>& route){
 
 EvalResult evaluateRoute(const Problem& problem,const std::vector<int>& route,bool checkPermutation,std::vector<int64_t>* fillFinishTime){
     if(checkPermutation && !isValidPermutation(problem,route))return EvalResult(0,0,0,-1);
-    if(route.size() != problem.n)return EvalResult(0,0,0,-1);
+    if(static_cast<int>(route.size()) != problem.n)return EvalResult(0,0,0,-1);
 
     if(fillFinishTime != nullptr) fillFinishTime -> resize(problem.n);
 

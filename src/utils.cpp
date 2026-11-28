@@ -12,10 +12,6 @@
 #include <vector>
 
 Problem generateTestCase(int n, const TestGenConfig& cfg, Solution* outPlantedSol) {
-    // 1. Assign random coord, random serving time for each customer
-    // 2. Generate semi-greedy random route (plantedRoute)
-    // 3. Calculate feasible [e, l] around plantedRoute
-
     Problem p(n);
     if (n <= 0) return p;
 

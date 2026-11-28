@@ -15,15 +15,16 @@
 #include <thread>
 #include <vector>
 
-// Giải 1 bài toán theo tên thuật toán ("heuristic" hoặc "alns") và giới hạn thời gian
 Solution solveInstance(const Problem& problem,
                        const std::string& solverName = "heuristic",
                        const std::string& logPath = "",
-                       double customTimeLimit = -1.0) {
+                       double customTimeLimit = -1.0,
+                       const SolverConfig& baseCfg = SolverConfig{}) {
     if (solverName == "heuristic") {
-        return buildInitialSolution(problem);
+        double initLimit = (customTimeLimit > 0.0) ? customTimeLimit : 2.0;
+        return buildInitialSolution(problem, baseCfg.seed, initLimit);
     }
-    SolverConfig cfg;
+    SolverConfig cfg = baseCfg;
     if (customTimeLimit > 0.0) {
         cfg.timeLimitSec = customTimeLimit;
     } else if (problem.n <= 50) {
@@ -39,7 +40,9 @@ Solution solveInstance(const Problem& problem,
 void benchmark(const std::string& mode = "all",
                const std::string& solverName = "heuristic",
                double customTimeLimit = -1.0,
-               int numThreads = 0) {
+               int numThreads = 0,
+               const SolverConfig& baseCfg = SolverConfig{},
+               const std::string& customCsvTag = "") {
     std::string inDir = "data/input/";
     std::string outDir = "data/output/" + solverName + "/";
     std::string resDir = "results/";
@@ -51,11 +54,9 @@ void benchmark(const std::string& mode = "all",
         std::filesystem::create_directories(logDir);
     }
 
-    // Small testcases:
     std::vector<int> nC = {10, 20, 50};
     std::vector<std::string> nT = {"01", "02", "03", "04", "05", "06", "07", "08", "09", "10"};
 
-    // Big testcases:
     std::vector<int> bnC = {200, 500, 1000};
     std::vector<std::string> type = {"tight", "med", "wide"};
     std::vector<std::string> bnT = {"01", "02", "03", "04", "05"};
@@ -139,7 +140,7 @@ void benchmark(const std::string& mode = "all",
 
             Timer timer;
             std::string logPath = (solverName == "alns") ? (logDir + tc.name + ".log") : "";
-            Solution sol = solveInstance(problem, solverName, logPath, customTimeLimit);
+            Solution sol = solveInstance(problem, solverName, logPath, customTimeLimit, baseCfg);
             double elapsed = timer.elapsedSeconds();
 
             evaluateSolution(problem, sol, true);
@@ -178,8 +179,10 @@ void benchmark(const std::string& mode = "all",
 
     double wallElapsed = wallTimer.elapsedSeconds();
 
-    // Ghi file CSV theo đúng thứ tự chuẩn của cases
-    std::string csvPath = resDir + solverName + "_benchmark_results.csv";
+    std::string csvName = customCsvTag.empty()
+        ? (solverName + "_benchmark_results.csv")
+        : (customCsvTag + "_benchmark_results.csv");
+    std::string csvPath = resDir + csvName;
     std::ofstream csvOut(csvPath);
     csvOut << "instance,n,group,feasible,travel_cost,completion_time,runtime_sec\n";
 
@@ -219,9 +222,11 @@ void benchmark(const std::string& mode = "all",
 }
 
 int main(int argc, char* argv[]) {
-    // Tách cờ -t / --time <seconds> và -j / --threads <num_threads>
     double customTimeLimit = -1.0;
     int numThreads = 0;
+    std::string customLogPath;
+    std::string customCsvTag;
+    SolverConfig baseCfg;
     std::vector<std::string> args;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -229,6 +234,41 @@ int main(int argc, char* argv[]) {
             customTimeLimit = std::stod(argv[++i]);
         } else if ((a == "-j" || a == "--threads") && i + 1 < argc) {
             numThreads = std::stoi(argv[++i]);
+        } else if (a == "--log" && i + 1 < argc) {
+            customLogPath = argv[++i];
+        } else if (a == "--tag" && i + 1 < argc) {
+            customCsvTag = argv[++i];
+        } else if (a == "--seed" && i + 1 < argc) {
+            baseCfg.seed = static_cast<uint32_t>(std::stoul(argv[++i]));
+        } else if (a == "--no-ls") {
+            baseCfg.useLocalSearch = false;
+        } else if (a == "--no-adaptive") {
+            baseCfg.useAdaptiveWeights = false;
+        } else if (a == "--no-random") {
+            baseCfg.enableRandomRemoval = false;
+        } else if (a == "--no-worst") {
+            baseCfg.enableWorstRemoval = false;
+        } else if (a == "--with-worst") {
+            baseCfg.enableWorstRemoval = true;
+        } else if (a == "--no-segment") {
+            baseCfg.enableSegmentRemoval = false;
+        } else if (a == "--no-related") {
+            baseCfg.enableRelatedRemoval = false;
+        } else if (a == "--no-elite-edge") {
+            baseCfg.enableEliteEdgeRemoval = false;
+        } else if (a == "--no-elite") {
+            baseCfg.useElitePool = false;
+            baseCfg.enableEliteEdgeRemoval = false;
+        } else if (a == "--no-waiting") {
+            baseCfg.enableWaitingRemoval = false;
+        } else if (a == "--with-waiting") {
+            baseCfg.enableWaitingRemoval = true;
+        } else if (a == "--no-greedy") {
+            baseCfg.enableGreedyInsertion = false;
+        } else if (a == "--no-regret2") {
+            baseCfg.enableTwoRegret = false;
+        } else if (a == "--no-regret3") {
+            baseCfg.enableThreeRegret = false;
         } else {
             args.push_back(a);
         }
@@ -251,15 +291,15 @@ int main(int argc, char* argv[]) {
         if (args.size() >= 4 && customTimeLimit < 0.0) {
             customTimeLimit = std::stod(args[3]);
         }
-        benchmark(mode, solverName, customTimeLimit, numThreads);
+        benchmark(mode, solverName, customTimeLimit, numThreads, baseCfg, customCsvTag);
         return 0;
     }
 
     if (args.empty()) {
         std::cerr << "Usage:\n"
                   << "  1. Generate dataset: " << argv[0] << " --gen [output_dir]\n"
-                  << "  2. Run benchmark:    " << argv[0] << " --bench [all|small|big] [heuristic|alns] [-t <sec>] [-j <threads>]\n"
-                  << "  3. Solve instance:   " << argv[0] << " <input.inp> [output.out] [heuristic|alns] [-t <sec>]\n";
+                  << "  2. Run benchmark:    " << argv[0] << " --bench [all|small|big] [heuristic|alns] [-t <sec>] [-j <threads>] [--seed <u32>] [--no-ls] [--no-adaptive] [--no-related] [--no-elite]\n"
+                  << "  3. Solve instance:   " << argv[0] << " <input.inp> [output.out] [heuristic|alns] [-t <sec>] [--log <file.log>] [--seed <u32>]\n";
         return 1;
     }
 
@@ -281,9 +321,20 @@ int main(int argc, char* argv[]) {
     std::cerr << "[Info] Loaded N = " << problem.n << " from '" << inputFile
               << "' in " << timer.elapsedSeconds() << "s\n";
 
-    std::filesystem::create_directories("results/logs");
-    std::string singleLog = (solverName == "alns") ? "results/logs/last_run.log" : "";
-    Solution sol = solveInstance(problem, solverName, singleLog, customTimeLimit);
+    std::string singleLog;
+    if (solverName == "alns") {
+        if (!customLogPath.empty()) {
+            auto parentDir = std::filesystem::path(customLogPath).parent_path();
+            if (!parentDir.empty()) {
+                std::filesystem::create_directories(parentDir);
+            }
+            singleLog = customLogPath;
+        } else {
+            std::filesystem::create_directories("results/logs");
+            singleLog = "results/logs/last_run.log";
+        }
+    }
+    Solution sol = solveInstance(problem, solverName, singleLog, customTimeLimit, baseCfg);
     sol.debug();
 
     if (!outputFile.empty()) {

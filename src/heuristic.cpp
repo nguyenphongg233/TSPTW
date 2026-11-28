@@ -394,7 +394,7 @@ Solution runInsertionWithOrder(const Problem &problem,
     return sol;
 }
 
-} // namespace
+}
 
 Solution greedyInsertion(const Problem &problem, uint32_t seed) {
     int n = problem.n;
@@ -451,7 +451,7 @@ Solution greedyInsertion(const Problem &problem, uint32_t seed) {
     return runInsertionWithOrder(problem, randOrder, 0, seed);
 }
 
-Solution buildInitialSolution(const Problem &problem, uint32_t baseSeed) {
+Solution buildInitialSolution(const Problem &problem, uint32_t baseSeed, double maxInitTimeSec) {
     Solution bestSol = nearestFeasibleNeighbor(problem, 0);
 
     Solution insSol = greedyInsertion(problem, 0);
@@ -463,7 +463,7 @@ Solution buildInitialSolution(const Problem &problem, uint32_t baseSeed) {
     Timer t0;
     std::mt19937 seedGen(baseSeed);
 
-    while (id < 500 && !t0.isTimeUp(2.0) && !bestSol.feasible) {
+    while (id < 500 && !t0.isTimeUp(maxInitTimeSec) && !bestSol.feasible) {
         id++;
         uint32_t currentSeed = seedGen();
         if (currentSeed == 0) currentSeed = static_cast<uint32_t>(id);

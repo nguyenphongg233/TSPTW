@@ -8,14 +8,12 @@
 namespace baseline {
 
 /**
- * Tham số cấu hình của thuật toán GVNS (da Silva & Urrutia, 2010):
- * - levelMax      : Bậc nhiễu tối đa của VNS Pha 2 (mặc định trong bài báo = 8).
- * - iterPerLevel  : Số lần lặp không cải thiện trước khi tăng `level` (mặc định bài báo = 30).
- * - maxStarts     : Số vòng Multi-start GVNS (bài báo dùng 30 vòng nếu không giới hạn thời gian;
- *                   nếu chạy theo ngân sách thời gian cố định `runUntilTimeLimit = true`,
- *                   thuật toán lặp Multi-start liên tục cho đến hết `timeLimitSec`).
- * - timeLimitSec  : Giới hạn thời gian tối đa cho 1 instance (mặc định 3.0 giây để so công bằng với ALNS).
- * - seed          : Hạt giống ngẫu nhiên (mặc định 42 để tái lập kết quả 100%).
+ * Hyperparameters for the Multi-Start GVNS baseline (da Silva & Urrutia, 2010):
+ * - `levelMax`          : Maximum VNS perturbation level in Phase 2 (paper default = 8).
+ * - `iterPerLevel`      : Non-improving iterations per level before incrementing (default = 30).
+ * - `maxStarts`         : Maximum outer restarts when `runUntilTimeLimit == false` (default = 30).
+ * - `timeLimitSec`      : Wall-clock time budget per instance in seconds.
+ * - `runUntilTimeLimit` : Continues outer restarts until `timeLimitSec` expires.
  */
 struct GVNSConfig {
     int levelMax = 8;
@@ -30,6 +28,6 @@ RouteSolution solveGVNS(const Instance &inst,
                         const GVNSConfig &cfg = GVNSConfig{},
                         const std::string &logFilePath = "");
 
-} // namespace baseline
+}
 
 #endif

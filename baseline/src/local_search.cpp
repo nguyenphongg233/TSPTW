@@ -4,9 +4,6 @@
 
 namespace baseline {
 
-// ============================================================================
-// 1. Local1Shift (1-shift / relocate neighborhood)
-// ============================================================================
 
 Local1Shift::Local1Shift(const Instance &inst) : inst_(inst) {
     candidatePositions_.reserve(inst.n);
@@ -43,7 +40,7 @@ bool Local1Shift::isShiftFeasible(const Instance &inst,
         for (int k = fromPos + 1; k <= n; k++) {
             const int v = sol.tour[k];
             if (!advanceStep(prev, v, currFinish)) return false;
-            if (currFinish <= sol.finishTime[k]) return true; // Hội tụ thời gian -> hậu tố giữ nguyên khả thi
+            if (currFinish <= sol.finishTime[k]) return true;
             prev = v;
         }
     } else {
@@ -103,7 +100,6 @@ int Local1Shift::tryImprovePosition(RouteSolution &sol, int fromPos) noexcept {
     const int u = sol.tour[fromPos];
     const int uPrev = sol.tour[fromPos - 1];
 
-    // Chi phí tiết kiệm được khi tháo đỉnh u khỏi vị trí `fromPos` (xử lý chuẩn Open Route khi fromPos == N)
     int64_t savingRemove = 0;
     if (fromPos < n) {
         const int uNext = sol.tour[fromPos + 1];
@@ -114,7 +110,6 @@ int Local1Shift::tryImprovePosition(RouteSolution &sol, int fromPos) noexcept {
         savingRemove = inst_.travel(uPrev, u);
     }
 
-    // 1. Thử dịch về phía đầu tuyến (toPos < fromPos): u được chèn vào giữa tour[toPos-1] và tour[toPos]
     for (int toPos = fromPos - 1; toPos >= 1; toPos--) {
         const int v = sol.tour[toPos];
         if (!inst_.isCompatible(u, v)) {
@@ -131,7 +126,6 @@ int Local1Shift::tryImprovePosition(RouteSolution &sol, int fromPos) noexcept {
         }
     }
 
-    // 2. Thử dịch về phía cuối tuyến (toPos > fromPos): sau khi tháo u, u đứng ngay sau v = tour[toPos]
     for (int toPos = fromPos + 1; toPos <= n; toPos++) {
         const int v = sol.tour[toPos];
         if (!inst_.isCompatible(v, u)) {
@@ -179,7 +173,7 @@ void Local1Shift::improve(RouteSolution &sol,
         const int fromPos = candidatePositions_[pick];
 
         if (tryImprovePosition(sol, fromPos) != -1) {
-            activeSize = n; // Reset tập ứng viên khi tìm thấy bước cải thiện (First-Improvement ngẫu nhiên)
+            activeSize = n;
         } else {
             activeSize--;
             std::swap(candidatePositions_[pick], candidatePositions_[activeSize]);
@@ -187,9 +181,6 @@ void Local1Shift::improve(RouteSolution &sol,
     }
 }
 
-// ============================================================================
-// 2. Local2Opt (2-opt segment reversal cho Open-TSPTW)
-// ============================================================================
 
 Local2Opt::Local2Opt(const Instance &inst)
     : inst_(inst),
@@ -217,7 +208,6 @@ int Local2Opt::check2OptFeasibility(const RouteSolution &sol, int i, int j) cons
     int64_t currFinish = sol.finishTime[i];
     int prev = sol.tour[i];
 
-    // Cạnh nối đầu: tour[i] -> tour[j]
     {
         const int v = sol.tour[j];
         const int64_t arrival = currFinish + inst_.travel(prev, v);
@@ -226,7 +216,6 @@ int Local2Opt::check2OptFeasibility(const RouteSolution &sol, int i, int j) cons
         prev = v;
     }
 
-    // Đoạn đảo ngược: tour[j] -> tour[j-1] -> ... -> tour[i+1]
     for (int k = j - 1; k >= i + 1; k--) {
         const int v = sol.tour[k];
         const int64_t arrival = currFinish + inst_.travel(prev, v);
@@ -235,7 +224,6 @@ int Local2Opt::check2OptFeasibility(const RouteSolution &sol, int i, int j) cons
         prev = v;
     }
 
-    // Phần hậu tố giữ nguyên: tour[j+1 .. N]
     for (int k = j + 1; k <= n; k++) {
         const int v = sol.tour[k];
         const int64_t arrival = currFinish + inst_.travel(prev, v);
@@ -266,7 +254,6 @@ void Local2Opt::applyFeasible2Opt(RouteSolution &sol, int i, int j, int64_t delt
     }
     sol.completionTime = sol.finishTime[n];
 
-    // Cập nhật lại prefix chi phí cạnh từ vị trí i + 1
     for (int k = i + 1; k <= n; k++) {
         const int u = sol.tour[k - 1];
         const int v = sol.tour[k];
@@ -284,7 +271,6 @@ void Local2Opt::improve(RouteSolution &sol,
 
     rebuildEdgeCostPrefixes(sol);
 
-    // Cho phép i chạy từ 0 đến n - 2 (đảo đoạn tour[i+1 .. j] với j >= i + 2)
     const int totalCuts = n - 1;
     candidateCuts_.resize(totalCuts);
     for (int idx = 0; idx < totalCuts; idx++) {
@@ -308,7 +294,6 @@ void Local2Opt::improve(RouteSolution &sol,
         bool improved = false;
         for (int j = i + 2; j <= n; j++) {
             const int n3 = sol.tour[j];
-            // Sau khi đảo ngược [i+1 .. j], n3 đứng trước n2 -> kiểm tra điều kiện tương thích
             if (!inst_.isCompatible(n3, n2)) {
                 break;
             }
@@ -348,9 +333,6 @@ void Local2Opt::improve(RouteSolution &sol,
     }
 }
 
-// ============================================================================
-// 3. LocalVND (Variable Neighborhood Descent: 1-shift -> 2-opt)
-// ============================================================================
 
 LocalVND::LocalVND(const Instance &inst)
     : shiftSearch_(inst),
@@ -376,9 +358,9 @@ void LocalVND::improve(RouteSolution &sol,
         twoOptSearch_.improve(sol, rng, timer, timeLimitSec);
         if (sol.travelCost < bestCost) {
             bestCost = sol.travelCost;
-            improved = true; // Theo đúng LocalVND::process() của da Silva & Urrutia (2010)
+            improved = true;
         }
     }
 }
 
-} // namespace baseline
+}

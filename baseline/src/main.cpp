@@ -194,7 +194,7 @@ void runBenchmark(const std::string &mode,
     std::cout << "[Saved]   CSV     -> '" << csvPath << "'\n";
 }
 
-} // namespace
+}
 
 int main(int argc, char *argv[]) {
     double timeLimitSec = 3.0;

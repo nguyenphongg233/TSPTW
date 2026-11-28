@@ -199,7 +199,9 @@ void runBenchmark(const std::string &mode,
 int main(int argc, char *argv[]) {
     double timeLimitSec = 3.0;
     int numThreads = 0;
+    uint32_t seed = 42;
     bool paperFixedStarts = false;
+    std::string customLogPath;
     std::vector<std::string> args;
 
     for (int i = 1; i < argc; i++) {
@@ -208,6 +210,10 @@ int main(int argc, char *argv[]) {
             timeLimitSec = std::stod(argv[++i]);
         } else if ((a == "-j" || a == "--threads") && i + 1 < argc) {
             numThreads = std::stoi(argv[++i]);
+        } else if (a == "--seed" && i + 1 < argc) {
+            seed = static_cast<uint32_t>(std::stoul(argv[++i]));
+        } else if (a == "--log" && i + 1 < argc) {
+            customLogPath = argv[++i];
         } else if (a == "--paper-starts") {
             paperFixedStarts = true;
         } else {
@@ -231,21 +237,35 @@ int main(int argc, char *argv[]) {
             return 1;
         }
 
+        if (!customLogPath.empty()) {
+            auto parentDir = std::filesystem::path(customLogPath).parent_path();
+            if (!parentDir.empty()) {
+                std::filesystem::create_directories(parentDir);
+            }
+        }
+
         GVNSConfig cfg;
         cfg.timeLimitSec = timeLimitSec;
         cfg.runUntilTimeLimit = !paperFixedStarts;
+        cfg.seed = seed;
 
         WallTimer timer;
-        RouteSolution sol = solveGVNS(inst, cfg);
+        RouteSolution sol = solveGVNS(inst, cfg, customLogPath);
         double elapsed = timer.elapsedSeconds();
 
         if (!outPath.empty()) {
-            std::ofstream outFile(outPath);
-            if (!outFile.is_open()) {
-                std::cerr << "Error: Cannot write output file '" << outPath << "'\n";
-                return 1;
+            if (sol.feasible) {
+                auto outParent = std::filesystem::path(outPath).parent_path();
+                if (!outParent.empty()) {
+                    std::filesystem::create_directories(outParent);
+                }
+                std::ofstream outFile(outPath);
+                if (!outFile.is_open()) {
+                    std::cerr << "Error: Cannot write output file '" << outPath << "'\n";
+                    return 1;
+                }
+                sol.printOpenRoute(outFile);
             }
-            sol.printOpenRoute(outFile);
         } else {
             sol.printOpenRoute(std::cout);
         }

@@ -1,0 +1,35 @@
+#iter = 0 | obj = INFEASIBLE(918/1000) | time = 0.3853s | op = Partial Initialization
+#iter = 203 | obj = 56179 | completion = 80580 | time = 0.4535s | op = Related Removal + Two Regret Insertion + VND
+#iter = 210 | obj = 56173 | completion = 80580 | time = 0.4582s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 216 | obj = 56171 | completion = 80580 | time = 0.4609s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 250 | obj = 56155 | completion = 80580 | time = 0.4736s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 341 | obj = 56151 | completion = 80580 | time = 0.5219s | op = Related Removal + Three Regret Insertion + VND
+#iter = 483 | obj = 56130 | completion = 80580 | time = 0.5930s | op = Random Removal + Two Regret Insertion + VND
+#iter = 488 | obj = 56128 | completion = 80580 | time = 0.5972s | op = Related Removal + Three Regret Insertion + VND
+#iter = 1075 | obj = 56124 | completion = 80580 | time = 0.8637s | op = Related Removal + Two Regret Insertion + VND
+#iter = 1668 | obj = 56121 | completion = 80580 | time = 1.1098s | op = Related Removal + Three Regret Insertion + VND
+#iter = 4680 | obj = 56118 | completion = 80580 | time = 2.4168s | op = Related Removal + Greedy Insertion + VND
+#iter = 4885 | obj = 56116 | completion = 80580 | time = 2.5008s | op = Related Removal + Two Regret Insertion + VND
+#iter = 18950 | obj = 56113 | completion = 80580 | time = 8.5794s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 52966 | obj = 56111 | completion = 80580 | time = 23.3999s | op = Random Removal + Greedy Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 133216 | Total Time = 60.0004s
+Restarts = 264 (ElitePool 30% = 72, Diversified 70% = 192) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111]
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 56111 | Time To Best (TTB) = 23.3999s (iter 52966)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           54275       2           81151.00      1.4191      
+Segment Removal          29935       4           25192.00      1.0011      
+Related Removal          49006       7           66344.00      1.4227      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         40840       2           48588.00      1.2167      
+Two Regret Insertion     46292       6           62616.00      1.3160      
+Three Regret Insertion   46084       5           61483.00      1.3551      
+=============================================================

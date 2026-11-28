@@ -1,0 +1,31 @@
+#iter = 0 | obj = INFEASIBLE(465/500) | time = 0.3582s | op = Partial Initialization
+#iter = 92 | obj = 37718 | completion = 49639 | time = 0.3713s | op = Random Removal + Two Regret Insertion + VND
+#iter = 112 | obj = 37658 | completion = 49639 | time = 0.3768s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 117 | obj = 37650 | completion = 49639 | time = 0.3777s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 125 | obj = 37592 | completion = 49639 | time = 0.3796s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 130 | obj = 37579 | completion = 49639 | time = 0.3813s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 625 | obj = 37537 | completion = 49639 | time = 0.4980s | op = Related Removal + Three Regret Insertion + VND
+#iter = 3416 | obj = 37530 | completion = 49639 | time = 1.1145s | op = Related Removal + Two Regret Insertion + VND
+#iter = 3703 | obj = 37528 | completion = 49639 | time = 1.1781s | op = Elite Edge Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 272050 | Total Time = 60.0000s
+Restarts = 270 (ElitePool 30% = 87, Diversified 70% = 183) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [37530, 37530, 37530, 37530, 37530, 37530, 37530, 37530, 37530, 37530, 37530, 37530, 37529, 37529, 37529, 37529, 37528, 37528, 37528, 37528]
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 37528 | Time To Best (TTB) = 1.1781s (iter 3703)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           63976       1           74593.00      1.3099      
+Segment Removal          33836       1           21034.00      0.4577      
+Related Removal          57112       2           59249.00      0.9047      
+Elite Edge Removal       117126      4           248434.00     2.2616      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         78393       1           99345.00      1.6046      
+Two Regret Insertion     97812       5           155277.00     1.5088      
+Three Regret Insertion   95845       2           148688.00     1.7096      
+=============================================================

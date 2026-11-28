@@ -1,0 +1,29 @@
+#iter = 0 | obj = 786 | raw_init = 1018 | completion = 1080 | time = 0.0025s | op = Initial Heuristic + VND
+#iter = 7 | obj = 784 | completion = 1080 | time = 0.0041s | op = Random Removal + Greedy Insertion + VND
+#iter = 8 | obj = 781 | completion = 1080 | time = 0.0044s | op = Related Removal + Three Regret Insertion + VND
+#iter = 12 | obj = 780 | completion = 1080 | time = 0.0057s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 13 | obj = 779 | completion = 1080 | time = 0.0059s | op = Related Removal + Greedy Insertion + VND
+#iter = 104 | obj = 778 | completion = 1080 | time = 0.0276s | op = Random Removal + Three Regret Insertion + VND
+#iter = 440 | obj = 777 | completion = 1080 | time = 0.1050s | op = Segment Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 268114 | Total Time = 60.0000s
+Restarts = 107 (ElitePool 30% = 41, Diversified 70% = 66) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777]
+Raw Initial Objective = 1018 | Final Best Objective = 777 | Time To Best (TTB) = 0.1050s (iter 440)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           62022       2           61311.00      1.0051      
+Segment Removal          59976       2           57177.00      0.9555      
+Related Removal          64157       2           64934.00      1.0294      
+Elite Edge Removal       81959       0           106191.00     1.3595      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         87704       2           92745.00      1.0707      
+Two Regret Insertion     90329       2           98428.00      1.1562      
+Three Regret Insertion   90081       2           98440.00      1.1536      
+=============================================================

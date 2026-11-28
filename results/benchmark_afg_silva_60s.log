@@ -1,0 +1,39 @@
+============================================================================================================
+[2026-11-28 21:11:09] AFG + SILVAURRUTIA BENCHMARK STARTED (Cases=175, Solvers=ALNS+GVNS, Budget=60.0s, Jobs=15, Seed=42)
+============================================================================================================
+[21:11:09] [Phase 1A - ALNS 7-Ops (AFG 50)] Solver=ALNS | Dataset=literature (50 cases) | Jobs=15 | Budget=60.0s
+[21:12:09]   Progress:  15/50 (Feas=15/15) | Elapsed=  60.0s | ETA= 140.1s
+[21:13:09]   Progress:  30/50 (Feas=30/30) | Elapsed= 120.1s | ETA=  80.1s
+[21:14:09]   Progress:  45/50 (Feas=45/45) | Elapsed= 180.1s | ETA=  20.0s
+[21:15:09]   Progress:  50/50 (Feas=50/50) | Elapsed= 240.1s | ETA=   0.0s
+[21:15:09] [Phase 1A - ALNS 7-Ops (AFG 50) DONE] Feasible=50/50 | HitBKS=47/50 | AvgGap=0.0008% | Wall=240.1s -> 'results/literature_extra_60s/afg_alns_7ops.csv'
+------------------------------------------------------------------------------------------------------------
+[21:15:09] [Phase 1B - ALNS 7-Ops (SilvaUrrutia 125)] Solver=ALNS | Dataset=literature (125 cases) | Jobs=15 | Budget=60.0s
+[21:17:09]   Progress:  24/125 (Feas=24/24) | Elapsed= 120.1s | ETA= 505.4s
+[21:19:09]   Progress:  48/125 (Feas=48/48) | Elapsed= 240.1s | ETA= 385.1s
+[21:20:09]   Progress:  72/125 (Feas=72/72) | Elapsed= 300.2s | ETA= 221.0s
+[21:22:09]   Progress:  96/125 (Feas=96/96) | Elapsed= 420.2s | ETA= 126.9s
+[21:23:09]   Progress: 120/125 (Feas=120/120) | Elapsed= 480.3s | ETA=  20.0s
+[21:24:09]   Progress: 125/125 (Feas=125/125) | Elapsed= 540.2s | ETA=   0.0s
+[21:24:09] [Phase 1B - ALNS 7-Ops (SilvaUrrutia 125) DONE] Feasible=125/125 | HitBKS=125/125 | AvgGap=-0.0002% | Wall=540.2s -> 'results/literature_extra_60s/silva_alns_7ops.csv'
+------------------------------------------------------------------------------------------------------------
+[21:24:09] [Phase 2A - GVNS Baseline (AFG 50)] Solver=GVNS | Dataset=literature (50 cases) | Jobs=15 | Budget=60.0s
+[21:25:09]   Progress:  15/50 (Feas=15/15) | Elapsed=  60.1s | ETA= 140.1s
+[21:26:09]   Progress:  30/50 (Feas=30/30) | Elapsed= 120.1s | ETA=  80.0s
+[21:27:09]   Progress:  45/50 (Feas=45/45) | Elapsed= 180.1s | ETA=  20.0s
+[21:28:09]   Progress:  50/50 (Feas=50/50) | Elapsed= 240.0s | ETA=   0.0s
+[21:28:09] [Phase 2A - GVNS Baseline (AFG 50) DONE] Feasible=50/50 | HitBKS=49/50 | AvgGap=0.0001% | Wall=240.0s -> 'results/literature_extra_60s/afg_gvns_baseline.csv'
+------------------------------------------------------------------------------------------------------------
+[21:28:09] [Phase 2B - GVNS Baseline (SilvaUrrutia 125)] Solver=GVNS | Dataset=literature (125 cases) | Jobs=15 | Budget=60.0s
+[21:30:09]   Progress:  24/125 (Feas=24/24) | Elapsed= 120.1s | ETA= 505.3s
+[21:32:09]   Progress:  48/125 (Feas=48/48) | Elapsed= 240.1s | ETA= 385.1s
+[21:33:09]   Progress:  72/125 (Feas=72/72) | Elapsed= 300.2s | ETA= 221.0s
+[21:35:09]   Progress:  96/125 (Feas=96/96) | Elapsed= 420.2s | ETA= 126.9s
+[21:36:09]   Progress: 120/125 (Feas=120/120) | Elapsed= 480.3s | ETA=  20.0s
+[21:37:09]   Progress: 125/125 (Feas=125/125) | Elapsed= 540.2s | ETA=   0.0s
+[21:37:09] [Phase 2B - GVNS Baseline (SilvaUrrutia 125) DONE] Feasible=125/125 | HitBKS=118/125 | AvgGap=0.0031% | Wall=540.2s -> 'results/literature_extra_60s/silva_gvns_baseline.csv'
+------------------------------------------------------------------------------------------------------------
+[21:37:09] [Phase 3 - Summary] Generated 'results/literature_extra_60s/comparison_afg_silva_60s.md' and 'results/literature_extra_60s/comparison_all_465_literature_60s.md'
+============================================================================================================
+[2026-11-28 21:37:09] AFG + SILVAURRUTIA BENCHMARK COMPLETED IN 26.01 MINUTES!
+============================================================================================================

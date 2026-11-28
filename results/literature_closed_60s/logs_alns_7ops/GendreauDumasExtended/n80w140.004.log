@@ -1,0 +1,31 @@
+#iter = 0 | obj = 469 | raw_init = 542 | completion = 613 | time = 0.0006s | op = Initial Heuristic + VND
+#iter = 8 | obj = 459 | completion = 613 | time = 0.0010s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 16 | obj = 457 | completion = 613 | time = 0.0014s | op = Related Removal + Greedy Insertion + VND
+#iter = 30 | obj = 452 | completion = 660 | time = 0.0018s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 32 | obj = 446 | completion = 660 | time = 0.0019s | op = Random Removal + Three Regret Insertion + VND
+#iter = 43 | obj = 445 | completion = 660 | time = 0.0023s | op = Segment Removal + Greedy Insertion + VND
+#iter = 62 | obj = 438 | completion = 660 | time = 0.0030s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 498 | obj = 437 | completion = 660 | time = 0.0151s | op = Random Removal + Three Regret Insertion + VND
+#iter = 499 | obj = 423 | completion = 618 | time = 0.0152s | op = Segment Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 1566147 | Total Time = 60.0000s
+Restarts = 521 (ElitePool 30% = 160, Diversified 70% = 361) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423]
+Raw Initial Objective = 542 | Final Best Objective = 423 | Time To Best (TTB) = 0.0152s (iter 499)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           402825      2           393456.00     1.0046      
+Segment Removal          354351      4           304800.00     0.8651      
+Related Removal          397828      1           383325.00     0.9785      
+Elite Edge Removal       411143      1           409002.00     0.9763      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         515329      2           484990.00     0.9377      
+Two Regret Insertion     523268      2           498507.00     0.9519      
+Three Regret Insertion   527550      4           507086.00     0.9726      
+=============================================================

@@ -1,0 +1,26 @@
+#iter = 0 | obj = INFEASIBLE(467/500) | time = 0.3607s | op = Partial Initialization
+#iter = 73 | obj = 41749 | completion = 54565 | time = 0.3730s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 87 | obj = 41732 | completion = 54565 | time = 0.3754s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 1423 | obj = 41728 | completion = 54565 | time = 0.6810s | op = Elite Edge Removal + Three Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 268025 | Total Time = 60.0000s
+Restarts = 267 (ElitePool 30% = 88, Diversified 70% = 179) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [41729, 41729, 41729, 41729, 41729, 41729, 41729, 41729, 41729, 41729, 41729, 41729, 41729, 41729, 41729, 41729, 41728, 41728, 41728, 41728]
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 41728 | Time To Best (TTB) = 0.6810s (iter 1423)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           60576       0           72723.00      1.2265      
+Segment Removal          34119       1           23219.00      0.8444      
+Related Removal          52439       0           54399.00      1.0683      
+Elite Edge Removal       120891      2           288402.00     2.4865      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         77409       0           108801.00     1.2603      
+Two Regret Insertion     95582       0           165801.00     1.7963      
+Three Regret Insertion   95034       3           164141.00     1.6148      
+=============================================================

@@ -1,0 +1,45 @@
+#iter = 0 | obj = 15899 | raw_init = 16771 | completion = 21342 | time = 0.0264s | op = Initial Heuristic + VND
+#iter = 3 | obj = 15879 | completion = 21342 | time = 0.0271s | op = Related Removal + Greedy Insertion + VND
+#iter = 17 | obj = 15853 | completion = 21381 | time = 0.0314s | op = Random Removal + Three Regret Insertion + VND
+#iter = 25 | obj = 15851 | completion = 21381 | time = 0.0331s | op = Random Removal + Three Regret Insertion + VND
+#iter = 31 | obj = 15801 | completion = 21381 | time = 0.0340s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 35 | obj = 15755 | completion = 21381 | time = 0.0347s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 41 | obj = 15723 | completion = 21381 | time = 0.0358s | op = Random Removal + Three Regret Insertion + VND
+#iter = 56 | obj = 15710 | completion = 21342 | time = 0.0388s | op = Related Removal + Two Regret Insertion + VND
+#iter = 95 | obj = 15695 | completion = 21381 | time = 0.0480s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 103 | obj = 15692 | completion = 21381 | time = 0.0503s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 151 | obj = 15680 | completion = 21381 | time = 0.0624s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 167 | obj = 15662 | completion = 21381 | time = 0.0666s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 176 | obj = 15658 | completion = 21381 | time = 0.0708s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 199 | obj = 15645 | completion = 21342 | time = 0.0745s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 203 | obj = 15628 | completion = 21342 | time = 0.0754s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 216 | obj = 15627 | completion = 21342 | time = 0.0780s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 217 | obj = 15618 | completion = 21342 | time = 0.0784s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 226 | obj = 15601 | completion = 21342 | time = 0.0811s | op = Related Removal + Two Regret Insertion + VND
+#iter = 271 | obj = 15598 | completion = 21342 | time = 0.0953s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 314 | obj = 15574 | completion = 21342 | time = 0.1019s | op = Related Removal + Three Regret Insertion + VND
+#iter = 775 | obj = 15572 | completion = 21342 | time = 0.2033s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 809 | obj = 15571 | completion = 21342 | time = 0.2107s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 2467 | obj = 15561 | completion = 21342 | time = 0.5728s | op = Elite Edge Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 334930 | Total Time = 60.0000s
+Restarts = 267 (ElitePool 30% = 74, Diversified 70% = 193) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [15561, 15561, 15561, 15561, 15561, 15561, 15561, 15561, 15561, 15561, 15561, 15561, 15561, 15561, 15561, 15561, 15561, 15561, 15561, 15561]
+Raw Initial Objective = 16771 | Final Best Objective = 15561 | Time To Best (TTB) = 0.5728s (iter 2467)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           85817       3           100140.00     1.1631      
+Segment Removal          39966       0           21960.00      0.4759      
+Related Removal          79735       4           86797.00      0.9662      
+Elite Edge Removal       129412      15          226072.00     1.5264      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         84468       3           80653.00      0.7466      
+Two Regret Insertion     117568      8           155560.00     1.2871      
+Three Regret Insertion   132894      11          198756.00     1.1941      
+=============================================================

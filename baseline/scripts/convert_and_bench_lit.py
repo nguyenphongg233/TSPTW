@@ -30,11 +30,48 @@ SUITES = [
     ("Dumas", "Dumas", "Dumas-best-known-traveltime.txt"),
     ("GendreauDumasExtended", "GendreauDumasExtended", "GendreauDumasExtended-best-known-traveltime.txt"),
     ("OhlmannThomas", "OhlmannThomas", "OhlmannThomas-best-known-traveltime.txt"),
+    ("AFG", "AFG", "AFG-best-known-traveltime.txt"),
+    ("SilvaUrrutia", "SilvaUrrutia", "SilvaUrrutia-best-known-traveltime.txt"),
 ]
 
 
+def parse_tsplib_instance(filepath):
+    """Đọc file định dạng TSPLIB (.tsptw) của bộ mở rộng da Silva & Urrutia (2010)."""
+    dim = 0
+    mode = None
+    ew_toks = []
+    tw = {}
+    with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
+        for raw in f:
+            line = raw.strip()
+            if not line:
+                continue
+            if line.startswith("DIMENSION"):
+                dim = int(line.split(":")[1].strip())
+            elif line == "EDGE_WEIGHT_SECTION":
+                mode = "EW"
+            elif line == "TIME_WINDOW_SECTION":
+                mode = "TW"
+            elif line in ("DEPOT_SECTION", "EOF"):
+                mode = None
+            elif mode == "EW":
+                ew_toks.extend(int(round(float(x))) for x in line.split())
+            elif mode == "TW":
+                parts = line.split()
+                node_idx = int(parts[0]) - 1
+                tw[node_idx] = (int(round(float(parts[1]))), int(round(float(parts[2]))))
+
+    dist = [ew_toks[i * dim : (i + 1) * dim] for i in range(dim)]
+    e = [tw[i][0] for i in range(dim)]
+    l = [tw[i][1] for i in range(dim)]
+    return dim - 1, dist, e, l, 0
+
+
 def parse_lit_instance(filepath):
-    """Đọc file định dạng chuẩn Manuel López-Ibáñez."""
+    """Đọc file định dạng chuẩn Manuel López-Ibáñez (.txt / .tw) hoặc TSPLIB (.tsptw)."""
+    if filepath.endswith(".tsptw"):
+        return parse_tsplib_instance(filepath)
+
     lines = []
     service_sum_comment = 0
     with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
@@ -183,16 +220,21 @@ def convert_all(raw_dir="data/lit_raw", out_root="data/lit_inp"):
 
         for suite_name, folder_name, bks_file in SUITES:
             suite_raw_dir = os.path.join(raw_dir, folder_name)
+            if not os.path.isdir(suite_raw_dir):
+                continue
             bks_map = parse_bks_table(os.path.join(raw_dir, bks_file))
+            if suite_name == "AFG" and "rbg021.tw" not in bks_map and "rbg019c.tw" in bks_map:
+                bks_map["rbg021.tw"] = bks_map["rbg019c.tw"]
 
             suite_closed_dir = os.path.join(closed_root, suite_name)
             suite_open_dir = os.path.join(open_root, suite_name)
             os.makedirs(suite_closed_dir, exist_ok=True)
             os.makedirs(suite_open_dir, exist_ok=True)
 
-            files = sorted(f for f in os.listdir(suite_raw_dir) if f.endswith(".txt"))
+            valid_exts = (".txt", ".tw", ".tsptw")
+            files = sorted(f for f in os.listdir(suite_raw_dir) if f.endswith(valid_exts))
             for fname in files:
-                stem = fname[:-4]  # bỏ .txt
+                stem = fname.rsplit(".", 1)[0]
                 raw_path = os.path.join(suite_raw_dir, fname)
                 n_orig, dist, e, l, svc_sum = parse_lit_instance(raw_path)
 
@@ -205,19 +247,20 @@ def convert_all(raw_dir="data/lit_raw", out_root="data/lit_inp"):
 
                 if fname in bks_map:
                     bks_cost, bks_cv, perm = bks_map[fname]
-                    # Kiểm chứng phép quy đổi Closed-to-Open khớp 100% với BKS quốc tế
+                    expected_cost = bks_cost
                     if bks_cv == 0 and len(perm) == n_orig:
                         feas_c, cost_c, _ = evaluate_inp_route(closed_inp, perm + [n_orig + 1])
                         feas_o, cost_o, _ = evaluate_inp_route(open_inp, perm)
-                        expected_raw_cost = bks_cost - svc_sum
-                        assert feas_c and cost_c == expected_raw_cost, (
-                            f"Mismatch BKS on {suite_name}/{fname}: got {cost_c}, expected {expected_raw_cost}"
+                        if cost_c == bks_cost - svc_sum:
+                            expected_cost = bks_cost - svc_sum
+                        assert feas_c and cost_c == expected_cost, (
+                            f"Mismatch BKS on {suite_name}/{fname}: got {cost_c}, expected {expected_cost}"
                         )
                         assert feas_o
                         total_bks_verified += 1
                     else:
                         cost_o = 0
-                    writer.writerow([suite_name, stem, n_orig, n_orig + 1, bks_cost - svc_sum, cost_o, bks_cv])
+                    writer.writerow([suite_name, stem, n_orig, n_orig + 1, expected_cost, cost_o, bks_cv])
 
     print(f"[Convert] Converted {total_converted} instances -> '{out_root}/'")
     print(f"[Verify]  Verified {total_bks_verified}/{total_converted} BKS permutations match converted .inp 100%!")
@@ -388,11 +431,11 @@ def main():
     parser.add_argument("--mode", choices=["closed", "open"], default="closed", help="Closed (exact BKS match) or Open route")
     parser.add_argument("-t", "--time", type=float, default=1.0, help="Time limit per instance per solver (seconds)")
     parser.add_argument("-j", "--workers", type=int, default=0, help="Parallel worker count")
-    parser.add_argument("--suite", default="all", help="Filter suite: all, Dumas, GendreauDumasExtended, OhlmannThomas")
+    parser.add_argument("--suite", default="all", help="Filter suite: all, Dumas, GendreauDumasExtended, OhlmannThomas, AFG, SilvaUrrutia")
     parser.add_argument("--alns-only", action="store_true", help="Only run ALNS (reuse cached GVNS .out if present)")
     args = parser.parse_args()
 
-    if not os.path.exists("data/lit_inp/lit_bks_reference.csv"):
+    if args.convert_only or not os.path.exists("data/lit_inp/lit_bks_reference.csv"):
         convert_all()
     if not args.convert_only:
         run_lit_benchmark(

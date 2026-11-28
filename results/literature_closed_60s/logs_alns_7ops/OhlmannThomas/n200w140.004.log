@@ -1,0 +1,29 @@
+#iter = 0 | obj = 854 | raw_init = 1007 | completion = 1119 | time = 0.0023s | op = Initial Heuristic + VND
+#iter = 1 | obj = 821 | completion = 1119 | time = 0.0028s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 3 | obj = 820 | completion = 1119 | time = 0.0034s | op = Related Removal + Three Regret Insertion + VND
+#iter = 7 | obj = 819 | completion = 1119 | time = 0.0042s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 12 | obj = 818 | completion = 1119 | time = 0.0054s | op = Random Removal + Two Regret Insertion + VND
+#iter = 18 | obj = 817 | completion = 1119 | time = 0.0065s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 996 | obj = 816 | completion = 1119 | time = 0.1988s | op = Elite Edge Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 427078 | Total Time = 60.0001s
+Restarts = 171 (ElitePool 30% = 55, Diversified 70% = 116) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [816, 816, 816, 816, 816, 816, 816, 816, 816, 816, 816, 816, 816, 816, 816, 816, 816, 816, 816, 816]
+Raw Initial Objective = 1007 | Final Best Objective = 816 | Time To Best (TTB) = 0.1988s (iter 996)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           98036       1           96754.00      1.0697      
+Segment Removal          86221       2           75221.00      0.9301      
+Related Removal          100023      1           100190.00     0.9782      
+Elite Edge Removal       142798      2           203003.00     1.3424      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         136655      0           146581.00     1.0591      
+Two Regret Insertion     145130      3           164145.00     1.1950      
+Three Regret Insertion   145293      3           164442.00     1.0596      
+=============================================================

@@ -1,0 +1,140 @@
+============================================================================================================
+[2026-11-28 18:44:11] MASTER 60s BENCHMARK PIPELINE STARTED (Budget=60.0s, Jobs=12, Seed=42)
+============================================================================================================
+[18:44:11] [Phase 0 - Backup & Clean] Moved 23 result items + 4 snapshot dirs -> 'results/backup_before_60s/20261128_184411'
+[18:44:11] [Phase 1 - Ablation 7-Ops] Variants=8 | Cases=15 (N=1000) | Jobs=12 | Budget=60.0s
+------------------------------------------------------------------------------------------------------------
+[18:44:11]   -> Running Variant 1/8: 00_full_7ops (Full ALNS (All 7 Ops)) ...
+[18:45:11]      Wave progress: 12/15 finished (60.7s)
+[18:46:11]      Wave progress: 15/15 finished (120.8s)
+[18:46:11]   [Done 1/8] 00_full_7ops                 | Feas=15/15 | AvgCost= 54089.00 | AvgTTB= 12.92s | Wall=120.8s
+[18:46:11]   -> Running Variant 2/8: 01_no_random_removal (w/o Random Removal) ...
+[18:47:12]      Wave progress: 12/15 finished (60.6s)
+[18:48:12]      Wave progress: 15/15 finished (120.7s)
+[18:48:12]   [Done 2/8] 01_no_random_removal         | Feas=15/15 | AvgCost= 54089.53 | AvgTTB=  9.31s | Wall=120.7s
+[18:48:12]   -> Running Variant 3/8: 02_no_segment_removal (w/o Segment Removal) ...
+[18:49:13]      Wave progress: 12/15 finished (60.6s)
+[18:50:13]      Wave progress: 15/15 finished (120.7s)
+[18:50:13]   [Done 3/8] 02_no_segment_removal        | Feas=15/15 | AvgCost= 54097.67 | AvgTTB= 16.88s | Wall=120.7s
+[18:50:13]   -> Running Variant 4/8: 03_no_related_removal (w/o Related (Shaw) Removal) ...
+[18:51:13]      Wave progress: 12/15 finished (60.6s)
+[18:52:14]      Wave progress: 15/15 finished (120.7s)
+[18:52:14]   [Done 4/8] 03_no_related_removal        | Feas=15/15 | AvgCost= 54089.67 | AvgTTB= 11.82s | Wall=120.7s
+[18:52:14]   -> Running Variant 5/8: 04_no_elite_edge_removal (w/o Elite Edge Removal) ...
+[18:53:14]      Wave progress: 12/15 finished (60.6s)
+[18:54:14]      Wave progress: 15/15 finished (120.5s)
+[18:54:14]   [Done 5/8] 04_no_elite_edge_removal     | Feas=15/15 | AvgCost= 54093.67 | AvgTTB= 21.87s | Wall=120.5s
+[18:54:14]   -> Running Variant 6/8: 05_no_greedy_insertion (w/o Greedy Insertion) ...
+[18:55:15]      Wave progress: 12/15 finished (60.6s)
+[18:56:15]      Wave progress: 15/15 finished (120.7s)
+[18:56:15]   [Done 6/8] 05_no_greedy_insertion       | Feas=15/15 | AvgCost= 54090.13 | AvgTTB= 13.86s | Wall=120.7s
+[18:56:15]   -> Running Variant 7/8: 06_no_two_regret_insertion (w/o Two-Regret Insertion) ...
+[18:57:15]      Wave progress: 12/15 finished (60.6s)
+[18:58:15]      Wave progress: 15/15 finished (120.6s)
+[18:58:15]   [Done 7/8] 06_no_two_regret_insertion   | Feas=15/15 | AvgCost= 54089.80 | AvgTTB=  9.07s | Wall=120.6s
+[18:58:15]   -> Running Variant 8/8: 07_no_three_regret_insertion (w/o Three-Regret Insertion) ...
+[18:59:16]      Wave progress: 12/15 finished (60.6s)
+[19:00:16]      Wave progress: 15/15 finished (120.6s)
+[19:00:16]   [Done 8/8] 07_no_three_regret_insertion | Feas=15/15 | AvgCost= 54089.53 | AvgTTB=  7.06s | Wall=120.6s
+------------------------------------------------------------------------------------------------------------
+[19:00:16] [Phase 1 Done] Elapsed=965.4s -> 'results/ablation_n1000/ablation_summary.md'
+[19:00:16] [Phase 2A - ALNS 7-Ops (Generated 75)] Solver=ALNS | Dataset=generated (75 cases) | Jobs=12 | Budget=60.0s
+[19:02:16]   Progress:  15/75 (Feas=15/15) | Elapsed= 120.0s | ETA= 480.1s
+[19:03:16]   Progress:  30/75 (Feas=30/30) | Elapsed= 180.0s | ETA= 270.1s
+[19:04:16]   Progress:  45/75 (Feas=45/45) | Elapsed= 240.1s | ETA= 160.1s
+[19:05:16]   Progress:  60/75 (Feas=60/60) | Elapsed= 300.3s | ETA=  75.1s
+[19:07:17]   Progress:  75/75 (Feas=75/75) | Elapsed= 420.8s | ETA=   0.0s
+[19:07:17] [Phase 2A - ALNS 7-Ops (Generated 75) DONE] Feasible=75/75 | AvgCost=26,876.36 | Wall=420.9s -> 'results/generated_60s/alns_7ops.csv'
+------------------------------------------------------------------------------------------------------------
+[19:07:17] [Phase 2B - ALNS 7-Ops (Literature 290)] Solver=ALNS | Dataset=literature (290 cases) | Jobs=12 | Budget=60.0s
+[19:09:17]   Progress:  24/290 (Feas=24/24) | Elapsed= 120.1s | ETA=1330.8s
+[19:11:17]   Progress:  48/290 (Feas=48/48) | Elapsed= 240.1s | ETA=1210.5s
+[19:13:17]   Progress:  72/290 (Feas=72/72) | Elapsed= 360.1s | ETA=1090.4s
+[19:15:17]   Progress:  96/290 (Feas=96/96) | Elapsed= 480.1s | ETA= 970.3s
+[19:17:17]   Progress: 120/290 (Feas=120/120) | Elapsed= 600.1s | ETA= 850.2s
+[19:19:17]   Progress: 144/290 (Feas=144/144) | Elapsed= 720.2s | ETA= 730.2s
+[19:21:17]   Progress: 168/290 (Feas=168/168) | Elapsed= 840.2s | ETA= 610.1s
+[19:23:17]   Progress: 192/290 (Feas=192/192) | Elapsed= 960.2s | ETA= 490.1s
+[19:25:17]   Progress: 216/290 (Feas=216/216) | Elapsed=1080.2s | ETA= 370.1s
+[19:27:17]   Progress: 240/290 (Feas=240/240) | Elapsed=1200.2s | ETA= 250.0s
+[19:29:17]   Progress: 264/290 (Feas=264/264) | Elapsed=1320.2s | ETA= 130.0s
+[19:31:17]   Progress: 288/290 (Feas=288/288) | Elapsed=1440.3s | ETA=  10.0s
+[19:32:17]   Progress: 290/290 (Feas=290/290) | Elapsed=1500.3s | ETA=   0.0s
+[19:32:17] [Phase 2B - ALNS 7-Ops (Literature 290) DONE] Feasible=290/290 | HitBKS=290/290 | AvgGap=0.0000% | Wall=1500.3s -> 'results/literature_closed_60s/alns_7ops.csv'
+------------------------------------------------------------------------------------------------------------
+[19:32:17] [Phase 3A - GVNS Baseline (Generated 75)] Solver=GVNS | Dataset=generated (75 cases) | Jobs=12 | Budget=60.0s
+[19:34:17]   Progress:  15/75 (Feas=15/15) | Elapsed= 120.0s | ETA= 480.1s
+[19:35:17]   Progress:  30/75 (Feas=30/30) | Elapsed= 180.0s | ETA= 270.1s
+[19:36:17]   Progress:  45/75 (Feas=45/45) | Elapsed= 240.1s | ETA= 160.1s
+[19:37:17]   Progress:  60/75 (Feas=60/60) | Elapsed= 300.3s | ETA=  75.1s
+[19:39:18]   Progress:  75/75 (Feas=70/75) | Elapsed= 420.7s | ETA=   0.0s
+[19:39:18] [Phase 3A - GVNS Baseline (Generated 75) DONE] Feasible=70/75 | AvgCost=25,155.50 | Wall=420.7s -> 'results/generated_60s/gvns_baseline.csv'
+------------------------------------------------------------------------------------------------------------
+[19:39:18] [Phase 3B - GVNS Baseline (Literature 290)] Solver=GVNS | Dataset=literature (290 cases) | Jobs=12 | Budget=60.0s
+[19:41:18]   Progress:  24/290 (Feas=24/24) | Elapsed= 120.1s | ETA=1330.7s
+[19:43:18]   Progress:  48/290 (Feas=48/48) | Elapsed= 240.1s | ETA=1210.5s
+[19:45:18]   Progress:  72/290 (Feas=72/72) | Elapsed= 360.1s | ETA=1090.3s
+[19:47:18]   Progress:  96/290 (Feas=96/96) | Elapsed= 480.1s | ETA= 970.3s
+[19:49:18]   Progress: 120/290 (Feas=120/120) | Elapsed= 600.2s | ETA= 850.2s
+[19:51:18]   Progress: 144/290 (Feas=144/144) | Elapsed= 720.2s | ETA= 730.2s
+[19:53:18]   Progress: 168/290 (Feas=168/168) | Elapsed= 840.2s | ETA= 610.1s
+[19:55:18]   Progress: 192/290 (Feas=192/192) | Elapsed= 960.2s | ETA= 490.1s
+[19:57:18]   Progress: 216/290 (Feas=216/216) | Elapsed=1080.2s | ETA= 370.1s
+[19:59:18]   Progress: 240/290 (Feas=240/240) | Elapsed=1200.2s | ETA= 250.0s
+[20:01:18]   Progress: 264/290 (Feas=264/264) | Elapsed=1320.3s | ETA= 130.0s
+[20:03:18]   Progress: 288/290 (Feas=288/288) | Elapsed=1440.3s | ETA=  10.0s
+[20:04:18]   Progress: 290/290 (Feas=290/290) | Elapsed=1500.3s | ETA=   0.0s
+[20:04:18] [Phase 3B - GVNS Baseline (Literature 290) DONE] Feasible=290/290 | HitBKS=290/290 | AvgGap=0.0000% | Wall=1500.3s -> 'results/literature_closed_60s/gvns_baseline.csv'
+------------------------------------------------------------------------------------------------------------
+[20:04:18] [Phase 4A - Heuristic (Generated 75)] Solver=HEURISTIC | Dataset=generated (75 cases) | Jobs=12 | Budget=60.0s
+[20:04:18]   Progress:  15/75 (Feas=15/15) | Elapsed=   0.0s | ETA=   0.1s
+[20:04:18]   Progress:  30/75 (Feas=30/30) | Elapsed=   0.1s | ETA=   0.1s
+[20:04:18]   Progress:  45/75 (Feas=45/45) | Elapsed=   0.1s | ETA=   0.1s
+[20:04:19]   Progress:  60/75 (Feas=59/60) | Elapsed=   1.0s | ETA=   0.3s
+[20:04:26]   Progress:  75/75 (Feas=61/75) | Elapsed=   8.1s | ETA=   0.0s
+[20:04:26] [Phase 4A - Heuristic (Generated 75) DONE] Feasible=61/75 | AvgCost=22,786.92 | Wall=8.1s -> 'results/generated_60s/heuristic.csv'
+------------------------------------------------------------------------------------------------------------
+[20:04:26] [Phase 4B - Heuristic (Literature 290)] Solver=HEURISTIC | Dataset=literature (290 cases) | Jobs=12 | Budget=60.0s
+[20:04:26]   Progress:  24/290 (Feas=24/24) | Elapsed=   0.1s | ETA=   0.7s
+[20:04:27]   Progress:  48/290 (Feas=48/48) | Elapsed=   0.1s | ETA=   0.6s
+[20:04:27]   Progress:  72/290 (Feas=72/72) | Elapsed=   0.2s | ETA=   0.5s
+[20:04:27]   Progress:  96/290 (Feas=96/96) | Elapsed=   0.2s | ETA=   0.4s
+[20:04:27]   Progress: 120/290 (Feas=120/120) | Elapsed=   0.2s | ETA=   0.4s
+[20:04:27]   Progress: 144/290 (Feas=144/144) | Elapsed=   0.3s | ETA=   0.3s
+[20:04:27]   Progress: 168/290 (Feas=168/168) | Elapsed=   0.3s | ETA=   0.2s
+[20:04:27]   Progress: 192/290 (Feas=192/192) | Elapsed=   0.4s | ETA=   0.2s
+[20:04:27]   Progress: 216/290 (Feas=216/216) | Elapsed=   0.4s | ETA=   0.1s
+[20:04:27]   Progress: 240/290 (Feas=240/240) | Elapsed=   0.5s | ETA=   0.1s
+[20:04:27]   Progress: 264/290 (Feas=264/264) | Elapsed=   0.5s | ETA=   0.1s
+[20:04:27]   Progress: 288/290 (Feas=288/288) | Elapsed=   0.6s | ETA=   0.0s
+[20:04:27]   Progress: 290/290 (Feas=290/290) | Elapsed=   0.6s | ETA=   0.0s
+[20:04:27] [Phase 4B - Heuristic (Literature 290) DONE] Feasible=290/290 | HitBKS=3/290 | AvgGap=16.5233% | Wall=0.6s -> 'results/literature_closed_60s/heuristic.csv'
+------------------------------------------------------------------------------------------------------------
+[20:04:27] [Phase 5A - CP-SAT (Generated 75)] Solver=CPSAT | Dataset=generated (75 cases) | Jobs=12 | Budget=60.0s
+[20:04:28]   Progress:  15/75 (Feas=15/15) | Elapsed=   1.2s | ETA=   4.8s
+[20:04:29]   Progress:  30/75 (Feas=30/30) | Elapsed=   2.0s | ETA=   2.9s
+[20:05:29]   Progress:  45/75 (Feas=42/45) | Elapsed=  62.4s | ETA=  41.6s
+[20:06:43]   Progress:  60/75 (Feas=45/60) | Elapsed= 136.3s | ETA=  34.1s
+[20:08:32]   Progress:  75/75 (Feas=45/75) | Elapsed= 245.2s | ETA=   0.0s
+[20:08:32] [Phase 5A - CP-SAT (Generated 75) DONE] Feasible=45/75 | AvgCost=16,282.31 | Wall=245.2s -> 'results/generated_60s/cpsat.csv'
+------------------------------------------------------------------------------------------------------------
+[20:08:32] [Phase 5B - CP-SAT (Literature 290)] Solver=CPSAT | Dataset=literature (290 cases) | Jobs=12 | Budget=60.0s
+[20:10:33]   Progress:  24/290 (Feas=5/24) | Elapsed= 121.0s | ETA=1341.1s
+[20:11:36]   Progress:  48/290 (Feas=17/48) | Elapsed= 184.0s | ETA= 927.5s
+[20:12:38]   Progress:  72/290 (Feas=35/72) | Elapsed= 245.6s | ETA= 743.6s
+[20:14:14]   Progress:  96/290 (Feas=53/96) | Elapsed= 341.9s | ETA= 690.9s
+[20:16:12]   Progress: 120/290 (Feas=69/120) | Elapsed= 460.3s | ETA= 652.1s
+[20:18:13]   Progress: 144/290 (Feas=71/144) | Elapsed= 581.3s | ETA= 589.3s
+[20:20:14]   Progress: 168/290 (Feas=79/168) | Elapsed= 702.1s | ETA= 509.9s
+[20:22:15]   Progress: 192/290 (Feas=102/192) | Elapsed= 823.0s | ETA= 420.1s
+[20:24:16]   Progress: 216/290 (Feas=120/216) | Elapsed= 943.9s | ETA= 323.4s
+[20:26:17]   Progress: 240/290 (Feas=122/240) | Elapsed=1064.8s | ETA= 221.8s
+[20:28:18]   Progress: 264/290 (Feas=123/264) | Elapsed=1185.7s | ETA= 116.8s
+[20:30:19]   Progress: 288/290 (Feas=123/288) | Elapsed=1306.8s | ETA=   9.1s
+[20:30:42]   Progress: 290/290 (Feas=123/290) | Elapsed=1330.2s | ETA=   0.0s
+[20:30:42] [Phase 5B - CP-SAT (Literature 290) DONE] Feasible=123/290 | HitBKS=65/290 | AvgGap=4.6599% | Wall=1330.2s -> 'results/literature_closed_60s/cpsat.csv'
+------------------------------------------------------------------------------------------------------------
+[20:30:42] [Phase 6 - Summary] Generated 'results/generated_60s/comparison_all_4_solvers_60s.md' and 'results/literature_closed_60s/comparison_all_4_solvers_60s.md'
+============================================================================================================
+[2026-11-28 20:30:42] ALL 60s BENCHMARK PHASES COMPLETED SUCCESSFULLY IN 106.53 MINUTES!
+============================================================================================================

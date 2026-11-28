@@ -1,0 +1,45 @@
+#iter = 0 | obj = INFEASIBLE(931/1000) | time = 0.3874s | op = Partial Initialization
+#iter = 448 | obj = 55399 | completion = 80200 | time = 0.5020s | op = Related Removal + Three Regret Insertion + VND
+#iter = 456 | obj = 55387 | completion = 80200 | time = 0.5073s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 522 | obj = 55385 | completion = 80200 | time = 0.5409s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 529 | obj = 55384 | completion = 80200 | time = 0.5467s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 532 | obj = 55354 | completion = 80200 | time = 0.5499s | op = Related Removal + Three Regret Insertion + VND
+#iter = 536 | obj = 55342 | completion = 80200 | time = 0.5523s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 548 | obj = 55341 | completion = 80200 | time = 0.5604s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 572 | obj = 55328 | completion = 80200 | time = 0.5718s | op = Random Removal + Two Regret Insertion + VND
+#iter = 594 | obj = 55325 | completion = 80200 | time = 0.5817s | op = Related Removal + Three Regret Insertion + VND
+#iter = 608 | obj = 55312 | completion = 80200 | time = 0.5907s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 672 | obj = 55303 | completion = 80200 | time = 0.6269s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 753 | obj = 55296 | completion = 80200 | time = 0.6696s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 1203 | obj = 55294 | completion = 80200 | time = 0.8977s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 1409 | obj = 55270 | completion = 80200 | time = 1.0021s | op = Related Removal + Two Regret Insertion + VND
+#iter = 1761 | obj = 55245 | completion = 80200 | time = 1.1939s | op = Random Removal + Greedy Insertion + VND
+#iter = 2678 | obj = 55237 | completion = 80200 | time = 1.6673s | op = Related Removal + Two Regret Insertion + VND
+#iter = 7523 | obj = 55215 | completion = 80200 | time = 4.1553s | op = Related Removal + Three Regret Insertion + VND
+#iter = 8039 | obj = 55212 | completion = 80200 | time = 4.4147s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 8132 | obj = 55207 | completion = 80200 | time = 4.4690s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 9690 | obj = 55199 | completion = 80200 | time = 5.2850s | op = Related Removal + Two Regret Insertion + VND
+#iter = 12425 | obj = 55197 | completion = 80200 | time = 6.7768s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 48056 | obj = 55191 | completion = 80200 | time = 25.9249s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 82239 | obj = 55188 | completion = 80200 | time = 44.8120s | op = Elite Edge Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 110058 | Total Time = 60.0000s
+Restarts = 213 (ElitePool 30% = 57, Diversified 70% = 156) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [55188, 55188, 55188, 55188, 55188, 55188, 55188, 55188, 55188, 55188, 55188, 55188, 55188, 55188, 55188, 55188, 55188, 55188, 55188, 55188]
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 55188 | Time To Best (TTB) = 44.8120s (iter 82239)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           29057       2           35570.00      1.3120      
+Related Removal          25830       7           27922.00      1.0328      
+Elite Edge Removal       55171       14          125577.00     2.3872      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         33341       4           51707.00      1.6995      
+Two Regret Insertion     38656       12          69659.00      1.5430      
+Three Regret Insertion   38061       7           67703.00      1.9108      
+=============================================================

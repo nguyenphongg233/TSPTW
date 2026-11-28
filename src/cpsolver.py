@@ -70,14 +70,15 @@ def solve_tsptw_cp(input_data, time_limit=30.0, num_workers=8):
                     route.append(nxt)
                     curr = nxt
                     break
-        cost = int(solver.value(obj_terms[0] if False else sum(
+        cost = int(sum(
             input_data[1 + 3 * n + (0 if k == 0 else route[k - 1]) * (n + 1) + route[k]]
             for k in range(n)
-        ))) if len(route) == n else int(solver.objective_value)
+        )) if len(route) == n else int(solver.objective_value)
         completion_time = int(solver.value(f[curr])) if curr != 0 else 0
-        return tag, cost, completion_time, total_wall, route
+        best_bound = int(round(solver.best_objective_bound))
+        return tag, cost, completion_time, best_bound, total_wall, route
 
-    return "NOT_FEASIBLE", 0, 0, total_wall, []
+    return "NOT_FEASIBLE", 0, 0, 0, total_wall, []
 
 
 def _run_one_case(args):
@@ -89,7 +90,7 @@ def _run_one_case(args):
         tokens = list(map(int, f_in.read().split()))
 
     n = tokens[0]
-    status_str, cost, comp_time, elapsed, route = solve_tsptw_cp(tokens, time_limit, workers_per_proc)
+    status_str, cost, comp_time, _bound, elapsed, route = solve_tsptw_cp(tokens, time_limit, workers_per_proc)
 
     if status_str in ("OPTIMAL", "FEASIBLE"):
         out_path = os.path.join(out_dir, f"{name}.out")
@@ -203,6 +204,24 @@ def main():
         benchmark(mode, time_limit, procs, workers)
         return
 
+    if len(sys.argv) >= 2 and sys.argv[1] == "--single":
+        in_file = sys.argv[2]
+        out_file = sys.argv[3]
+        time_limit = float(sys.argv[4]) if len(sys.argv) >= 5 else 60.0
+        workers = int(sys.argv[5]) if len(sys.argv) >= 6 else 1
+        with open(in_file, "r", encoding="utf-8") as f_in:
+            input_data = list(map(int, f_in.read().split()))
+        status_str, cost, comp_time, best_bound, elapsed, route = solve_tsptw_cp(input_data, time_limit, workers)
+        if status_str in ("OPTIMAL", "FEASIBLE") and route:
+            parent = os.path.dirname(out_file)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            with open(out_file, "w", encoding="utf-8") as f_out:
+                f_out.write(f"{len(route)}\n")
+                f_out.write(" ".join(map(str, route)) + "\n")
+        print(f"RESULT|{status_str}|{cost}|{comp_time}|{best_bound}|{elapsed:.6f}", flush=True)
+        return
+
     if len(sys.argv) >= 2 and os.path.exists(sys.argv[1]):
         time_limit = float(sys.argv[2]) if len(sys.argv) >= 3 else 30.0
         workers = int(sys.argv[3]) if len(sys.argv) >= 4 else 8
@@ -216,7 +235,7 @@ def main():
     if not input_data:
         return
 
-    status_str, cost, comp_time, elapsed, route = solve_tsptw_cp(input_data, time_limit, workers)
+    status_str, cost, comp_time, _bound, elapsed, route = solve_tsptw_cp(input_data, time_limit, workers)
     if status_str in ("OPTIMAL", "FEASIBLE"):
         print(f"{status_str} cost = {cost} | completion = {comp_time} | time = {elapsed:.3f}s")
         print(len(route))

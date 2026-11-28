@@ -1,0 +1,24 @@
+#iter = 0 | obj = 672 | raw_init = 751 | completion = 815 | time = 0.0007s | op = Initial Heuristic + VND
+#iter = 20 | obj = 670 | completion = 815 | time = 0.0020s | op = Random Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 1372861 | Total Time = 60.0000s
+Restarts = 457 (ElitePool 30% = 136, Diversified 70% = 321) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [670, 670, 670, 670, 670, 670, 670, 670, 670, 670, 670, 670, 670, 670, 670, 670, 670, 670, 670, 670]
+Raw Initial Objective = 751 | Final Best Objective = 670 | Time To Best (TTB) = 0.0020s (iter 20)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           340213      1           339674.00     1.0852      
+Segment Removal          313864      0           290061.00     1.0102      
+Related Removal          333306      0           327011.00     0.9706      
+Elite Edge Removal       385478      0           433533.00     1.0569      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         446086      0           441532.00     1.0588      
+Two Regret Insertion     464687      1           476709.00     1.0338      
+Three Regret Insertion   462088      0           472038.00     1.0281      
+=============================================================

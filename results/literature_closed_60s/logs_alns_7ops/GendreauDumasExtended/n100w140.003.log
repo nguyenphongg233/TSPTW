@@ -1,0 +1,29 @@
+#iter = 0 | obj = 500 | raw_init = 658 | completion = 844 | time = 0.0009s | op = Initial Heuristic + VND
+#iter = 12 | obj = 498 | completion = 844 | time = 0.0016s | op = Random Removal + Two Regret Insertion + VND
+#iter = 14 | obj = 495 | completion = 844 | time = 0.0017s | op = Random Removal + Greedy Insertion + VND
+#iter = 15 | obj = 494 | completion = 844 | time = 0.0018s | op = Segment Removal + Greedy Insertion + VND
+#iter = 37 | obj = 492 | completion = 844 | time = 0.0029s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 77 | obj = 487 | completion = 844 | time = 0.0053s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 125 | obj = 481 | completion = 844 | time = 0.0076s | op = Segment Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 1188834 | Total Time = 60.0000s
+Restarts = 396 (ElitePool 30% = 124, Diversified 70% = 272) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [481, 481, 481, 481, 481, 481, 481, 481, 481, 481, 481, 481, 481, 481, 481, 481, 481, 481, 481, 481]
+Raw Initial Objective = 658 | Final Best Objective = 481 | Time To Best (TTB) = 0.0076s (iter 125)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           298660      2           285731.00     0.9759      
+Segment Removal          267720      2           229806.00     0.8196      
+Related Removal          298294      0           284699.00     0.9482      
+Elite Edge Removal       324160      2           336862.00     1.0914      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         389296      4           365195.00     0.9521      
+Two Regret Insertion     398913      2           384675.00     0.9821      
+Three Regret Insertion   400625      0           387228.00     0.9427      
+=============================================================

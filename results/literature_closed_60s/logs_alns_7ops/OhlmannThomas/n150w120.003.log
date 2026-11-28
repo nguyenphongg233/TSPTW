@@ -1,0 +1,29 @@
+#iter = 0 | obj = 756 | raw_init = 876 | completion = 934 | time = 0.0018s | op = Initial Heuristic + VND
+#iter = 5 | obj = 754 | completion = 934 | time = 0.0026s | op = Related Removal + Two Regret Insertion + VND
+#iter = 8 | obj = 752 | completion = 934 | time = 0.0030s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 97 | obj = 751 | completion = 934 | time = 0.0174s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 98 | obj = 749 | completion = 934 | time = 0.0177s | op = Related Removal + Three Regret Insertion + VND
+#iter = 138 | obj = 748 | completion = 934 | time = 0.0236s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 582 | obj = 747 | completion = 934 | time = 0.0857s | op = Elite Edge Removal + Greedy Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 466169 | Total Time = 60.0000s
+Restarts = 155 (ElitePool 30% = 50, Diversified 70% = 105) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [747, 747, 747, 747, 747, 747, 747, 747, 747, 747, 747, 747, 747, 747, 747, 747, 747, 747, 747, 747]
+Raw Initial Objective = 876 | Final Best Objective = 747 | Time To Best (TTB) = 0.0857s (iter 582)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           110205      0           113071.00     1.0402      
+Segment Removal          96959       3           88131.00      0.9848      
+Related Removal          109048      2           110402.00     1.1714      
+Elite Edge Removal       149957      1           209730.00     1.5201      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         151887      1           165996.00     1.1218      
+Two Regret Insertion     158425      4           180466.00     1.2484      
+Three Regret Insertion   155857      1           174872.00     1.1903      
+=============================================================

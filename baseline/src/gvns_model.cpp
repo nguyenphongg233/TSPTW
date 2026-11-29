@@ -1,6 +1,8 @@
 #include "gvns_model.hpp"
 #include <algorithm>
+#include <cmath>
 #include <fstream>
+#include <string>
 
 namespace baseline {
 
@@ -20,8 +22,72 @@ bool Instance::loadFromFile(const std::string &filename) {
 }
 
 bool Instance::loadFromStream(std::istream &in) {
+    std::string header;
+    if (!(in >> header)) return false;
+
+    if (header == "XL_COORD_TW_V1") {
+        int numCustomers = 0;
+        int metricMode = 0;
+        int windX = 0;
+        int windY = 0;
+        if (!(in >> numCustomers >> metricMode >> windX >> windY) || numCustomers < 0) return false;
+
+        Instance tmp(numCustomers);
+        std::vector<int> cx(static_cast<size_t>(numCustomers + 1), 0);
+        std::vector<int> cy(static_cast<size_t>(numCustomers + 1), 0);
+        int maxL = 0;
+
+        for (int u = 0; u <= numCustomers; u++) {
+            if (!(in >> cx[u] >> cy[u] >> tmp.earliest[u] >> tmp.latest[u] >> tmp.service[u])) {
+                return false;
+            }
+            tmp.latestStart[u] = tmp.latest[u] - tmp.service[u];
+            maxL = std::max(maxL, tmp.latest[u]);
+        }
+
+        const int sinkBigM = std::max(10000000, maxL + 1000000);
+        for (int u = 0; u <= numCustomers; u++) {
+            for (int v = 0; v <= numCustomers; v++) {
+                int dist = 0;
+                if (u != v) {
+                    int uu = u;
+                    int vv = v;
+                    if (metricMode == 1) {
+                        if (uu == numCustomers) {
+                            dist = sinkBigM;
+                            tmp.travelMatrix[static_cast<size_t>(u) * (numCustomers + 1) + v] = dist;
+                            continue;
+                        }
+                        if (vv == numCustomers) vv = 0;
+                    }
+                    if (uu != vv) {
+                        const int64_t dx = static_cast<int64_t>(cx[vv]) - cx[uu];
+                        const int64_t dy = static_cast<int64_t>(cy[vv]) - cy[uu];
+                        const int base = static_cast<int>(std::sqrt(static_cast<double>(dx * dx + dy * dy))) + 1;
+                        if (metricMode == 2) {
+                            const int64_t drift = (dx * windX + dy * windY) / 100;
+                            dist = std::max(1, base + static_cast<int>(drift));
+                        } else {
+                            dist = base;
+                        }
+                    }
+                }
+                tmp.travelMatrix[static_cast<size_t>(u) * (numCustomers + 1) + v] = dist;
+            }
+        }
+
+        tmp.buildCompatibilityMatrix();
+        *this = std::move(tmp);
+        return true;
+    }
+
     int numCustomers = 0;
-    if (!(in >> numCustomers) || numCustomers < 0) return false;
+    try {
+        numCustomers = std::stoi(header);
+    } catch (...) {
+        return false;
+    }
+    if (numCustomers < 0) return false;
 
     Instance tmp(numCustomers);
     for (int u = 1; u <= numCustomers; u++) {

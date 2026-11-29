@@ -1,6 +1,6 @@
-# High-Performance Open-TSPTW Solver (`ALNS 7-Ops + 4-VND`)
+# High-Performance Open-TSPTW & XL-TSPTW Solver (`ALNS v2: 7-Ops + 4-VND + XL Graph`)
 
-Bộ giải **C++20** hiệu năng cao cho bài toán **Open Traveling Salesman Problem with Time Windows and Service Times (`open_travel_v2`, $N \le 1000$)**, kết hợp kiến trúc **Adaptive Large Neighborhood Search (ALNS 7-Ops)**, **Elite Pool (Top-20)**, **Variable Neighborhood Descent 4 láng giềng (`4-VND`)**, tiền xử lý **Time-Window Tightening** (*Dumas et al., 1995*) và mảng kiểm tra hậu tố **$O(1)$** (*Savelsbergh, 1985*).
+Bộ giải **C++20** hiệu năng cao cho bài toán **Open / Closed Traveling Salesman Problem with Time Windows and Service Times ($N \le 20,000$)**, kết hợp kiến trúc **Adaptive Large Neighborhood Search (`ALNS 7-Ops`)**, **Elite Pool (Top-20)**, **Variable Neighborhood Descent 4 láng giềng (`4-VND`)**, **Time-Warp Monoid + Route Tree**, đồ thị không–thời gian thưa (**Spatio-Temporal Graph** không cấp phát ma trận $O(N^2)$ cho quy mô XL), tiền xử lý **Time-Window Tightening** (*Dumas et al., 1995*) và kiểm tra hậu tố **$O(1)$** (*Savelsbergh, 1985*).
 
 ---
 
@@ -54,41 +54,59 @@ $$
 
 ---
 
-## 3. Kết quả Thực nghiệm Toàn diện (Ngân sách đồng nhất `60.0s` / bài — Tổng `540` bài test)
+## 3. Kết quả Thực nghiệm Toàn diện (Tổng `585` bài — Ngân sách `120.0s` / bài)
 
-### 3.1. Đối sánh 4 Bộ Giải trên `75` Bài Open-TSPTW Dự án ($N \in \{10, 20, 50, 200, 500, 1000\}$)
-Chi tiết từng bài tại [`results/comparison_detailed.md`](results/comparison_detailed.md):
+Chi tiết đầy đủ cho toàn bộ 585 bài tại [`results/bench_120s/comparison_summary.md`](results/bench_120s/comparison_summary.md) và [`results/bench_120s/comparison_merged.csv`](results/bench_120s/comparison_merged.csv). Mỗi tiến trình solver chạy 1 luồng (song song `-j 15` cho $N \le 1000$, `-j 5` cho $N > 1000$).
 
-| Nhóm Test | Số bài | `OR-Tools CP-SAT (60s)` | `Heuristic (60s)` | `GVNS Baseline (60s)` | **`ALNS 7-Ops (60s)` (`Avg TTB`)** |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Small (`N=10, 20, 50`)** | 30 | **30/30** (`OPTIMAL`) | 30/30 | **30/30** (khớp Opt) | **30/30** (khớp `30/30` Opt, `0.00s`) |
-| **`N=200` (`tight / med / wide`)** | 15 | 10/15 (`0/5 wide`) | 15/15 | 15/15 (`24,502.4`) | **15/15 (`24,502.3`, `0.04s`)** |
-| **`N=500` (`tight / med / wide`)** | 15 | 5/15 (`5/5 tight`) | 11/15 | 15/15 (`38,831.7`) | **15/15 (`38,778.9`, `5.36s`)** |
-| **`N=1000 tight`** | 5 | 0/5 (—) | 5/5 (`60,352.2`) | 5/5 (`60,203.2`) | **5/5 (`60,203.2`, `0.18s`)** |
-| **`N=1000 med`** | 5 | 0/5 (—) | 0/5 (—) | 2/5 (`56,957.5`) | **5/5 (`55,859.8`, `6.20s`)** |
-| **`N=1000 wide`** | 5 | 0/5 (—) | 0/5 (—) | 3/5 (`46,922.7`) | **5/5 (`46,204.0`, `35.34s`)** |
-| **TỔNG HỢP (`75` bài)** | **75** | **45/75 (`60.0%`)** | **61/75 (`81.3%`)** | **70/75 (`93.3%`)** | **`75/75 (100.0%)` — Avg `26,876.4`** |
+### 3.1. Tổng hợp Đối đầu Trực tiếp (`ALNS v2` vs `ALNS v1`, `GVNS`, `OR-Tools GLS`)
 
-- **Khớp `100%` nghiệm tối ưu đã chứng minh:** Đạt chính xác `38/38` nghiệm `OPTIMAL` toàn cục của `CP-SAT`.
-- **Áp đảo `GVNS Baseline` (*da Silva & Urrutia, 2010*) ở quy mô lớn:** Trên 70 bài chung khả thi, `ALNS 7-Ops` **thắng `11` bài, hoà `59` bài, thua `0` bài** (tiết kiệm `1,709` đơn vị) và giải trọn 5 bài `N = 1000 med/wide` mà `GVNS` thất bại.
+**`ALNS v2 (120s)` đạt `585/585` (`100.0%`) khả thi, `585/585` (`100.0%`) đạt hoặc vượt BKS/Ref, và `0` trận thua trước mọi đối thủ:**
 
-### 3.2. Đối sánh trên `465` Bài Benchmark Chuẩn Quốc tế (`5` Bộ — `60.0s` / bài)
-Chi tiết tại [`results/literature_extra_60s/comparison_all_465_literature_60s.md`](results/literature_extra_60s/comparison_all_465_literature_60s.md):
+| Đối đầu trực tiếp | Số bài chung | Thắng (`Win`) | Hoà (`Tie`) | Thua (`Loss`) |
+| :--- | :---: | :---: | :---: | :---: |
+| **`ALNS v2 (120s)`** vs `ALNS v1 (60s)` | 540 | **3** | 537 | **0** |
+| **`ALNS v2 (120s)`** vs `GVNS (120s)` | 585 | **61** | 524 | **0** |
+| **`ALNS v2 (120s)`** vs `OR-Tools GLS (120s)` | 585 | **277** | 308 | **0** |
 
-| Bộ dữ liệu Quốc tế | Quy mô $N$ | Số bài | `CP-SAT (60s)` Feas / BKS | `GVNS (60s)` Feas / `#Opt-BKS` (`Gap%`) | **`ALNS 7-Ops (60s)` Feas / `#Opt-BKS` (`Gap%`, `TTB`)** | Đối đầu `ALNS vs GVNS` |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`Dumas` (1995)** | `20..200` | 135 | 71/135 (`47` BKS) | 135/135 — **135/135** (`0.0000%`) | **135/135 — 135/135 (`0.0000%`, `0.01s`)** | `0 / 135 / 0` |
-| **`GendreauDumasExtended` (1998)** | `20..100` | 130 | 52/130 (`18` BKS) | 130/130 — **130/130** (`0.0000%`) | **130/130 — 130/130 (`0.0000%`, `0.39s`)** | `0 / 130 / 0` |
-| **`OhlmannThomas` (2007)** | `150..200` | 25 | 0/25 (`0` BKS) | 25/25 — **25/25** (`0.0000%`) | **25/25 — 25/25 (`0.0000%`, `1.90s`)** | `0 / 25 / 0` |
-| **`AFG / Ascheuer` (Công nghiệp, $t_{ij} \ne t_{ji}$)** | `10..231` | 50 | — | 50/50 — **49/50** (`0.0001%`) | **50/50 — 47/50 (`0.0008%`, `2.54s`)** | `0 / 47 / 3` |
-| **`SilvaUrrutia` (Cỡ lớn, 2010)** | `200..400` | 125 | — | 125/125 — 118/125 (`0.0031%`) | **125/125 — 125/125 (`-0.0002%`, `1.01s`)** | **`7 / 118 / 0`** |
-| **TỔNG QUỐC TẾ (`5` Bộ)** | `10..400` | **465** | — | **465/465 — 457/465** (`0.0008%`) | **`465/465` — `462/465` (`99.35%`, `0.0000%` gap)** | **`7 Thắng / 455 Hoà / 3 Thua`** |
+| Bộ dữ liệu | Quy mô $N$ | Số bài | **`ALNS v2 (120s)`** (`Feas` · `<=Ref` · `Gap%` · `TTB` · `RAM`) | `GVNS (120s)` (`Feas` · `<=Ref` · `Gap%` · `RAM`) | `OR-Tools GLS (120s)` (`Feas` · `<=Ref` · `Gap%` · `RAM`) |
+| :--- | :---: | :---: | :--- | :--- | :--- |
+| **`AFG`** (Công nghiệp, $t_{ij} \ne t_{ji}$) | `10..231` | 50 | **50/50** · **50/50** · **`-0.0001%`** · `0.34s` · `3.1 MB` | 50/50 · 49/50 · `+0.0001%` · `2.0 MB` | 50/50 · 32/50 · `+0.1504%` · `48.4 MB` |
+| **`SilvaUrrutia`** (2010) | `200..400` | 125 | **125/125** · **125/125** · **`-0.0002%`** · `0.37s` · `4.5 MB` | 125/125 · 119/125 · `+0.0027%` · `2.5 MB` | 25/125 · 5/125 · `+1.6815%` · `57.8 MB` |
+| **`Dumas`** (1995) | `20..200` | 135 | **135/135** · **135/135** · `0.0000%` · `0.00s` · `3.2 MB` | 135/135 · 135/135 · `0.0000%` · `2.0 MB` | 134/135 · 116/135 · `+0.0348%` · `49.0 MB` |
+| **`GendreauDumasExt`** (1998) | `20..100` | 130 | **130/130** · **130/130** · `0.0000%` · `0.41s` · `3.1 MB` | 130/130 · 130/130 · `0.0000%` · `2.0 MB` | 130/130 · 117/130 · `+0.0337%` · `48.4 MB` |
+| **`OhlmannThomas`** (2007) | `150..200` | 25 | **25/25** · **25/25** · `0.0000%` · `0.46s` · `3.6 MB` | 25/25 · 25/25 · `0.0000%` · `2.1 MB` | 25/25 · 0/25 · `+1.6014%` · `52.6 MB` |
+| **`Generated N=1000`** | `1000` | 15 | **15/15** · **15/15** · **`-10.3810%`** · `8.85s` · `10.3 MB` | 10/15 · 10/15 · `-8.4160%` · `6.8 MB` | 0/15 · 0/15 · — · `128.2 MB` |
+| **`Generated N=10..500`** | `10..500` | 60 | **60/60** · **60/60** · **`-5.7633%`** · `0.81s` · `3.7 MB` | 60/60 · 60/60 · `-5.7350%` · `2.3 MB` | 44/60 · 44/60 · `-4.4263%` · `55.5 MB` |
+| **`XL-TSPTW`** (Mở rộng cỡ siêu lớn) | `1k..20k` | 45 | **45/45** · **45/45** · **`-8.7455%`** · `43.43s` · **`21.5 MB`** | 9/45 · 9/45 · `-4.5068%` · `479.1 MB` | 0/45 · 0/45 · — · `335.5 MB` |
+| **TỔNG HỢP (`8` Bộ)** | `10..20,000` | **585** | **`585/585 (100.0%)`** · **`585/585 (100.0%)`** | `544/585 (93.0%)` · `537/585 (91.8%)` | `408/585 (69.7%)` · `314/585 (53.7%)` |
 
-### 3.3. Ablation Study Leave-One-Out `7-Ops` trên `N = 1000` (`15` bài, `60.0s`)
-Chi tiết tại [`results/ablation_n1000/ablation_summary.md`](results/ablation_n1000/ablation_summary.md):
-- **`00_full_7ops`** đạt hạng **#1 tuyệt đối (`AvgCost = 54,089.0`, `wide = 46,204.0`, `0` trận thua)**; loại bỏ bất kỳ 1 toán tử nào trong 7 toán tử đều làm tăng chi phí trung bình (`54,089.5` đến `54,097.7`), khẳng định tính tối giản không dư thừa của tổ hợp 7 toán tử.
+### 3.2. Kiểm chứng chính thức `465/465` bài Quốc tế bằng `check_solution.cpp` (*López-Ibáñez*)
 
-### 3.4. Biểu đồ Trực quan (`300 DPI` — `results/figures/`)
+Toàn bộ **465/465** file nghiệm kinh điển của `ALNS v2 (120s)` đã được chấm độc lập trên file dữ liệu gốc bằng trình chấm chính thức [`scripts/check_solution.cpp`](scripts/check_solution.cpp) (*Manuel López-Ibáñez & Christian Blum*):
+- **Hợp lệ tuyệt đối:** `465/465` bài có `constraint violations = 0`.
+- **Khớp hoặc vượt BKS (Travel Time):** **`465/465` (`100.0%`)**, trong đó **vượt BKS công bố ở 2 bài**:
+  1. **`AFG / rbg233.2` ($N = 231$, bất đối xứng):** `ALNS v2` đạt **`14,491`** (`TTB = 1.55s`, `makespan = 26220`, `violations = 0`) — tốt hơn BKS công bố `14,492` (*CAHDBS2, Kuroiwa & Beck 2024*) và **chạm đúng cận dưới toàn cục `14,491`** của *Baldacci et al. (2012)* (so với `ALNS v1 = 14,495`, `GVNS = 14,493`, `OR-Tools GLS = 14,691`). File hoán vị chuẩn: [`results/bench_120s/sol_rbg233.2_alns_v2.txt`](results/bench_120s/sol_rbg233.2_alns_v2.txt).
+  2. **`SilvaUrrutia / n400w300.001` ($N = 400$):** `ALNS v2` đạt **`16,667`** (`TTB = 0.89s`, `makespan = 21733`, `violations = 0`), tốt hơn BKS `16,672` (`-5`).
+- Trên bộ thực công nghiệp bất đối xứng **AFG (50 bài)**: `ALNS v2` giải quyết dứt điểm cả 3 bài lớn nhất mà `ALNS v1` từng hụt (`rbg193: 12536 → 12535`, `rbg233: 14994 → 14992`, `rbg233.2: 14495 → 14491`) và giảm TTB trung bình **7.5×** (`2.54s → 0.34s`).
+
+### 3.3. Khả năng Mở rộng trên `XL-TSPTW` ($N = 1,000 \to 20,000$ — `45` bài, `120.0s` / bài)
+
+| Quy mô $N$ | Số bài | **`ALNS v2 (120s)`** (`Feas` · `Avg Gap` · `Avg TTB` · `Avg RAM`) | `GVNS (120s)` (`Feas` · `Avg Gap` · `Avg RAM`) | `OR-Tools GLS (120s)` (`Feas` · `Avg RAM`) |
+| :---: | :---: | :--- | :--- | :--- |
+| **`1,000`** | 9 | **9/9** · **`-9.01%`** · `15.84s` · **`6.5 MB`** | 6/9 · `-6.17%` · `6.8 MB` | 0/9 · `80.7 MB` |
+| **`2,500`** | 9 | **9/9** · **`-8.57%`** · `19.42s` · **`14.4 MB`** | 3/9 · `-1.17%` · `32.0 MB` | 0/9 · `138.3 MB` |
+| **`5,000`** | 9 | **9/9** · **`-8.79%`** · `45.53s` · **`14.2 MB`** | **0/9** · — · `121.6 MB` | 0/9 · `259.1 MB` |
+| **`10,000`** | 9 | **9/9** · **`-8.73%`** · `69.10s` · **`25.5 MB`** | **0/9** · — · `479.6 MB` | 0/9 · `399.2 MB` |
+| **`20,000`** | 9 | **9/9** · **`-8.62%`** · `84.54s` · **`47.1 MB`** | **0/9** · — · **`1,760.7 MB`** (max `1.91 GB`) | 0/9 · **`802.9 MB`** |
+
+- **`ALNS v2`** là bộ giải duy nhất đạt `100%` khả thi ở $N \ge 5,000$ (`45/45` bài), cải thiện trung bình **`-8.75%`** so với tour mốc của bộ sinh (nhóm `wide` giảm `-16.5%` đến `-19.5%`).
+- Ở $N = 20,000$, Peak RAM của `ALNS v2` chỉ **`47.1 MB`** — thấp hơn **`37.4×`** so với `GVNS` (`1.76 GB`) và **`17.0×`** so với `OR-Tools GLS` (`803 MB`).
+
+### 3.4. Đối sánh `75` Bài Open-TSPTW Dự án (kèm `CP-SAT` & `Heuristic`) & Ablation Study `7-Ops`
+- **Khớp `100%` nghiệm tối ưu đã chứng minh:** Đạt chính xác `38/38` nghiệm `OPTIMAL` toàn cục của `OR-Tools CP-SAT` (`CP-SAT` chỉ khả thi `45/75`, `0/15` ở $N = 1000$). Chi tiết 60s đối chiếu 4 bộ giải tại [`results/comparison_detailed.md`](results/comparison_detailed.md).
+- **Ablation Study Leave-One-Out `7-Ops` trên `N = 1000` (`15` bài, `60.0s`):** Chi tiết tại [`results/ablation_n1000/ablation_summary.md`](results/ablation_n1000/ablation_summary.md) — cấu hình đầy đủ **`00_full_7ops`** đạt hạng **#1 tuyệt đối (`AvgCost = 54,089.0`, `wide = 46,204.0`, `0` trận thua)**; loại bỏ bất kỳ 1 toán tử nào trong 7 toán tử đều làm tăng chi phí trung bình (`54,089.5` đến `54,097.7`).
+
+### 3.5. Biểu đồ Trực quan (`300 DPI` — `results/figures/`)
 - [`results/figures/fig1_convergence.png`](results/figures/fig1_convergence.png): Quỹ đạo hội tụ theo thời gian thực (`ALNS 7-Ops` vs `GVNS Baseline`).
 - [`results/figures/fig2_operator_weights.png`](results/figures/fig2_operator_weights.png): Đóng góp kỷ lục & trọng số thích nghi của 7 toán tử.
 - [`results/figures/fig3_scalability.png`](results/figures/fig3_scalability.png): Khả năng mở rộng từ $N = 10 \to 1000$ và trên bộ `SilvaUrrutia` ($N = 200 \to 400$).
@@ -100,52 +118,56 @@ Chi tiết tại [`results/ablation_n1000/ablation_summary.md`](results/ablation
 
 ```text
 TSPTW/
-├── CMakeLists.txt                       # Build C++20 (-O3 -Wall -Wextra) & 3 bộ CTest
+├── CMakeLists.txt                       # Build C++20 (-O3 -Wall -Wextra) & 5 bộ CTest
 ├── include/                             # Header-only English docblocks (problem, solution, evaluator,
-│                                        #   heuristic, local_search, alns, utils)
-├── src/                                 # Cài đặt C++20 ALNS 7-Ops + 4-VND, cpsolver.py, compare_results.py
+│                                        #   heuristic, local_search, alns, route_tree,
+│                                        #   spatio_temporal_graph, time_warp_monoid, utils)
+├── src/                                 # Cài đặt C++20 ALNS v2 (7-Ops + 4-VND + XL Graph)
 ├── baseline/                            # Cài đặt đối chứng GVNS (da Silva & Urrutia, 2010) & quy đổi dữ liệu
-├── tests/                               # Unit tests: evaluator_test, heuristic_test, alns_test
-├── scripts/                             # Orchestrator chạy thực nghiệm 60s & xuất biểu đồ 300 DPI:
-│   ├── run_all_60s_benchmarks.py        #   Pipeline 6 Phase (Ablation + 75 tự sinh + 290 quốc tế)
-│   ├── run_afg_silva_60s.py             #   Benchmark 60s trên AFG (50) & SilvaUrrutia (125)
-│   ├── run_ablation_n1000.py            #   Leave-One-Out 7-Ops Ablation trên 15 bài N=1000
+├── tests/                               # 5 Unit tests: evaluator, route_tree, xl_graph, heuristic, alns
+├── scripts/                             # Orchestrator chạy thực nghiệm, kiểm chứng & vẽ biểu đồ:
+│   ├── run_benchmark_suite.py           #   Runner hợp nhất (ALNS v2 / GVNS / OR-Tools GLS) + sinh báo cáo
+│   ├── run_overnight_120s.sh            #   Script treo máy 120s toàn bộ 8 bộ (-j 15 cho N<=1k, -j 5 cho XL)
+│   ├── ortools_routing_solver.py        #   Đối chứng Google OR-Tools Routing Engine (GLS)
+│   ├── check_solution.cpp               #   Trình chấm chính thức của Manuel López-Ibáñez & Christian Blum
+│   ├── verify_with_official_checker.py  #   Kiểm chứng hàng loạt 465 bài kinh điển bằng check_solution.cpp
 │   └── plot_charts.py                   #   Xuất 4 biểu đồ 300 DPI vào results/figures/
 ├── data/
 │   ├── input/                           # 75 bài Open-TSPTW tự sinh (N = 10..1000) + reference_costs.csv
 │   ├── lit_raw/ & lit_inp/              # 465 bài chuẩn quốc tế (5 bộ) gốc & đã quy đổi .inp
-│   └── output/                          # Toàn bộ nghiệm .out tốt nhất đã kiểm chứng độc lập
+│   ├── xl_inp/                          # 45 bài XL-TSPTW (N = 1,000..20,000) + xl_reference_costs.csv
+│   └── output/                          # Nghiệm .out tốt nhất
 └── results/
+    ├── bench_120s/                      # Kết quả đầy đủ 585 bài x 3 solver (120s) + comparison_summary.md
     ├── ablation_n1000/                  # Kết quả & log 8 cấu hình Ablation 7-Ops (60s)
     ├── generated_60s/                   # Kết quả & log 4 bộ giải trên 75 bài tự sinh (60s)
     ├── literature_closed_60s/           # Kết quả & log 4 bộ giải trên 290 bài cổ điển (60s)
-    ├── literature_extra_60s/            # Kết quả & log ALNS vs GVNS trên AFG (50) & SilvaUrrutia (125)
+    ├── literature_extra_60s/            # Kết quả & log ALNS v1 vs GVNS trên AFG (50) & SilvaUrrutia (125)
     ├── figures/                         # 4 biểu đồ phân tích thực nghiệm chuẩn 300 DPI
     └── comparison_detailed.{csv,md}     # Bảng đối chiếu chi tiết tổng hợp 75 bài
 ```
 
 ---
 
-## 5. Hướng dẫn Build & Tái lập Thực nghiệm
+## 5. Hướng dẫn Build, Chạy Benchmark & Kiểm chứng Nghiệm
 
-### 5.1. Biên dịch & Chạy toàn bộ Unit Tests
+### 5.1. Biên dịch & Chạy toàn bộ 5 Unit Tests
 ```bash
 cmake -B build && cmake --build build && ctest --test-dir build --output-on-failure
 cmake -S baseline -B baseline/build && cmake --build baseline/build
 ```
 
-### 5.2. Chạy giải bài lẻ hoặc chạy các Pipeline Benchmark `60s`
+### 5.2. Chạy giải bài lẻ, chạy Benchmark 120s & Kiểm chứng chính thức
 ```bash
-# Giải 1 bài lẻ N = 1000 bằng ALNS 7-Ops (60s, seed 42)
-./build/tsptw data/input/n1000_wide_01.inp data/output/alns/n1000_wide_01.out alns -t 60.0 --seed 42
+# Giải 1 bài lẻ (Open-TSPTW hoặc XL-TSPTW N=20,000) bằng ALNS v2
+./build/tsptw data/xl_inp/xl_n20000_wide_01.inp /tmp/xl20k.out alns -t 120.0 --seed 42
 
-# Chạy toàn bộ chiến dịch 60s (Ablation + 75 bài tự sinh + 290 bài quốc tế trên 4 bộ giải)
-python3 scripts/run_all_60s_benchmarks.py -t 60.0 -j 12
+# Chạy toàn bộ benchmark 120s cho 3 solver (alns_v2 -> gvns -> ortools_gls) trên 8 bộ dữ liệu
+./scripts/run_overnight_120s.sh
 
-# Chạy bổ sung 60s trên bộ công nghiệp AFG (50) & cỡ lớn SilvaUrrutia (125)
-python3 scripts/run_afg_silva_60s.py -t 60.0 -j 12
+# Kiểm chứng toàn bộ 465 bài kinh điển bằng trình chấm chính thức check_solution.cpp
+./.venv/bin/python scripts/verify_with_official_checker.py --routes-dir results/bench_120s/routes_alns_v2
 
-# Cập nhật bảng đối chiếu chi tiết & vẽ lại bộ 4 biểu đồ 300 DPI
-python3 src/compare_results.py
-python3 scripts/plot_charts.py
+# Hoặc chấm trực tiếp bài kỷ lục AFG/rbg233.2 (tourcost = 14491, violations = 0)
+./build/check_solution data/lit_raw/AFG/rbg233.2.tw results/bench_120s/sol_rbg233.2_alns_v2.txt
 ```

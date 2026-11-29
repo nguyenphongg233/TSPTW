@@ -1,0 +1,29 @@
+#iter = 0 | obj = 690 | raw_init = 836 | completion = 926 | time = 0.0014s | op = Initial Heuristic + VND
+#iter = 2 | obj = 689 | completion = 926 | time = 0.0024s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 5 | obj = 686 | completion = 926 | time = 0.0040s | op = Related Removal + Three Regret Insertion + VND
+#iter = 38 | obj = 682 | completion = 926 | time = 0.0260s | op = Related Removal + Two Regret Insertion + VND
+#iter = 73 | obj = 679 | completion = 926 | time = 0.0392s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 74 | obj = 676 | completion = 926 | time = 0.0398s | op = Segment Removal + Three Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 269486 | Total Time = 120.0000s
+Restarts = 89 (ElitePool 30% = 4, Diversified 70% = 85) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [676, 676, 676, 676, 676, 676, 676, 676, 676, 676, 676, 676, 676, 676, 676, 676, 676, 676, 676, 676]
+Raw Initial Objective = 836 | Final Best Objective = 676 | Time To Best (TTB) = 0.0398s (iter 74)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           54346       0           54815.00      1.0050      
+Segment Removal          50924       1           48435.00      0.9046      
+Related Removal          53941       2           54467.00      0.9694      
+Elite Edge Removal       61851       2           70971.00      1.1307      
+Corridor Removal         48345       0           43683.00      0.8640      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         89619       2           90471.00      0.9676      
+Two Regret Insertion     89719       1           90575.00      1.0009      
+Three Regret Insertion   90069       2           91325.00      0.9557      
+=============================================================

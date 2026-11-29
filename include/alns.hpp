@@ -3,7 +3,9 @@
 
 #include "problem.hpp"
 #include "solution.hpp"
+#include "spatio_temporal_graph.hpp"
 #include "utils.hpp"
+#include <cstdint>
 #include <iostream>
 #include <memory>
 #include <random>
@@ -11,7 +13,7 @@
 #include <vector>
 
 /**
- * Base class for ALNS Destroy and Repair operators:
+ * Base class for single-threaded ALNS Destroy and Repair operators:
  * - Tracks invocation counts, period/cumulative rewards, and adaptive weights
  *   used by Roulette Wheel operator selection.
  */
@@ -28,7 +30,11 @@ struct Operator {
     explicit Operator(std::string name) : name(std::move(name)) {}
     virtual ~Operator() = default;
 
-    virtual void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) = 0;
+    virtual void apply(Solution &sol,
+                       const Problem &prob,
+                       std::vector<int> &removed,
+                       int removeCount,
+                       std::mt19937 &rng) = 0;
 
     void recordUse(double reward, bool isNewBest) noexcept {
         periodUses++;
@@ -39,7 +45,9 @@ struct Operator {
     }
 
     void print() const {
-        std::cerr << "OperatorName = " << name << " | uses = " << totalUses << " | best = " << bestFound << " | score = " << totalScore << " | weight = " << weight << "\n";
+        std::cerr << "OperatorName = " << name << " | uses = " << totalUses
+                  << " | best = " << bestFound << " | score = " << totalScore
+                  << " | weight = " << weight << "\n";
     }
 };
 
@@ -69,11 +77,13 @@ struct SegmentRemoval : public DestroyOperator {
 };
 
 struct RelatedRemoval : public DestroyOperator {
-    int cachedN = -1;
-    double invMaxTravel = 1.0;
-    double invMaxTimeSpan = 1.0;
+    const SpatioTemporalGraph *graph = nullptr;
+    int cachedN                      = -1;
+    double invMaxTravel              = 1.0;
+    double invMaxTimeSpan            = 1.0;
 
-    RelatedRemoval() : DestroyOperator("Related Removal") {}
+    explicit RelatedRemoval(const SpatioTemporalGraph *g = nullptr)
+        : DestroyOperator("Related Removal"), graph(g) {}
     void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) override;
 };
 
@@ -103,27 +113,58 @@ struct WaitingTimeRemoval : public DestroyOperator {
     void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) override;
 };
 
+/**
+ * Spatio-Temporal Corridor Destroy operator for large-scale and asymmetric TSPTW:
+ * - Selects a bottleneck anchor customer along the route and removes a localized
+ *   spatio-temporal neighborhood combining temporal corridor neighbors and directed
+ *   candidate arcs from `SpatioTemporalGraph` in `O(q + K)` time.
+ */
+struct CorridorRemoval : public DestroyOperator {
+    const SpatioTemporalGraph *graph = nullptr;
+
+    explicit CorridorRemoval(const SpatioTemporalGraph *g = nullptr)
+        : DestroyOperator("Corridor Removal"), graph(g) {}
+    void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) override;
+};
+
 struct GreedyInsertion : public RepairOperator {
-    GreedyInsertion() : RepairOperator("Greedy Insertion") {}
-    void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) override;
-};
+    const SpatioTemporalGraph *graph = nullptr;
 
-struct TwoRegretInsertion : public RepairOperator {
-    TwoRegretInsertion() : RepairOperator("Two Regret Insertion") {}
-    void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) override;
-};
-
-struct ThreeRegretInsertion : public RepairOperator {
-    ThreeRegretInsertion() : RepairOperator("Three Regret Insertion") {}
+    explicit GreedyInsertion(const SpatioTemporalGraph *g = nullptr)
+        : RepairOperator("Greedy Insertion"), graph(g) {}
     void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) override;
 };
 
 /**
- * Bounded Top-K Elite Pool maintaining up to `capacity` (default 20) distinct feasible
- * solutions ordered by descending `travelCost` (worst elite at index 0, best elite at back):
- * - Enforces route uniqueness so duplicate tours never crowd out diverse basins.
- * - Supports `O(1)` worst-elite threshold checks at `entries.front()` and random sampling
- *   during stagnation restarts (30% elite continuation vs. 70% diversified restart).
+ * Incremental Waiting-Barrier `2-Regret` Insertion operator:
+ * - Caches Top-3 insertion positions per uninserted customer and exploits forward
+ *   waiting-slack absorption plus backward Savelsbergh slack termination so each
+ *   insertion only re-evaluates the localized affected interval `[bwdStart, fwdEnd + 1]`.
+ */
+struct TwoRegretInsertion : public RepairOperator {
+    const SpatioTemporalGraph *graph = nullptr;
+
+    explicit TwoRegretInsertion(const SpatioTemporalGraph *g = nullptr)
+        : RepairOperator("Two Regret Insertion"), graph(g) {}
+    void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) override;
+};
+
+/**
+ * Incremental Waiting-Barrier `3-Regret` Insertion operator:
+ * - Extends the incremental localized invalidation cache to 3-regret lookahead.
+ */
+struct ThreeRegretInsertion : public RepairOperator {
+    const SpatioTemporalGraph *graph = nullptr;
+
+    explicit ThreeRegretInsertion(const SpatioTemporalGraph *g = nullptr)
+        : RepairOperator("Three Regret Insertion"), graph(g) {}
+    void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) override;
+};
+
+/**
+ * Bounded Top-K Elite Pool with `O(1)` 64-bit Zobrist directed-arc uniqueness hashing:
+ * - Maintains up to `capacity` distinct feasible tours ordered by descending `travelCost`
+ *   (worst elite at index 0, best elite at back).
  */
 class ElitePool {
 public:
@@ -138,25 +179,38 @@ public:
     int capacity() const noexcept { return capacity_; }
     const std::vector<Solution> &entries() const noexcept { return entries_; }
 
+    static uint64_t computeZobristHash(const std::vector<int> &route) noexcept;
+
 private:
     int capacity_ = 20;
     std::vector<Solution> entries_;
+    std::vector<uint64_t> hashes_;
 
     static bool hasHigherCost(const Solution &a, const Solution &b) noexcept;
 };
 
 /**
- * Adaptive Large Neighborhood Search (ALNS) hybridized with VND local search and Elite Pool:
- * - Default configuration deploys 7 core operators selected via Ablation Study:
- *   4 Destroy (`Random`, `Segment`, `Related/Shaw`, `EliteEdge Removal`) and 3 Repair
- *   (`Greedy`, `Two-Regret`, `Three-Regret Insertion`) with Savelsbergh `O(1)` backward slack.
- * - Intensifies promising candidates via 4-neighborhood VND (`relocate`, `orOpt`, `twoOpt`, `swapMoves`),
- *   bounds multi-start initialization budget (`maxInitTimeSec`), and maintains a Top-20 `ElitePool`
- *   for 30% elite restart continuation vs. 70% diversified restart.
+ * Exact Zobrist Prefix-Synchronized Time-Window Partition Crossover (`TW-PX`):
+ * - Identifies common customer-set prefix cutpoints between `parentA` and `parentB` in `O(N)`
+ *   via 64-bit set-XOR hashing, summarizes differing subpaths via `BiSegment` (`TimeWarpMonoid`),
+ *   and runs Pareto dynamic programming over `(completionTime, travelCost)` to construct
+ *   the globally best feasible hybrid offspring across up to `2^m` combinations.
+ */
+bool applyPartitionCrossover(const Problem &prob,
+                             const Solution &parentA,
+                             const Solution &parentB,
+                             Solution &offspringOut);
+
+/**
+ * Single-threaded Adaptive Large Neighborhood Search v2 (`XL-TSPTW` & Asymmetric SOTA Engine):
+ * - Combines `SpatioTemporalGraph` (`O(K * N)`), `RouteTree` (`O(log N)` Implicit Treap),
+ *   Incremental Waiting-Barrier `k-Regret` Repair, Directed 5-Neighborhood VND with `DLB`,
+ *   Guided Time-Warp Tunneling, Online Edge-Q reinforcement, and `TW-PX` Partition Crossover.
  */
 struct ALNS {
     const Problem &prob;
     SolverConfig cfg;
+    std::shared_ptr<SpatioTemporalGraph> graph;
     Solution currentSol;
     Solution bestSol;
     ElitePool elitePool;
@@ -182,6 +236,8 @@ struct ALNS {
     Solution solve();
 };
 
-Solution solveALNS(const Problem &problem, const SolverConfig &cfg = SolverConfig{}, const std::string &logFilePath = "");
+Solution solveALNS(const Problem &problem,
+                   const SolverConfig &cfg = SolverConfig{},
+                   const std::string &logFilePath = "");
 
 #endif

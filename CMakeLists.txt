@@ -11,6 +11,8 @@ add_compile_options(-O3 -Wall -Wextra)
 add_library(tsptw_core
     src/problem.cpp
     src/evaluator.cpp
+    src/route_tree.cpp
+    src/spatio_temporal_graph.cpp
     src/heuristic.cpp
     src/local_search.cpp
     src/alns.cpp
@@ -29,6 +31,14 @@ enable_testing()
 add_executable(evaluator_test tests/evaluator_test.cpp)
 target_link_libraries(evaluator_test PRIVATE tsptw_core)
 add_test(NAME EvaluatorTest COMMAND evaluator_test)
+
+add_executable(route_tree_test tests/route_tree_test.cpp)
+target_link_libraries(route_tree_test PRIVATE tsptw_core)
+add_test(NAME RouteTreeTest COMMAND route_tree_test)
+
+add_executable(xl_graph_test tests/xl_graph_test.cpp)
+target_link_libraries(xl_graph_test PRIVATE tsptw_core)
+add_test(NAME XLGraphTest COMMAND xl_graph_test)
 
 file(SIZE "${CMAKE_CURRENT_SOURCE_DIR}/tests/heuristic_test.cpp" HEURISTIC_TEST_SIZE)
 if(HEURISTIC_TEST_SIZE GREATER 0)

@@ -1,0 +1,29 @@
+#iter = 0 | obj = 537 | raw_init = 632 | completion = 682 | time = 0.0008s | op = Initial Heuristic + VND
+#iter = 2999 | obj = 536 | completion = 682 | time = 0.4900s | op = Related Removal + Two Regret Insertion + VND
+#iter = 3016 | obj = 533 | completion = 682 | time = 0.4926s | op = Random Removal + Two Regret Insertion + VND
+#iter = 10556 | obj = 531 | completion = 682 | time = 1.4569s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 10639 | obj = 530 | completion = 682 | time = 1.4671s | op = Corridor Removal + Three Regret Insertion + VND
+#iter = 10649 | obj = 524 | completion = 682 | time = 1.4685s | op = Elite Edge Removal + Three Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 951076 | Total Time = 120.0000s
+Restarts = 315 (ElitePool 30% = 52, Diversified 70% = 263) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [524, 524, 524, 524, 524, 524, 524, 524, 524, 524, 524, 524, 524, 524, 524, 524, 524, 524, 524, 524]
+Raw Initial Objective = 632 | Final Best Objective = 524 | Time To Best (TTB) = 1.4685s (iter 10649)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           193899      1           193074.00     1.0000      
+Segment Removal          184898      1           176236.00     0.9382      
+Related Removal          193072      1           191424.00     0.9999      
+Elite Edge Removal       200163      1           205478.00     1.0284      
+Corridor Removal         178897      1           164046.00     0.9155      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         315914      0           307536.00     0.9770      
+Two Regret Insertion     316596      2           309503.00     0.9830      
+Three Regret Insertion   318419      3           313219.00     0.9495      
+=============================================================

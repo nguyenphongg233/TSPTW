@@ -1,0 +1,29 @@
+#iter = 0 | obj = 724 | raw_init = 868 | completion = 914 | time = 0.0025s | op = Initial Heuristic + VND
+#iter = 15 | obj = 721 | completion = 914 | time = 0.0081s | op = Corridor Removal + Two Regret Insertion + VND
+#iter = 24 | obj = 719 | completion = 914 | time = 0.0130s | op = Related Removal + Greedy Insertion + VND
+#iter = 37 | obj = 713 | completion = 914 | time = 0.0180s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 39 | obj = 712 | completion = 914 | time = 0.0187s | op = Related Removal + Two Regret Insertion + VND
+#iter = 455 | obj = 711 | completion = 914 | time = 0.2093s | op = Random Removal + Three Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 255026 | Total Time = 120.0000s
+Restarts = 84 (ElitePool 30% = 0, Diversified 70% = 84) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [711, 711, 711, 711, 711, 711, 711, 711, 711, 711, 711, 711, 711, 711, 711, 711, 711, 711, 711, 711]
+Raw Initial Objective = 868 | Final Best Objective = 711 | Time To Best (TTB) = 0.2093s (iter 455)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           50129       1           54287.00      1.0341      
+Segment Removal          45202       1           44636.00      0.8627      
+Related Removal          49970       2           53720.00      1.0738      
+Elite Edge Removal       64620       0           89913.00      1.4501      
+Corridor Removal         45022       1           43746.00      0.8856      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         84854       1           95091.00      1.0386      
+Two Regret Insertion     85514       2           96530.00      1.0043      
+Three Regret Insertion   84575       2           94681.00      1.1713      
+=============================================================

@@ -1,0 +1,28 @@
+#iter = 0 | obj = 453 | raw_init = 542 | completion = 618 | time = 0.0022s | op = Initial Heuristic + VND
+#iter = 15 | obj = 431 | completion = 618 | time = 0.0049s | op = Related Removal + Three Regret Insertion + VND
+#iter = 95 | obj = 430 | completion = 618 | time = 0.0143s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 102 | obj = 427 | completion = 618 | time = 0.0150s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 3151 | obj = 423 | completion = 618 | time = 0.4130s | op = Corridor Removal + Three Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 979152 | Total Time = 120.0000s
+Restarts = 326 (ElitePool 30% = 22, Diversified 70% = 304) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423, 423]
+Raw Initial Objective = 542 | Final Best Objective = 423 | Time To Best (TTB) = 0.4130s (iter 3151)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           199656      0           199477.00     1.0161      
+Segment Removal          187927      1           176593.00     0.9581      
+Related Removal          199493      1           198592.00     0.9953      
+Elite Edge Removal       204868      1           209821.00     0.9996      
+Corridor Removal         186944      1           175143.00     0.9251      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         326716      0           320307.00     0.9913      
+Two Regret Insertion     325672      0           319022.00     0.9499      
+Three Regret Insertion   326500      4           320297.00     0.9947      
+=============================================================

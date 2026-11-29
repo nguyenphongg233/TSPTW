@@ -4,25 +4,24 @@
 #include "problem.hpp"
 #include "solution.hpp"
 #include "utils.hpp"
-#include <atomic>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <mutex>
+#include <sstream>
 #include <string>
-#include <thread>
 #include <vector>
 
-Solution solveInstance(const Problem& problem,
-                       const std::string& solverName = "heuristic",
-                       const std::string& logPath = "",
+Solution solveInstance(const Problem &problem,
+                       const std::string &solverName = "heuristic",
+                       const std::string &logPath = "",
                        double customTimeLimit = -1.0,
-                       const SolverConfig& baseCfg = SolverConfig{}) {
+                       const SolverConfig &baseCfg = SolverConfig{}) {
     if (solverName == "heuristic") {
-        double initLimit = (customTimeLimit > 0.0) ? customTimeLimit : 2.0;
-        return buildInitialSolution(problem, baseCfg.seed, initLimit);
+        const double initLimit = (customTimeLimit > 0.0) ? customTimeLimit : 2.0;
+        SpatioTemporalGraph graph(problem);
+        return buildInitialSolution(problem, baseCfg.seed, initLimit, &graph);
     }
     SolverConfig cfg = baseCfg;
     if (customTimeLimit > 0.0) {
@@ -37,16 +36,66 @@ Solution solveInstance(const Problem& problem,
     return solveALNS(problem, cfg, logPath);
 }
 
-void benchmark(const std::string& mode = "all",
-               const std::string& solverName = "heuristic",
-               double customTimeLimit = -1.0,
-               int numThreads = 0,
-               const SolverConfig& baseCfg = SolverConfig{},
-               const std::string& customCsvTag = "") {
-    std::string inDir = "data/input/";
-    std::string outDir = "data/output/" + solverName + "/";
-    std::string resDir = "results/";
-    std::string logDir = "results/logs/";
+bool generateXLDataset(const std::string &outputDir) {
+    std::filesystem::create_directories(outputDir);
+    std::ofstream refOut(outputDir + "/xl_reference_costs.csv");
+    if (!refOut.is_open()) return false;
+    refOut << "filename,n,type,window_slack,seed,planted_travel_cost,planted_completion_time\n";
+
+    struct Profile {
+        std::string name;
+        int slackScale;
+        int waitPct;
+        uint32_t seedOffset;
+    };
+    const std::vector<Profile> profiles = {
+        {"tight", 2,  25, 100},
+        {"med",   8,  20, 200},
+        {"wide",  35, 10, 300}
+    };
+    const std::vector<int> xlSizes = {1000, 2500, 5000, 10000, 20000};
+
+    int count = 0;
+    for (int n : xlSizes) {
+        const int maxCoord = static_cast<int>(std::sqrt(static_cast<double>(n) / 1000.0) * 1000.0);
+        const int avgHop = std::max(25, static_cast<int>(maxCoord / std::sqrt(static_cast<double>(n)) * 1.4));
+        for (const auto &prof : profiles) {
+            for (int idx = 1; idx <= 3; idx++) {
+                TestGenConfig cfg;
+                cfg.seed = static_cast<uint32_t>(n * 100 + prof.seedOffset + idx);
+                cfg.maxCoord = maxCoord;
+                cfg.windowSlack = avgHop * prof.slackScale;
+                cfg.waitChancePct = prof.waitPct;
+                cfg.metricMode = 0;
+
+                std::ostringstream idOss;
+                idOss << std::setw(2) << std::setfill('0') << idx;
+                const std::string fname = "xl_n" + std::to_string(n) + "_" + prof.name + "_" + idOss.str() + ".inp";
+                const std::string fullPath = outputDir + "/" + fname;
+
+                Solution planted(n);
+                Problem p = generateXLTestCase(n, cfg, &planted);
+                if (!saveXLProblemToFile(p, fullPath)) return false;
+
+                refOut << fname << "," << n << "," << prof.name << "," << cfg.windowSlack << ","
+                       << cfg.seed << "," << planted.travelCost << "," << planted.completionTime << "\n";
+                count++;
+            }
+        }
+    }
+    std::cout << "[XL-Dataset] Generated " << count << " single-thread XL-TSPTW instances in '" << outputDir << "'\n";
+    return true;
+}
+
+void benchmarkSingleThread(const std::string &mode = "all",
+                           const std::string &solverName = "heuristic",
+                           double customTimeLimit = -1.0,
+                           const SolverConfig &baseCfg = SolverConfig{},
+                           const std::string &customCsvTag = "") {
+    const std::string inDir = "data/input/";
+    const std::string outDir = "results/xl_v2/routes_" + solverName + "/";
+    const std::string resDir = "results/xl_v2/";
+    const std::string logDir = "results/xl_v2/logs/";
 
     std::filesystem::create_directories(outDir);
     std::filesystem::create_directories(resDir);
@@ -54,12 +103,11 @@ void benchmark(const std::string& mode = "all",
         std::filesystem::create_directories(logDir);
     }
 
-    std::vector<int> nC = {10, 20, 50};
-    std::vector<std::string> nT = {"01", "02", "03", "04", "05", "06", "07", "08", "09", "10"};
-
-    std::vector<int> bnC = {200, 500, 1000};
-    std::vector<std::string> type = {"tight", "med", "wide"};
-    std::vector<std::string> bnT = {"01", "02", "03", "04", "05"};
+    const std::vector<int> nC = {10, 20, 50};
+    const std::vector<std::string> nT = {"01", "02", "03", "04", "05", "06", "07", "08", "09", "10"};
+    const std::vector<int> bnC = {200, 500, 1000};
+    const std::vector<std::string> type = {"tight", "med", "wide"};
+    const std::vector<std::string> bnT = {"01", "02", "03", "04", "05"};
 
     struct BenchCase {
         std::string name;
@@ -69,31 +117,24 @@ void benchmark(const std::string& mode = "all",
 
     if (mode == "all" || mode == "small") {
         for (int n : nC) {
-            for (const auto& id : nT) {
+            for (const auto &id : nT) {
                 cases.push_back({"n" + std::to_string(n) + "_" + id, "small"});
             }
         }
     }
-
     if (mode == "all" || mode == "big") {
         for (int n : bnC) {
-            for (const auto& tp : type) {
-                for (const auto& id : bnT) {
+            for (const auto &tp : type) {
+                for (const auto &id : bnT) {
                     cases.push_back({"n" + std::to_string(n) + "_" + tp + "_" + id, tp});
                 }
             }
         }
     }
 
-    if (numThreads <= 0) {
-        int hw = static_cast<int>(std::thread::hardware_concurrency());
-        numThreads = (hw > 0) ? hw : 4;
-    }
-    numThreads = std::min(numThreads, std::max(1, static_cast<int>(cases.size())));
-
     std::cout << "[Benchmark] Solver: " << solverName
               << " | Mode: " << mode
-              << " | Threads: " << numThreads;
+              << " | Execution: Strictly Single-Thread (1 Core)";
     if (customTimeLimit > 0.0) {
         std::cout << " | TimeLimit: " << customTimeLimit << "s";
     }
@@ -108,132 +149,85 @@ void benchmark(const std::string& mode = "all",
               << std::setw(12) << "Time(s)" << "\n";
     std::cout << std::string(92, '-') << "\n";
 
-    struct CaseResult {
-        bool loaded = false;
-        int n = 0;
-        bool feasible = false;
-        int64_t travelCost = 0;
-        int64_t completionTime = 0;
-        double elapsed = 0.0;
-    };
-
-    std::vector<CaseResult> results(cases.size());
-    std::atomic<size_t> nextIdx{0};
-    std::mutex printMutex;
-    Timer wallTimer;
-
-    auto worker = [&]() {
-        while (true) {
-            size_t idx = nextIdx.fetch_add(1);
-            if (idx >= cases.size()) break;
-
-            const auto& tc = cases[idx];
-            std::string inPath = inDir + tc.name + ".inp";
-            std::string outPath = outDir + tc.name + ".out";
-
-            Problem problem;
-            if (!problem.loadFromFile(inPath)) {
-                std::lock_guard<std::mutex> lock(printMutex);
-                std::cerr << "[Skip] Cannot load " << inPath << " (run --gen first)\n";
-                continue;
-            }
-
-            Timer timer;
-            std::string logPath = (solverName == "alns") ? (logDir + tc.name + ".log") : "";
-            Solution sol = solveInstance(problem, solverName, logPath, customTimeLimit, baseCfg);
-            double elapsed = timer.elapsedSeconds();
-
-            evaluateSolution(problem, sol, true);
-
-            if (sol.feasible) {
-                std::ofstream outFile(outPath);
-                if (outFile.is_open()) {
-                    sol.print(outFile);
-                }
-            }
-
-            results[idx] = {true, problem.n, sol.feasible, sol.travelCost, sol.completionTime, elapsed};
-
-            {
-                std::lock_guard<std::mutex> lock(printMutex);
-                std::cout << std::left
-                          << std::setw(22) << tc.name
-                          << std::setw(8)  << problem.n
-                          << std::setw(10) << tc.group
-                          << std::setw(10) << (sol.feasible ? "YES" : "NO")
-                          << std::setw(14) << (sol.feasible ? std::to_string(sol.travelCost) : "-")
-                          << std::setw(16) << (sol.feasible ? std::to_string(sol.completionTime) : "-")
-                          << std::fixed << std::setprecision(4) << std::setw(12) << elapsed << "\n";
-            }
-        }
-    };
-
-    std::vector<std::thread> threads;
-    threads.reserve(numThreads);
-    for (int t = 0; t < numThreads; t++) {
-        threads.emplace_back(worker);
-    }
-    for (auto& th : threads) {
-        th.join();
-    }
-
-    double wallElapsed = wallTimer.elapsedSeconds();
-
-    std::string csvName = customCsvTag.empty()
-        ? (solverName + "_benchmark_results.csv")
+    const std::string csvName = customCsvTag.empty()
+        ? (solverName + "_v2_benchmark_results.csv")
         : (customCsvTag + "_benchmark_results.csv");
-    std::string csvPath = resDir + csvName;
+    const std::string csvPath = resDir + csvName;
     std::ofstream csvOut(csvPath);
     csvOut << "instance,n,group,feasible,travel_cost,completion_time,runtime_sec\n";
 
     int totalCases = 0;
     int feasibleCases = 0;
     int64_t sumFeasibleCost = 0;
-    double totalCpuTime = 0.0;
+    Timer wallTimer;
 
-    for (size_t i = 0; i < cases.size(); i++) {
-        const auto& tc = cases[i];
-        const auto& r = results[i];
-        if (!r.loaded) continue;
+    for (const auto &tc : cases) {
+        const std::string inPath = inDir + tc.name + ".inp";
+        const std::string outPath = outDir + tc.name + ".out";
 
-        totalCases++;
-        totalCpuTime += r.elapsed;
-        if (r.feasible) {
-            feasibleCases++;
-            sumFeasibleCost += r.travelCost;
+        Problem problem;
+        if (!problem.loadFromFile(inPath)) {
+            std::cerr << "[Skip] Cannot load " << inPath << "\n";
+            continue;
         }
 
+        Timer timer;
+        const std::string logPath = (solverName == "alns") ? (logDir + tc.name + ".log") : "";
+        Solution sol = solveInstance(problem, solverName, logPath, customTimeLimit, baseCfg);
+        const double elapsed = timer.elapsedSeconds();
+
+        evaluateSolution(problem, sol, true);
+
+        if (sol.feasible) {
+            std::ofstream outFile(outPath);
+            if (outFile.is_open()) {
+                sol.print(outFile);
+            }
+            feasibleCases++;
+            sumFeasibleCost += sol.travelCost;
+        }
+        totalCases++;
+
         csvOut << tc.name << ","
-               << r.n << ","
+               << problem.n << ","
                << tc.group << ","
-               << (r.feasible ? 1 : 0) << ","
-               << r.travelCost << ","
-               << r.completionTime << ","
-               << std::fixed << std::setprecision(6) << r.elapsed << "\n";
+               << (sol.feasible ? 1 : 0) << ","
+               << sol.travelCost << ","
+               << sol.completionTime << ","
+               << std::fixed << std::setprecision(6) << elapsed << "\n";
+
+        std::cout << std::left
+                  << std::setw(22) << tc.name
+                  << std::setw(8)  << problem.n
+                  << std::setw(10) << tc.group
+                  << std::setw(10) << (sol.feasible ? "YES" : "NO")
+                  << std::setw(14) << (sol.feasible ? std::to_string(sol.travelCost) : "-")
+                  << std::setw(16) << (sol.feasible ? std::to_string(sol.completionTime) : "-")
+                  << std::fixed << std::setprecision(4) << std::setw(12) << elapsed << "\n";
     }
 
+    const double wallElapsed = wallTimer.elapsedSeconds();
     std::cout << std::string(92, '-') << "\n";
     std::cout << "[Summary] Feasible: " << feasibleCases << "/" << totalCases
               << " | Avg Feasible Cost: " << (feasibleCases > 0 ? sumFeasibleCost / feasibleCases : 0)
-              << " | Wall Time: " << std::fixed << std::setprecision(4) << wallElapsed
-              << "s (CPU sum: " << totalCpuTime << "s)\n";
+              << " | Single-Core Time: " << std::fixed << std::setprecision(4) << wallElapsed << "s\n";
     std::cout << "[Saved]   Routes  -> '" << outDir << "'\n";
     std::cout << "[Saved]   CSV     -> '" << csvPath << "'\n";
 }
 
-int main(int argc, char* argv[]) {
+int main(int argc, char *argv[]) {
     double customTimeLimit = -1.0;
-    int numThreads = 0;
     std::string customLogPath;
     std::string customCsvTag;
     SolverConfig baseCfg;
     std::vector<std::string> args;
+
     for (int i = 1; i < argc; i++) {
-        std::string a = argv[i];
+        const std::string a = argv[i];
         if ((a == "-t" || a == "--time") && i + 1 < argc) {
             customTimeLimit = std::stod(argv[++i]);
         } else if ((a == "-j" || a == "--threads") && i + 1 < argc) {
-            numThreads = std::stoi(argv[++i]);
+            ++i;
         } else if (a == "--log" && i + 1 < argc) {
             customLogPath = argv[++i];
         } else if (a == "--tag" && i + 1 < argc) {
@@ -263,19 +257,27 @@ int main(int argc, char* argv[]) {
             baseCfg.enableWaitingRemoval = false;
         } else if (a == "--with-waiting") {
             baseCfg.enableWaitingRemoval = true;
+        } else if (a == "--no-corridor") {
+            baseCfg.enableCorridorRemoval = false;
         } else if (a == "--no-greedy") {
             baseCfg.enableGreedyInsertion = false;
         } else if (a == "--no-regret2") {
             baseCfg.enableTwoRegret = false;
         } else if (a == "--no-regret3") {
             baseCfg.enableThreeRegret = false;
+        } else if (a == "--no-tw") {
+            baseCfg.enableTimeWarp = false;
+        } else if (a == "--no-twpx") {
+            baseCfg.enablePartitionCrossover = false;
+        } else if (a == "--no-edgeq") {
+            baseCfg.enableEdgeQ = false;
         } else {
             args.push_back(a);
         }
     }
 
     if (!args.empty() && args[0] == "--gen") {
-        std::string outDir = (args.size() >= 2) ? args[1] : "data/input";
+        const std::string outDir = (args.size() >= 2) ? args[1] : "data/input";
         Timer timer;
         if (!generateDataset(outDir)) {
             std::cerr << "Error: Failed to generate dataset in " << outDir << "\n";
@@ -285,26 +287,38 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 
+    if (!args.empty() && args[0] == "--gen-xl") {
+        const std::string outDir = (args.size() >= 2) ? args[1] : "data/xl_inp";
+        Timer timer;
+        if (!generateXLDataset(outDir)) {
+            std::cerr << "Error: Failed to generate XL dataset in " << outDir << "\n";
+            return 1;
+        }
+        std::cout << "[XL-Dataset] Done in " << timer.elapsedSeconds() << "s\n";
+        return 0;
+    }
+
     if (!args.empty() && args[0] == "--bench") {
-        std::string mode = (args.size() >= 2) ? args[1] : "all";
-        std::string solverName = (args.size() >= 3) ? args[2] : "heuristic";
+        const std::string mode = (args.size() >= 2) ? args[1] : "all";
+        const std::string solverName = (args.size() >= 3) ? args[2] : "heuristic";
         if (args.size() >= 4 && customTimeLimit < 0.0) {
             customTimeLimit = std::stod(args[3]);
         }
-        benchmark(mode, solverName, customTimeLimit, numThreads, baseCfg, customCsvTag);
+        benchmarkSingleThread(mode, solverName, customTimeLimit, baseCfg, customCsvTag);
         return 0;
     }
 
     if (args.empty()) {
         std::cerr << "Usage:\n"
-                  << "  1. Generate dataset: " << argv[0] << " --gen [output_dir]\n"
-                  << "  2. Run benchmark:    " << argv[0] << " --bench [all|small|big] [heuristic|alns] [-t <sec>] [-j <threads>] [--seed <u32>] [--no-ls] [--no-adaptive] [--no-related] [--no-elite]\n"
-                  << "  3. Solve instance:   " << argv[0] << " <input.inp> [output.out] [heuristic|alns] [-t <sec>] [--log <file.log>] [--seed <u32>]\n";
+                  << "  1. Generate dataset:    " << argv[0] << " --gen [output_dir]\n"
+                  << "  2. Generate XL dataset: " << argv[0] << " --gen-xl [output_dir]\n"
+                  << "  3. Run benchmark (1T):  " << argv[0] << " --bench [all|small|big] [heuristic|alns] [-t <sec>] [--seed <u32>]\n"
+                  << "  4. Solve instance (1T): " << argv[0] << " <input.inp> [output.out] [heuristic|alns] [-t <sec>] [--log <file.log>] [--seed <u32>]\n";
         return 1;
     }
 
-    std::string inputFile = args[0];
-    std::string outputFile = (args.size() >= 2 && args[1] != "heuristic" && args[1] != "alns") ? args[1] : "";
+    const std::string inputFile = args[0];
+    const std::string outputFile = (args.size() >= 2 && args[1] != "heuristic" && args[1] != "alns") ? args[1] : "";
     std::string solverName = "heuristic";
     for (size_t i = 1; i < args.size(); i++) {
         if (args[i] == "heuristic" || args[i] == "alns") {
@@ -330,8 +344,8 @@ int main(int argc, char* argv[]) {
             }
             singleLog = customLogPath;
         } else {
-            std::filesystem::create_directories("results/logs");
-            singleLog = "results/logs/last_run.log";
+            std::filesystem::create_directories("results/xl_v2/logs");
+            singleLog = "results/xl_v2/logs/last_run.log";
         }
     }
     Solution sol = solveInstance(problem, solverName, singleLog, customTimeLimit, baseCfg);

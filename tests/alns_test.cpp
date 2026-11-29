@@ -45,6 +45,7 @@ void testDestroyAndRepairOperators() {
     destroys.push_back(std::make_unique<SegmentRemoval>());
     destroys.push_back(std::make_unique<RelatedRemoval>());
     destroys.push_back(std::make_unique<WaitingTimeRemoval>());
+    destroys.push_back(std::make_unique<CorridorRemoval>());
 
     std::vector<std::unique_ptr<RepairOperator>> repairs;
     repairs.push_back(std::make_unique<GreedyInsertion>());
@@ -299,11 +300,64 @@ void testALNSEndToEndAndAblationModes() {
     noRelCfg.enableRelatedRemoval = false;
     noRelCfg.enableEliteEdgeRemoval = false;
     noRelCfg.enableWaitingRemoval = false;
+    noRelCfg.enableCorridorRemoval = false;
     noRelCfg.enableThreeRegret = false;
     noRelCfg.useAdaptiveWeights = false;
     noRelCfg.useElitePool = false;
     Solution noRelSol = solveALNS(prob, noRelCfg);
     verifyFullMatch(prob, noRelSol);
+}
+
+void testPartitionCrossoverAndXLSingleThread() {
+    std::istringstream ssPx(
+        "6\n"
+        "0 500 1\n"
+        "0 500 1\n"
+        "0 500 1\n"
+        "0 500 1\n"
+        "0 500 1\n"
+        "0 500 1\n"
+        "0 2 20 20 20 20 20\n"
+        "2 0 2 20 20 20 20\n"
+        "20 2 0 2 20 20 20\n"
+        "20 20 2 0 2 20 20\n"
+        "20 20 20 2 0 2 20\n"
+        "20 20 20 20 2 0 2\n"
+        "20 20 20 20 20 2 0\n"
+    );
+    Problem pxProb;
+    require(pxProb.loadFromStream(ssPx), "Failed to load TW-PX test instance");
+
+    Solution pA(6);
+    pA.route = {1, 3, 2, 4, 5, 6};
+    require(evaluateSolution(pxProb, pA, true), "Parent A must be feasible");
+
+    Solution pB(6);
+    pB.route = {1, 2, 3, 4, 6, 5};
+    require(evaluateSolution(pxProb, pB, true), "Parent B must be feasible");
+
+    Solution child(6);
+    require(applyPartitionCrossover(pxProb, pA, pB, child), "TW-PX must recombine complementary subpaths");
+    verifyFullMatch(pxProb, child);
+    require(child.travelCost < std::min(pA.travelCost, pB.travelCost),
+            "TW-PX child must strictly beat both parents on complementary instance");
+    require(child.travelCost == 12, "TW-PX child must find optimal route {1,2,3,4,5,6} of cost 12");
+
+    TestGenConfig xlCfg;
+    xlCfg.seed = 202699;
+    xlCfg.maxCoord = 2500;
+    xlCfg.windowSlack = 180;
+    Solution plantedXL(2500);
+    Problem xlProb = generateXLTestCase(2500, xlCfg, &plantedXL);
+    require(plantedXL.feasible, "Planted XL N=2500 must be feasible");
+
+    SolverConfig sc;
+    sc.seed = 42;
+    sc.timeLimitSec = 1.5;
+    Solution solvedXL = solveALNS(xlProb, sc);
+    verifyFullMatch(xlProb, solvedXL);
+    require(solvedXL.travelCost < plantedXL.travelCost,
+            "Single-thread ALNS v2 must strictly improve planted XL N=2500 tour in 1.5s");
 }
 
 }
@@ -314,7 +368,8 @@ int main() {
     testElitePoolBehavior();
     testAdaptiveInitTimeoutAndO1Repair();
     testALNSEndToEndAndAblationModes();
+    testPartitionCrossoverAndXLSingleThread();
 
-    std::cout << "[PASS] All ALNS, LocalSearch & ElitePool unit tests passed successfully!\n";
+    std::cout << "[PASS] All ALNS v2, TW-PX, Incremental Regret & XL Single-Thread tests passed!\n";
     return 0;
 }

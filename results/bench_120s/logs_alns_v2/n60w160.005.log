@@ -1,0 +1,24 @@
+#iter = 0 | obj = 502 | raw_init = 597 | completion = 676 | time = 0.0004s | op = Initial Heuristic + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 1408850 | Total Time = 120.0000s
+Restarts = 469 (ElitePool 30% = 66, Diversified 70% = 403) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [506, 506, 506, 506, 506, 506, 506, 506, 502, 502, 502, 502, 502, 502, 502, 502, 502, 502, 502, 502]
+Raw Initial Objective = 597 | Final Best Objective = 502 | Time To Best (TTB) = 0.0004s (iter 0)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           284611      0           284027.00     1.0000      
+Segment Removal          279678      0           273947.00     0.9886      
+Related Removal          282498      0           280988.00     0.9997      
+Elite Edge Removal       282586      0           280922.00     1.0374      
+Corridor Removal         279210      0           274665.00     0.9726      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         467499      0           461904.00     0.9900      
+Two Regret Insertion     469605      0           464891.00     1.0425      
+Three Regret Insertion   471479      0           467754.00     0.9885      
+=============================================================

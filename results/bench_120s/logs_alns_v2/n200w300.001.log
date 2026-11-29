@@ -1,0 +1,31 @@
+#iter = 0 | obj = 7765 | raw_init = 8315 | completion = 10218 | time = 0.0009s | op = Initial Heuristic + VND
+#iter = 3 | obj = 7714 | completion = 10235 | time = 0.0014s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 18 | obj = 7700 | completion = 10235 | time = 0.0027s | op = Random Removal + Three Regret Insertion + VND
+#iter = 29 | obj = 7683 | completion = 10235 | time = 0.0038s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 52 | obj = 7681 | completion = 10235 | time = 0.0061s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 106 | obj = 7666 | completion = 10235 | time = 0.0110s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 141 | obj = 7664 | completion = 10235 | time = 0.0140s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 190 | obj = 7656 | completion = 10235 | time = 0.0181s | op = Random Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 1095826 | Total Time = 120.0000s
+Restarts = 365 (ElitePool 30% = 119, Diversified 70% = 246) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [7658, 7658, 7658, 7658, 7658, 7658, 7658, 7658, 7658, 7658, 7658, 7658, 7656, 7656, 7656, 7656, 7656, 7656, 7656, 7656]
+Raw Initial Objective = 8315 | Final Best Objective = 7656 | Time To Best (TTB) = 0.0181s (iter 190)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           209099      2           222294.00     1.0612      
+Segment Removal          178539      1           162118.00     1.0188      
+Related Removal          206913      0           217593.00     1.0140      
+Elite Edge Removal       311044      4           491427.00     1.6649      
+Corridor Removal         190231      0           184147.00     1.1580      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         313005      1           310625.00     1.1275      
+Two Regret Insertion     383137      4           462272.00     1.3465      
+Three Regret Insertion   399684      2           504682.00     1.1960      
+=============================================================

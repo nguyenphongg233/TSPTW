@@ -11,6 +11,8 @@
  * Configuration parameters for synthetic benchmark generation (guaranteed feasible):
  * - Samples 2D coordinates, constructs a semi-greedy reference tour (`plantedRoute`),
  *   and generates feasible time windows `[e_i, l_i]` controlled by `windowSlack` and `waitChancePct`.
+ * - Supports both classic dense `.inp` generation (`coordMode == false`) and zero-matrix
+ *   `XL_COORD_TW_V1` generation (`coordMode == true`) up to `N = 20,000+`.
  */
 struct TestGenConfig {
     uint32_t seed     = 23;
@@ -21,37 +23,42 @@ struct TestGenConfig {
     int windowSlack   = 300;
     int waitChancePct = 20;
     int maxWaitTime   = 20;
+    int metricMode    = 0;
+    int windX         = 0;
+    int windY         = 0;
 };
 
 /**
- * Hyperparameters and ablation flags for the ALNS + VND solver:
- * - Default portfolio activates the ablation-selected 7-operator configuration:
- *   4 Destroy (`Random`, `Segment`, `Related`, `EliteEdge`) and 3 Repair
- *   (`Greedy`, `Two-Regret`, `Three-Regret`), while keeping `Worst` and `Waiting`
- *   optional via flags.
+ * Hyperparameters and feature flags for the single-threaded ALNS v2 + Time-Warp VND solver:
+ * - Default portfolio activates the 7 core operators plus `CorridorRemoval`, `TW-PX` crossover,
+ *   `Time-Warp` adaptive penalty relaxation, `Don't-Look Bits`, and `Online Edge-Q` scoring.
  */
 struct SolverConfig {
-    uint32_t seed                = 42;
-    double timeLimitSec          = 20.0;
-    int candidateListSize        = 20;
-    double initialTemp           = 1000.0;
-    double coolingRate           = 0.9995;
-    double minDestroyRatio       = 0.02;
-    double maxDestroyRatio       = 0.15;
-    int elitePoolSize            = 20;
-    double eliteRestartProb      = 0.30;
-    bool useLocalSearch          = true;
-    bool useAdaptiveWeights      = true;
-    bool enableRandomRemoval     = true;
-    bool enableWorstRemoval      = false;
-    bool enableSegmentRemoval    = true;
-    bool enableRelatedRemoval    = true;
-    bool enableEliteEdgeRemoval  = true;
-    bool enableWaitingRemoval    = false;
-    bool enableGreedyInsertion   = true;
-    bool enableTwoRegret         = true;
-    bool enableThreeRegret       = true;
-    bool useElitePool            = true;
+    uint32_t seed                 = 42;
+    double timeLimitSec           = 20.0;
+    int candidateListSize         = 24;
+    double initialTemp            = 1000.0;
+    double coolingRate            = 0.9995;
+    double minDestroyRatio        = 0.02;
+    double maxDestroyRatio        = 0.15;
+    int elitePoolSize             = 20;
+    double eliteRestartProb       = 0.30;
+    bool useLocalSearch           = true;
+    bool useAdaptiveWeights       = true;
+    bool enableRandomRemoval      = true;
+    bool enableWorstRemoval       = false;
+    bool enableSegmentRemoval     = true;
+    bool enableRelatedRemoval     = true;
+    bool enableEliteEdgeRemoval   = true;
+    bool enableWaitingRemoval     = false;
+    bool enableCorridorRemoval    = true;
+    bool enableGreedyInsertion    = true;
+    bool enableTwoRegret          = true;
+    bool enableThreeRegret        = true;
+    bool useElitePool             = true;
+    bool enableTimeWarp           = true;
+    bool enablePartitionCrossover = true;
+    bool enableEdgeQ              = true;
 };
 
 /**
@@ -79,7 +86,12 @@ Problem generateTestCase(int n,
                          const TestGenConfig &cfg = TestGenConfig{},
                          Solution *outPlantedSol = nullptr);
 
+Problem generateXLTestCase(int n,
+                           const TestGenConfig &cfg = TestGenConfig{},
+                           Solution *outPlantedSol = nullptr);
+
 bool saveProblemToFile(const Problem &problem, const std::string &filename);
+bool saveXLProblemToFile(const Problem &problem, const std::string &filename);
 bool generateDataset(const std::string &outputDir = "data/input");
 
 #endif

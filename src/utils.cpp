@@ -11,8 +11,8 @@
 #include <sstream>
 #include <vector>
 
-Problem generateTestCase(int n, const TestGenConfig& cfg, Solution* outPlantedSol) {
-    Problem p(n);
+Problem generateTestCase(int n, const TestGenConfig &cfg, Solution *outPlantedSol) {
+    Problem p(n, false);
     if (n <= 0) return p;
 
     std::mt19937 rng(cfg.seed);
@@ -23,7 +23,8 @@ Problem generateTestCase(int n, const TestGenConfig& cfg, Solution* outPlantedSo
     std::uniform_int_distribution<int> waitDist(0, std::max(0, cfg.maxWaitTime));
     std::uniform_int_distribution<int> pctDist(1, 100);
 
-    std::vector<int> x(n + 1), y(n + 1);
+    std::vector<int> x(static_cast<size_t>(n + 1));
+    std::vector<int> y(static_cast<size_t>(n + 1));
     for (int i = 0; i <= n; i++) {
         x[i] = coordDist(rng);
         y[i] = coordDist(rng);
@@ -34,9 +35,9 @@ Problem generateTestCase(int n, const TestGenConfig& cfg, Solution* outPlantedSo
             if (i == j) {
                 p.travel[static_cast<size_t>(i) * (n + 1) + j] = 0;
             } else {
-                double dx = static_cast<double>(x[i] - x[j]);
-                double dy = static_cast<double>(y[i] - y[j]);
-                int dist = static_cast<int>(std::hypot(dx, dy)) + 1;
+                const int64_t dx = static_cast<int64_t>(x[j]) - x[i];
+                const int64_t dy = static_cast<int64_t>(y[j]) - y[i];
+                const int dist = static_cast<int>(std::sqrt(static_cast<double>(dx * dx + dy * dy))) + 1;
                 p.travel[static_cast<size_t>(i) * (n + 1) + j] = dist;
             }
         }
@@ -48,24 +49,24 @@ Problem generateTestCase(int n, const TestGenConfig& cfg, Solution* outPlantedSo
     }
 
     std::vector<int> plantedRoute;
-    plantedRoute.reserve(n);
-    std::vector<bool> visited(n + 1, false);
+    plantedRoute.reserve(static_cast<size_t>(n));
+    std::vector<bool> visited(static_cast<size_t>(n + 1), false);
     int curr = 0;
 
-    int topK = std::max(1, cfg.nearestK);
+    const int topK = std::max(1, cfg.nearestK);
     for (int step = 0; step < n; step++) {
         std::vector<std::pair<int, int>> candidates;
-        candidates.reserve(n - step);
+        candidates.reserve(static_cast<size_t>(n - step));
         for (int u = 1; u <= n; u++) {
             if (!visited[u]) {
                 candidates.push_back({p.getTravel(curr, u), u});
             }
         }
 
-        int k = std::min(topK, static_cast<int>(candidates.size()));
+        const int k = std::min(topK, static_cast<int>(candidates.size()));
         std::partial_sort(candidates.begin(), candidates.begin() + k, candidates.end());
         std::uniform_int_distribution<int> pickDist(0, k - 1);
-        int chosen = candidates[pickDist(rng)].second;
+        const int chosen = candidates[pickDist(rng)].second;
 
         visited[chosen] = true;
         plantedRoute.push_back(chosen);
@@ -75,19 +76,19 @@ Problem generateTestCase(int n, const TestGenConfig& cfg, Solution* outPlantedSo
     int64_t currentTime = 0;
     int prev = 0;
     for (int u : plantedRoute) {
-        int64_t arrival = currentTime + p.getTravel(prev, u);
+        const int64_t arrival = currentTime + p.getTravel(prev, u);
 
         int64_t startService = arrival;
         if (pctDist(rng) <= cfg.waitChancePct) {
             startService = arrival + waitDist(rng);
             p.customers[u].e = static_cast<int>(startService);
         } else {
-            int earlySlack = slackDist(rng);
+            const int earlySlack = slackDist(rng);
             p.customers[u].e = static_cast<int>(std::max<int64_t>(0, arrival - earlySlack));
         }
 
-        int64_t finishService = startService + p.customers[u].s;
-        int lateSlack = slackDist(rng);
+        const int64_t finishService = startService + p.customers[u].s;
+        const int lateSlack = slackDist(rng);
         p.customers[u].l = static_cast<int>(finishService + lateSlack);
 
         currentTime = finishService;
@@ -103,7 +104,144 @@ Problem generateTestCase(int n, const TestGenConfig& cfg, Solution* outPlantedSo
     return p;
 }
 
-bool saveProblemToFile(const Problem& problem, const std::string& filename) {
+Problem generateXLTestCase(int n, const TestGenConfig &cfg, Solution *outPlantedSol) {
+    Problem p(n, true);
+    if (n <= 0) return p;
+
+    p.metricMode = cfg.metricMode;
+    p.windX = cfg.windX;
+    p.windY = cfg.windY;
+
+    std::mt19937 rng(cfg.seed);
+    std::uniform_int_distribution<int> coordDist(0, std::max(1, cfg.maxCoord));
+    std::uniform_int_distribution<int> serviceDist(std::max(0, cfg.minService),
+                                                   std::max(cfg.minService, cfg.maxService));
+    std::uniform_int_distribution<int> slackDist(0, std::max(0, cfg.windowSlack));
+    std::uniform_int_distribution<int> waitDist(0, std::max(0, cfg.maxWaitTime));
+    std::uniform_int_distribution<int> pctDist(1, 100);
+
+    for (int i = 0; i <= n; i++) {
+        p.coordX[i] = coordDist(rng);
+        p.coordY[i] = coordDist(rng);
+    }
+
+    p.customers[0] = Customer(0, 0, 0);
+    for (int i = 1; i <= n; i++) {
+        p.customers[i].s = serviceDist(rng);
+    }
+    if (p.metricMode == 1 && n >= 1) {
+        p.coordX[n] = p.coordX[0];
+        p.coordY[n] = p.coordY[0];
+        p.customers[n].s = 0;
+    }
+
+    const int routeCustomers = (p.metricMode == 1) ? (n - 1) : n;
+    const int gridDim = std::max(4, static_cast<int>(std::sqrt(static_cast<double>(std::max(1, routeCustomers)) / 4.0)));
+    const int span = std::max(1, cfg.maxCoord + 1);
+    std::vector<std::vector<int>> cells(static_cast<size_t>(gridDim * gridDim));
+    for (int u = 1; u <= routeCustomers; u++) {
+        const int gx = std::clamp(static_cast<int>((static_cast<int64_t>(p.coordX[u]) * gridDim) / span), 0, gridDim - 1);
+        const int gy = std::clamp(static_cast<int>((static_cast<int64_t>(p.coordY[u]) * gridDim) / span), 0, gridDim - 1);
+        cells[static_cast<size_t>(gy * gridDim + gx)].push_back(u);
+    }
+
+    std::vector<int> plantedRoute;
+    plantedRoute.reserve(static_cast<size_t>(n));
+    std::vector<uint8_t> visited(static_cast<size_t>(n + 1), 0);
+    int curr = 0;
+    const int topK = std::max(1, cfg.nearestK);
+    std::vector<std::pair<int, int>> candidates;
+    candidates.reserve(256);
+
+    for (int step = 0; step < routeCustomers; step++) {
+        candidates.clear();
+        const int cx = std::clamp(static_cast<int>((static_cast<int64_t>(p.coordX[curr]) * gridDim) / span), 0, gridDim - 1);
+        const int cy = std::clamp(static_cast<int>((static_cast<int64_t>(p.coordY[curr]) * gridDim) / span), 0, gridDim - 1);
+
+        for (int rad = 0; rad < gridDim && static_cast<int>(candidates.size()) < topK * 6; rad++) {
+            const int y0 = std::max(0, cy - rad);
+            const int y1 = std::min(gridDim - 1, cy + rad);
+            const int x0 = std::max(0, cx - rad);
+            const int x1 = std::min(gridDim - 1, cx + rad);
+
+            for (int gy = y0; gy <= y1; gy++) {
+                for (int gx = x0; gx <= x1; gx++) {
+                    if (rad > 0 && gy > y0 && gy < y1 && gx > x0 && gx < x1) continue;
+                    for (int u : cells[static_cast<size_t>(gy * gridDim + gx)]) {
+                        if (!visited[u]) {
+                            candidates.push_back({p.getTravel(curr, u), u});
+                        }
+                    }
+                }
+            }
+        }
+
+        if (candidates.empty()) {
+            for (int u = 1; u <= routeCustomers; u++) {
+                if (!visited[u]) candidates.push_back({p.getTravel(curr, u), u});
+            }
+        }
+
+        const int k = std::min(topK, static_cast<int>(candidates.size()));
+        std::partial_sort(candidates.begin(), candidates.begin() + k, candidates.end());
+        std::uniform_int_distribution<int> pickDist(0, k - 1);
+        const int chosen = candidates[pickDist(rng)].second;
+
+        visited[chosen] = 1;
+        plantedRoute.push_back(chosen);
+        curr = chosen;
+    }
+
+    if (p.metricMode == 1 && n >= 1) {
+        plantedRoute.push_back(n);
+    }
+
+    int64_t currentTime = 0;
+    int prev = 0;
+    int maxL = 0;
+    for (int u : plantedRoute) {
+        const int64_t arrival = currentTime + p.getTravel(prev, u);
+        if (p.metricMode == 1 && u == n) {
+            p.customers[u].e = 0;
+            p.customers[u].l = static_cast<int>(arrival + cfg.windowSlack * 2 + 500);
+            currentTime = arrival;
+            maxL = std::max(maxL, p.customers[u].l);
+            prev = u;
+            continue;
+        }
+
+        int64_t startService = arrival;
+        if (pctDist(rng) <= cfg.waitChancePct) {
+            startService = arrival + waitDist(rng);
+            p.customers[u].e = static_cast<int>(startService);
+        } else {
+            const int earlySlack = slackDist(rng);
+            p.customers[u].e = static_cast<int>(std::max<int64_t>(0, arrival - earlySlack));
+        }
+
+        const int64_t finishService = startService + p.customers[u].s;
+        const int lateSlack = slackDist(rng);
+        p.customers[u].l = static_cast<int>(finishService + lateSlack);
+        maxL = std::max(maxL, p.customers[u].l);
+
+        currentTime = finishService;
+        prev = u;
+    }
+    p.sinkBigM = std::max(10000000, maxL + 1000000);
+
+    if (outPlantedSol != nullptr) {
+        *outPlantedSol = Solution(n);
+        outPlantedSol->route = std::move(plantedRoute);
+        evaluateSolution(p, *outPlantedSol);
+    }
+
+    return p;
+}
+
+bool saveProblemToFile(const Problem &problem, const std::string &filename) {
+    if (problem.coordMode) {
+        return saveXLProblemToFile(problem, filename);
+    }
     std::ofstream out(filename);
     if (!out.is_open()) return false;
 
@@ -124,7 +262,24 @@ bool saveProblemToFile(const Problem& problem, const std::string& filename) {
     return out.good();
 }
 
-bool generateDataset(const std::string& outputDir) {
+bool saveXLProblemToFile(const Problem &problem, const std::string &filename) {
+    std::ofstream out(filename);
+    if (!out.is_open()) return false;
+
+    out << "XL_COORD_TW_V1 " << problem.n << " " << problem.metricMode << " "
+        << problem.windX << " " << problem.windY << "\n";
+    for (int i = 0; i <= problem.n; i++) {
+        const int cx = problem.coordMode ? problem.coordX[i] : 0;
+        const int cy = problem.coordMode ? problem.coordY[i] : 0;
+        out << cx << " " << cy << " "
+            << problem.customers[i].e << " "
+            << problem.customers[i].l << " "
+            << problem.customers[i].s << "\n";
+    }
+    return out.good();
+}
+
+bool generateDataset(const std::string &outputDir) {
     std::filesystem::create_directories(outputDir);
 
     std::ofstream refOut(outputDir + "/reference_costs.csv");
@@ -155,8 +310,8 @@ bool generateDataset(const std::string& outputDir) {
                 cfg.waitChancePct = 10;
             }
 
-            std::string fname = "n" + std::to_string(n) + "_" + formatIndex(idx) + ".inp";
-            std::string fullPath = outputDir + "/" + fname;
+            const std::string fname = "n" + std::to_string(n) + "_" + formatIndex(idx) + ".inp";
+            const std::string fullPath = outputDir + "/" + fname;
 
             Solution planted(n);
             Problem p = generateTestCase(n, cfg, &planted);
@@ -182,15 +337,15 @@ bool generateDataset(const std::string& outputDir) {
     const std::vector<int> largeSizes = {200, 500, 1000};
 
     for (int n : largeSizes) {
-        for (const auto& prof : profiles) {
+        for (const auto &prof : profiles) {
             for (int idx = 1; idx <= 5; idx++) {
                 TestGenConfig cfg;
                 cfg.seed = static_cast<uint32_t>(n * 1000 + prof.seedOffset + idx);
                 cfg.windowSlack = prof.slack;
                 cfg.waitChancePct = prof.waitPct;
 
-                std::string fname = "n" + std::to_string(n) + "_" + prof.name + "_" + formatIndex(idx) + ".inp";
-                std::string fullPath = outputDir + "/" + fname;
+                const std::string fname = "n" + std::to_string(n) + "_" + prof.name + "_" + formatIndex(idx) + ".inp";
+                const std::string fullPath = outputDir + "/" + fname;
 
                 Solution planted(n);
                 Problem p = generateTestCase(n, cfg, &planted);

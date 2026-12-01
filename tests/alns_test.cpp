@@ -41,11 +41,8 @@ void testDestroyAndRepairOperators() {
 
     std::vector<std::unique_ptr<DestroyOperator>> destroys;
     destroys.push_back(std::make_unique<RandomRemoval>());
-    destroys.push_back(std::make_unique<WorstRemoval>());
     destroys.push_back(std::make_unique<SegmentRemoval>());
     destroys.push_back(std::make_unique<RelatedRemoval>());
-    destroys.push_back(std::make_unique<WaitingTimeRemoval>());
-    destroys.push_back(std::make_unique<CorridorRemoval>());
 
     std::vector<std::unique_ptr<RepairOperator>> repairs;
     repairs.push_back(std::make_unique<GreedyInsertion>());
@@ -299,8 +296,6 @@ void testALNSEndToEndAndAblationModes() {
     SolverConfig noRelCfg = fullCfg;
     noRelCfg.enableRelatedRemoval = false;
     noRelCfg.enableEliteEdgeRemoval = false;
-    noRelCfg.enableWaitingRemoval = false;
-    noRelCfg.enableCorridorRemoval = false;
     noRelCfg.enableThreeRegret = false;
     noRelCfg.useAdaptiveWeights = false;
     noRelCfg.useElitePool = false;

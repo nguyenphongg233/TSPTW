@@ -13,7 +13,6 @@ SpatioTemporalGraph::SpatioTemporalGraph(const Problem &prob, int candidateK, in
       tightL_(static_cast<size_t>(prob.n + 1), 0),
       outCandidates_(static_cast<size_t>(prob.n + 1)),
       inCandidates_(static_cast<size_t>(prob.n + 1)),
-      outScores_(static_cast<size_t>(prob.n + 1)),
       urgentOrder_(static_cast<size_t>(prob.n)) {
     for (int u = 1; u <= prob_.n; u++) {
         tightE_[u] = prob_.customers[u].e;
@@ -33,10 +32,6 @@ SpatioTemporalGraph::SpatioTemporalGraph(const Problem &prob, int candidateK, in
         if (capA != capB) return capA < capB;
         return tightE_[a] < tightE_[b];
     });
-
-    for (int u = 0; u <= prob_.n; u++) {
-        outScores_[u].assign(outCandidates_[u].size(), 0.0f);
-    }
 }
 
 void SpatioTemporalGraph::buildDenseExact() {
@@ -404,62 +399,3 @@ void SpatioTemporalGraph::buildSparseSubquadratic() {
     }
 }
 
-void SpatioTemporalGraph::reinforceSolution(const Solution &sol, double rewardWeight) noexcept {
-    if (sol.route.empty()) return;
-    const float bonus = static_cast<float>(rewardWeight);
-    int prev = 0;
-    for (int v : sol.route) {
-        if (prev >= 0 && prev <= prob_.n) {
-            const auto &cands = outCandidates_[prev];
-            auto &scores = outScores_[prev];
-            for (size_t i = 0; i < cands.size(); i++) {
-                if (cands[i] == v) {
-                    scores[i] += bonus;
-                    break;
-                }
-            }
-        }
-        prev = v;
-    }
-}
-
-void SpatioTemporalGraph::decayAndReorder(double decayFactor) noexcept {
-    const float decay = static_cast<float>(decayFactor);
-    std::vector<std::pair<float, int>> orderBuf;
-    orderBuf.reserve(static_cast<size_t>(candidateK_));
-
-    for (int u = 0; u <= prob_.n; u++) {
-        auto &cands = outCandidates_[u];
-        auto &scores = outScores_[u];
-        const int m = static_cast<int>(cands.size());
-        if (m <= 1) continue;
-
-        orderBuf.clear();
-        for (int i = 0; i < m; i++) {
-            scores[i] *= decay;
-            const float effKey = static_cast<float>(prob_.getTravel(u, cands[i])) - scores[i] * 4.0f;
-            orderBuf.push_back({effKey, i});
-        }
-        std::sort(orderBuf.begin(), orderBuf.end());
-
-        std::vector<int> newCands(static_cast<size_t>(m));
-        std::vector<float> newScores(static_cast<size_t>(m));
-        for (int i = 0; i < m; i++) {
-            const int oldIdx = orderBuf[i].second;
-            newCands[i] = cands[oldIdx];
-            newScores[i] = scores[oldIdx];
-        }
-        cands = std::move(newCands);
-        scores = std::move(newScores);
-    }
-}
-
-double SpatioTemporalGraph::edgeBonus(int u, int v) const noexcept {
-    if (u < 0 || u > prob_.n) return 0.0;
-    const auto &cands = outCandidates_[u];
-    const auto &scores = outScores_[u];
-    for (size_t i = 0; i < cands.size(); i++) {
-        if (cands[i] == v) return static_cast<double>(scores[i]);
-    }
-    return 0.0;
-}

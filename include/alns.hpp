@@ -66,11 +66,6 @@ struct RandomRemoval : public DestroyOperator {
     void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) override;
 };
 
-struct WorstRemoval : public DestroyOperator {
-    WorstRemoval() : DestroyOperator("Worst Removal") {}
-    void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) override;
-};
-
 struct SegmentRemoval : public DestroyOperator {
     SegmentRemoval() : DestroyOperator("Segment Removal") {}
     void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) override;
@@ -100,30 +95,6 @@ struct EliteEdgeRemoval : public DestroyOperator {
 
     explicit EliteEdgeRemoval(const ElitePool *pool = nullptr)
         : DestroyOperator("Elite Edge Removal"), elitePool(pool) {}
-    void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) override;
-};
-
-/**
- * TSPTW-specific waiting-slack destroy operator:
- * - Targets customers incurring high early-arrival waiting time (`max(0, e_u - arrival_u)`)
- *   and predecessors immediately preceding waiting bottlenecks so Repair can fill dead time.
- */
-struct WaitingTimeRemoval : public DestroyOperator {
-    WaitingTimeRemoval() : DestroyOperator("Waiting Removal") {}
-    void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) override;
-};
-
-/**
- * Spatio-Temporal Corridor Destroy operator for large-scale and asymmetric TSPTW:
- * - Selects a bottleneck anchor customer along the route and removes a localized
- *   spatio-temporal neighborhood combining temporal corridor neighbors and directed
- *   candidate arcs from `SpatioTemporalGraph` in `O(q + K)` time.
- */
-struct CorridorRemoval : public DestroyOperator {
-    const SpatioTemporalGraph *graph = nullptr;
-
-    explicit CorridorRemoval(const SpatioTemporalGraph *g = nullptr)
-        : DestroyOperator("Corridor Removal"), graph(g) {}
     void apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) override;
 };
 
@@ -202,10 +173,10 @@ bool applyPartitionCrossover(const Problem &prob,
                              Solution &offspringOut);
 
 /**
- * Single-threaded Adaptive Large Neighborhood Search v2 (`XL-TSPTW` & Asymmetric SOTA Engine):
- * - Combines `SpatioTemporalGraph` (`O(K * N)`), `RouteTree` (`O(log N)` Implicit Treap),
- *   Incremental Waiting-Barrier `k-Regret` Repair, Directed 5-Neighborhood VND with `DLB`,
- *   Guided Time-Warp Tunneling, Online Edge-Q reinforcement, and `TW-PX` Partition Crossover.
+ * Single-threaded Adaptive Large Neighborhood Search v2 (`7-Ops` + `4-VND` + `XL-TSPTW` Engine):
+ * - Combines `SpatioTemporalGraph` (`O(N log N)` / `O(K * N)`), Incremental Waiting-Barrier
+ *   `k-Regret` Repair, Directed 4-Neighborhood VND with `Selective DLB`, and Exact Zobrist
+ *   Prefix-Synchronized `TW-PX` Partition Crossover (`BiSegment` + Pareto DP).
  */
 struct ALNS {
     const Problem &prob;

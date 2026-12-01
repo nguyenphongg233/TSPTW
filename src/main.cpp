@@ -240,10 +240,6 @@ int main(int argc, char *argv[]) {
             baseCfg.useAdaptiveWeights = false;
         } else if (a == "--no-random") {
             baseCfg.enableRandomRemoval = false;
-        } else if (a == "--no-worst") {
-            baseCfg.enableWorstRemoval = false;
-        } else if (a == "--with-worst") {
-            baseCfg.enableWorstRemoval = true;
         } else if (a == "--no-segment") {
             baseCfg.enableSegmentRemoval = false;
         } else if (a == "--no-related") {
@@ -253,24 +249,14 @@ int main(int argc, char *argv[]) {
         } else if (a == "--no-elite") {
             baseCfg.useElitePool = false;
             baseCfg.enableEliteEdgeRemoval = false;
-        } else if (a == "--no-waiting") {
-            baseCfg.enableWaitingRemoval = false;
-        } else if (a == "--with-waiting") {
-            baseCfg.enableWaitingRemoval = true;
-        } else if (a == "--no-corridor") {
-            baseCfg.enableCorridorRemoval = false;
         } else if (a == "--no-greedy") {
             baseCfg.enableGreedyInsertion = false;
         } else if (a == "--no-regret2") {
             baseCfg.enableTwoRegret = false;
         } else if (a == "--no-regret3") {
             baseCfg.enableThreeRegret = false;
-        } else if (a == "--no-tw") {
-            baseCfg.enableTimeWarp = false;
         } else if (a == "--no-twpx") {
             baseCfg.enablePartitionCrossover = false;
-        } else if (a == "--no-edgeq") {
-            baseCfg.enableEdgeQ = false;
         } else {
             args.push_back(a);
         }

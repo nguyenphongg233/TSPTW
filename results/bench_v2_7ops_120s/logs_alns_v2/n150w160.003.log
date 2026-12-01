@@ -1,0 +1,29 @@
+#iter = 0 | obj = 635 | raw_init = 904 | completion = 945 | time = 0.0020s | op = Initial Heuristic + VND
+#iter = 3 | obj = 634 | completion = 945 | time = 0.0030s | op = Random Removal + Three Regret Insertion + VND
+#iter = 11 | obj = 633 | completion = 945 | time = 0.0060s | op = Related Removal + Two Regret Insertion + VND
+#iter = 13 | obj = 623 | completion = 945 | time = 0.0067s | op = Segment Removal + Greedy Insertion + VND
+#iter = 33 | obj = 619 | completion = 945 | time = 0.0139s | op = Related Removal + Two Regret Insertion + VND
+#iter = 44 | obj = 610 | completion = 945 | time = 0.0182s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 105 | obj = 608 | completion = 945 | time = 0.0378s | op = Random Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 357837 | Total Time = 120.0000s
+Restarts = 119 (ElitePool 30% = 11, Diversified 70% = 108) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [608, 608, 608, 608, 608, 608, 608, 608, 608, 608, 608, 608, 608, 608, 608, 608, 608, 608, 608, 608]
+Raw Initial Objective = 904 | Final Best Objective = 608 | Time To Best (TTB) = 0.0378s (iter 105)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           87258       2           85718.00      1.0150      
+Segment Removal          77154       2           66855.00      0.8612      
+Related Removal          88389       2           87806.00      0.9708      
+Elite Edge Removal       104954      0           123485.00     1.3752      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         118667      1           120309.00     1.1238      
+Two Regret Insertion     119024      3           121066.00     0.9936      
+Three Regret Insertion   120064      2           122489.00     1.1023      
+=============================================================

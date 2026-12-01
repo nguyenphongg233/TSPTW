@@ -29,9 +29,9 @@ struct TestGenConfig {
 };
 
 /**
- * Hyperparameters and feature flags for the single-threaded ALNS v2 + Time-Warp VND solver:
- * - Default portfolio activates the 7 core operators plus `CorridorRemoval`, `TW-PX` crossover,
- *   `Time-Warp` adaptive penalty relaxation, `Don't-Look Bits`, and `Online Edge-Q` scoring.
+ * Hyperparameters and feature flags for the single-threaded ALNS v2 (7-Ops + 4-VND) solver:
+ * - Default portfolio activates the 7 core operators (`4 Destroy x 3 Repair`), `TW-PX`
+ *   partition crossover, `ElitePool`, and `Selective DLB` 4-VND.
  */
 struct SolverConfig {
     uint32_t seed                 = 42;
@@ -46,19 +46,14 @@ struct SolverConfig {
     bool useLocalSearch           = true;
     bool useAdaptiveWeights       = true;
     bool enableRandomRemoval      = true;
-    bool enableWorstRemoval       = false;
     bool enableSegmentRemoval     = true;
     bool enableRelatedRemoval     = true;
     bool enableEliteEdgeRemoval   = true;
-    bool enableWaitingRemoval     = false;
-    bool enableCorridorRemoval    = true;
     bool enableGreedyInsertion    = true;
     bool enableTwoRegret          = true;
     bool enableThreeRegret        = true;
     bool useElitePool             = true;
-    bool enableTimeWarp           = true;
     bool enablePartitionCrossover = true;
-    bool enableEdgeQ              = true;
 };
 
 /**

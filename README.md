@@ -1,6 +1,9 @@
-# High-Performance Open-TSPTW & XL-TSPTW Solver (`ALNS v2: 7-Ops + 4-VND + XL Graph`)
+# High-Performance Open-TSPTW & XL-TSPTW Solver (`ALNS v2: 7-Ops + 4-VND + TW-PX`)
 
-Bộ giải **C++20** hiệu năng cao cho bài toán **Open / Closed Traveling Salesman Problem with Time Windows and Service Times ($N \le 20,000$)**, kết hợp kiến trúc **Adaptive Large Neighborhood Search (`ALNS 7-Ops`)**, **Elite Pool (Top-20)**, **Variable Neighborhood Descent 4 láng giềng (`4-VND`)**, **Time-Warp Monoid + Route Tree**, đồ thị không–thời gian thưa (**Spatio-Temporal Graph** không cấp phát ma trận $O(N^2)$ cho quy mô XL), tiền xử lý **Time-Window Tightening** (*Dumas et al., 1995*) và kiểm tra hậu tố **$O(1)$** (*Savelsbergh, 1985*).
+Bộ giải **C++20** hiệu năng cao cho bài toán **Open / Closed / Asymmetric / XL Traveling Salesman Problem with Time Windows ($N \le 20,000$)**, xoay quanh đúng **3 trụ cột tinh gọn**:
+1. **Hybrid Sub-Quadratic Directed `SpatioTemporalGraph`:** Biểu diễn lai không ma trận (`XL_COORD_TW_V1`, $O(N)$ RAM), lưới không–thời gian $O(N \log N)$ cho $N > 2,500$, 3-pass *Dumas* tightening ($N \le 2,500$) và ứng viên có hướng riêng biệt (`in/out`).
+2. **Incremental Waiting-Barrier `k-Regret` + Selective-DLB `4-VND`:** Bộ giải 7 toán tử tối giản (`4 Destroy × 3 Repair`) kết hợp bộ đệm Top-3 cắt xuôi/ngược cục bộ và `4-VND` đồng nhất mọi quy mô (hậu tố *Savelsbergh* $O(1)$ + Selective Don't-Look Bits).
+3. **Exact Zobrist Prefix-Synchronized `TW-PX` Partition Crossover:** Lai ghép phân đoạn chính xác từ `ElitePool` (Top-20) bằng 64-bit Zobrist XOR-hash + `BiSegment` Time-Warp Monoid + Quy hoạch động Pareto.
 
 ---
 
@@ -118,16 +121,17 @@ Toàn bộ **465/465** file nghiệm kinh điển của `ALNS v2 (120s)` đã đ
 
 ```text
 TSPTW/
-├── CMakeLists.txt                       # Build C++20 (-O3 -Wall -Wextra) & 5 bộ CTest
+├── CMakeLists.txt                       # Build C++20 (-O3 -Wall -Wextra) & 4 bộ CTest
 ├── include/                             # Header-only English docblocks (problem, solution, evaluator,
-│                                        #   heuristic, local_search, alns, route_tree,
-│                                        #   spatio_temporal_graph, time_warp_monoid, utils)
-├── src/                                 # Cài đặt C++20 ALNS v2 (7-Ops + 4-VND + XL Graph)
+│                                        #   spatio_temporal_graph, time_warp_monoid, heuristic,
+│                                        #   local_search, alns, utils)
+├── src/                                 # Cài đặt C++20 ALNS v2 (7-Ops + 4-VND + TW-PX + XL Graph)
 ├── baseline/                            # Cài đặt đối chứng GVNS (da Silva & Urrutia, 2010) & quy đổi dữ liệu
-├── tests/                               # 5 Unit tests: evaluator, route_tree, xl_graph, heuristic, alns
+├── tests/                               # 4 Unit tests: evaluator, xl_graph, heuristic, alns
 ├── scripts/                             # Orchestrator chạy thực nghiệm, kiểm chứng & vẽ biểu đồ:
 │   ├── run_benchmark_suite.py           #   Runner hợp nhất (ALNS v2 / GVNS / OR-Tools GLS) + sinh báo cáo
-│   ├── run_overnight_120s.sh            #   Script treo máy 120s toàn bộ 8 bộ (-j 15 cho N<=1k, -j 5 cho XL)
+│   ├── run_overnight_120s.sh            #   Script treo máy 120s cho 3 solver (-j 15 cho N<=1k, -j 5 cho XL)
+│   ├── run_v2_7ops_120s.sh              #   Script chạy nhanh 585 bài độc lập cho ALNS v2 (7-Ops, -j 12, 120s)
 │   ├── ortools_routing_solver.py        #   Đối chứng Google OR-Tools Routing Engine (GLS)
 │   ├── check_solution.cpp               #   Trình chấm chính thức của Manuel López-Ibáñez & Christian Blum
 │   ├── verify_with_official_checker.py  #   Kiểm chứng hàng loạt 465 bài kinh điển bằng check_solution.cpp
@@ -139,6 +143,7 @@ TSPTW/
 │   └── output/                          # Nghiệm .out tốt nhất
 └── results/
     ├── bench_120s/                      # Kết quả đầy đủ 585 bài x 3 solver (120s) + comparison_summary.md
+    ├── bench_v2_7ops_120s/              # Kết quả đối chứng bản tinh gọn 7-Ops (585 bài, 120s)
     ├── ablation_n1000/                  # Kết quả & log 8 cấu hình Ablation 7-Ops (60s)
     ├── generated_60s/                   # Kết quả & log 4 bộ giải trên 75 bài tự sinh (60s)
     ├── literature_closed_60s/           # Kết quả & log 4 bộ giải trên 290 bài cổ điển (60s)
@@ -151,7 +156,7 @@ TSPTW/
 
 ## 5. Hướng dẫn Build, Chạy Benchmark & Kiểm chứng Nghiệm
 
-### 5.1. Biên dịch & Chạy toàn bộ 5 Unit Tests
+### 5.1. Biên dịch & Chạy toàn bộ 4 Unit Tests
 ```bash
 cmake -B build && cmake --build build && ctest --test-dir build --output-on-failure
 cmake -S baseline -B baseline/build && cmake --build baseline/build

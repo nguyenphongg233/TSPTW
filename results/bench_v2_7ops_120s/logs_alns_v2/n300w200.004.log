@@ -1,0 +1,28 @@
+#iter = 0 | obj = 13515 | raw_init = 14608 | completion = 15881 | time = 0.2637s | op = Initial Heuristic + VND
+#iter = 11 | obj = 13499 | completion = 15881 | time = 0.2654s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 16 | obj = 13490 | completion = 15881 | time = 0.2661s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 228 | obj = 13483 | completion = 15881 | time = 0.2911s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 234 | obj = 13471 | completion = 15881 | time = 0.2919s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 280 | obj = 13464 | completion = 15881 | time = 0.2974s | op = Segment Removal + Three Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 1062341 | Total Time = 120.0000s
+Restarts = 354 (ElitePool 30% = 130, Diversified 70% = 224) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [13483, 13483, 13483, 13483, 13480, 13480, 13480, 13480, 13473, 13473, 13473, 13473, 13471, 13471, 13471, 13471, 13464, 13464, 13464, 13464]
+Raw Initial Objective = 14608 | Final Best Objective = 13464 | Time To Best (TTB) = 0.2974s (iter 280)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           230623      0           223748.00     0.9378      
+Segment Removal          193397      2           157964.00     0.7288      
+Related Removal          225879      0           215244.00     1.0016      
+Elite Edge Removal       412442      3           716762.00     1.7834      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         379579      1           500100.00     1.2569      
+Two Regret Insertion     358434      2           447137.00     1.3157      
+Three Regret Insertion   324328      2           366481.00     1.2422      
+=============================================================

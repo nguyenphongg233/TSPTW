@@ -501,43 +501,6 @@ void SegmentRemoval::apply(Solution &sol, const Problem &prob, std::vector<int> 
     recomputeTotalTravelCost(prob, sol);
 }
 
-void WorstRemoval::apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) {
-    const int m = static_cast<int>(sol.route.size());
-    const int k = std::min(removeCount, m);
-    if (k <= 0) return;
-
-    std::vector<std::pair<int64_t, int>> costs;
-    costs.reserve(static_cast<size_t>(m));
-    for (int i = 0; i < m; i++) {
-        const int u = sol.route[i];
-        const int prev = (i == 0) ? 0 : sol.route[i - 1];
-        const int64_t detour = (i == m - 1)
-            ? prob.getTravel(prev, u)
-            : (prob.getTravel(prev, u) + prob.getTravel(u, sol.route[i + 1]) - prob.getTravel(prev, sol.route[i + 1]));
-        const int64_t noise = static_cast<int64_t>(rng() % 40);
-        costs.push_back({detour + noise, i});
-    }
-    std::partial_sort(costs.begin(), costs.begin() + k, costs.end(), std::greater<>());
-
-    std::vector<uint8_t> mark(static_cast<size_t>(m), 0);
-    for (int i = 0; i < k; i++) mark[costs[i].second] = 1;
-
-    int firstRemoved = m;
-    std::vector<int> newRoute;
-    newRoute.reserve(static_cast<size_t>(m - k));
-    for (int idx = 0; idx < m; idx++) {
-        if (mark[idx]) {
-            firstRemoved = std::min(firstRemoved, idx);
-            removed.push_back(sol.route[idx]);
-        } else {
-            newRoute.push_back(sol.route[idx]);
-        }
-    }
-    sol.route = std::move(newRoute);
-    updatePartialFinish(prob, sol, std::min(firstRemoved, static_cast<int>(sol.route.size())));
-    recomputeTotalTravelCost(prob, sol);
-}
-
 void RelatedRemoval::apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) {
     const int m = static_cast<int>(sol.route.size());
     const int k = std::min(removeCount, m);
@@ -704,171 +667,6 @@ void EliteEdgeRemoval::apply(Solution &sol, const Problem &prob, std::vector<int
     std::vector<uint8_t> markRemove(static_cast<size_t>(m), 0);
     for (int i = 0; i < k; i++) {
         markRemove[scored[i].second] = 1;
-    }
-
-    int firstRemovedPos = m;
-    std::vector<int> newRoute;
-    newRoute.reserve(static_cast<size_t>(m - k));
-    for (int idx = 0; idx < m; idx++) {
-        if (markRemove[idx]) {
-            firstRemovedPos = std::min(firstRemovedPos, idx);
-            removed.push_back(sol.route[idx]);
-        } else {
-            newRoute.push_back(sol.route[idx]);
-        }
-    }
-
-    sol.route = std::move(newRoute);
-    updatePartialFinish(prob, sol, std::min(firstRemovedPos, static_cast<int>(sol.route.size())));
-    recomputeTotalTravelCost(prob, sol);
-}
-
-void WaitingTimeRemoval::apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) {
-    const int m = static_cast<int>(sol.route.size());
-    const int k = std::min(removeCount, m);
-    if (k <= 0) return;
-
-    if (static_cast<int>(sol.finishTime.size()) != m) {
-        updatePartialFinish(prob, sol, 0);
-    }
-
-    const uint32_t noiseMod = static_cast<uint32_t>(std::max<int64_t>(15, sol.travelCost / std::max(1, m * 2)));
-    std::vector<std::pair<int64_t, int>> scored;
-    scored.reserve(static_cast<size_t>(m));
-
-    for (int i = 0; i < m; i++) {
-        const int u = sol.route[i];
-        const int prev = (i == 0) ? 0 : sol.route[i - 1];
-        const int64_t prevFinish = (i == 0) ? 0 : sol.finishTime[i - 1];
-        const int64_t arrivalU = prevFinish + prob.getTravel(prev, u);
-        const int64_t waitBeforeU = std::max<int64_t>(0, static_cast<int64_t>(prob.customers[u].e) - arrivalU);
-
-        int64_t waitAtNext = 0;
-        int64_t detour = 0;
-        if (i + 1 < m) {
-            const int next = sol.route[i + 1];
-            const int64_t arrNext = sol.finishTime[i] + prob.getTravel(u, next);
-            waitAtNext = std::max<int64_t>(0, static_cast<int64_t>(prob.customers[next].e) - arrNext);
-            detour = static_cast<int64_t>(prob.getTravel(prev, u))
-                   + prob.getTravel(u, next)
-                   - prob.getTravel(prev, next);
-        } else {
-            detour = prob.getTravel(prev, u);
-        }
-
-        const int64_t noise = static_cast<int64_t>(rng() % noiseMod);
-        const int64_t score = waitBeforeU * 2 + waitAtNext + std::max<int64_t>(0, detour) + noise;
-        scored.push_back({score, i});
-    }
-
-    std::partial_sort(scored.begin(), scored.begin() + k, scored.end(), std::greater<>());
-
-    std::vector<uint8_t> markRemove(static_cast<size_t>(m), 0);
-    for (int i = 0; i < k; i++) {
-        markRemove[scored[i].second] = 1;
-    }
-
-    int firstRemovedPos = m;
-    std::vector<int> newRoute;
-    newRoute.reserve(static_cast<size_t>(m - k));
-    for (int idx = 0; idx < m; idx++) {
-        if (markRemove[idx]) {
-            firstRemovedPos = std::min(firstRemovedPos, idx);
-            removed.push_back(sol.route[idx]);
-        } else {
-            newRoute.push_back(sol.route[idx]);
-        }
-    }
-
-    sol.route = std::move(newRoute);
-    updatePartialFinish(prob, sol, std::min(firstRemovedPos, static_cast<int>(sol.route.size())));
-    recomputeTotalTravelCost(prob, sol);
-}
-
-void CorridorRemoval::apply(Solution &sol, const Problem &prob, std::vector<int> &removed, int removeCount, std::mt19937 &rng) {
-    const int m = static_cast<int>(sol.route.size());
-    const int k = std::min(removeCount, m);
-    if (k <= 0) return;
-
-    int anchorPos = static_cast<int>(rng() % static_cast<uint32_t>(m));
-    if (rng() % 2 == 0 && m >= 4) {
-        int bestSample = anchorPos;
-        int64_t bestDetour = -1;
-        for (int s = 0; s < 12; s++) {
-            const int p = static_cast<int>(rng() % static_cast<uint32_t>(m));
-            const int u = sol.route[p];
-            const int prev = (p == 0) ? 0 : sol.route[p - 1];
-            const int64_t det = (p == m - 1)
-                ? prob.getTravel(prev, u)
-                : (prob.getTravel(prev, u) + prob.getTravel(u, sol.route[p + 1]) - prob.getTravel(prev, sol.route[p + 1]));
-            if (det > bestDetour) {
-                bestDetour = det;
-                bestSample = p;
-            }
-        }
-        anchorPos = bestSample;
-    }
-
-    std::vector<uint8_t> markRemove(static_cast<size_t>(m), 0);
-    int markedCount = 0;
-
-    const int coreLen = std::max(1, (k * 3) / 5);
-    const int coreStart = std::clamp(anchorPos - coreLen / 2, 0, std::max(0, m - coreLen));
-    for (int p = coreStart; p < coreStart + coreLen && p < m && markedCount < k; p++) {
-        markRemove[p] = 1;
-        markedCount++;
-    }
-
-    const int spanRadius = std::max(k * 2, 40);
-    const int winLo = std::max(0, anchorPos - spanRadius);
-    const int winHi = std::min(m - 1, anchorPos + spanRadius);
-
-    if (markedCount < k && graph != nullptr) {
-        std::vector<int> localPosOf;
-        if (m <= 2500) {
-            localPosOf.assign(static_cast<size_t>(prob.n + 1), -1);
-            for (int p = winLo; p <= winHi; p++) localPosOf[sol.route[p]] = p;
-        }
-        for (int p = coreStart; p < coreStart + coreLen && p < m && markedCount < k; p++) {
-            const int u = sol.route[p];
-            for (int nb : graph->outCandidates(u)) {
-                int nbPos = -1;
-                if (!localPosOf.empty()) {
-                    nbPos = localPosOf[nb];
-                } else {
-                    for (int q = winLo; q <= winHi; q++) {
-                        if (sol.route[q] == nb) {
-                            nbPos = q;
-                            break;
-                        }
-                    }
-                }
-                if (nbPos >= winLo && nbPos <= winHi && !markRemove[nbPos]) {
-                    markRemove[nbPos] = 1;
-                    markedCount++;
-                    if (markedCount >= k) break;
-                }
-            }
-        }
-    }
-
-    std::vector<int> pool;
-    pool.reserve(static_cast<size_t>(winHi - winLo + 1));
-    for (int p = winLo; p <= winHi; p++) {
-        if (!markRemove[p]) pool.push_back(p);
-    }
-    std::shuffle(pool.begin(), pool.end(), rng);
-    for (int p : pool) {
-        if (markedCount >= k) break;
-        markRemove[p] = 1;
-        markedCount++;
-    }
-
-    for (int p = 0; p < m && markedCount < k; p++) {
-        if (!markRemove[p]) {
-            markRemove[p] = 1;
-            markedCount++;
-        }
     }
 
     int firstRemovedPos = m;
@@ -1174,9 +972,6 @@ ALNS::ALNS(const Problem &prob, const SolverConfig &cfg, std::string logPath)
     if (cfg.enableRandomRemoval) {
         addDestroy(std::make_unique<RandomRemoval>());
     }
-    if (cfg.enableWorstRemoval) {
-        addDestroy(std::make_unique<WorstRemoval>());
-    }
     if (cfg.enableSegmentRemoval) {
         addDestroy(std::make_unique<SegmentRemoval>());
     }
@@ -1185,12 +980,6 @@ ALNS::ALNS(const Problem &prob, const SolverConfig &cfg, std::string logPath)
     }
     if (cfg.enableEliteEdgeRemoval && cfg.useElitePool) {
         addDestroy(std::make_unique<EliteEdgeRemoval>(&elitePool));
-    }
-    if (cfg.enableWaitingRemoval) {
-        addDestroy(std::make_unique<WaitingTimeRemoval>());
-    }
-    if (cfg.enableCorridorRemoval) {
-        addDestroy(std::make_unique<CorridorRemoval>(graph.get()));
     }
     if (destroyOperators.empty()) {
         addDestroy(std::make_unique<RandomRemoval>());
@@ -1283,9 +1072,6 @@ Solution ALNS::solve() {
         if (cfg.useElitePool) {
             elitePool.tryInsert(currentSol);
         }
-        if (cfg.enableEdgeQ) {
-            graph->reinforceSolution(bestSol, 2.0);
-        }
         if (logOut.is_open()) {
             logOut << "#iter = 0 | obj = " << bestSol.travelCost
                    << " | raw_init = " << rawInitCost
@@ -1349,7 +1135,6 @@ Solution ALNS::solve() {
         ? std::clamp(300000 / std::max(100, n), 80, 450)
         : std::clamp(1200000 / std::max(40, n), 450, 3000);
     int itersSinceBest = 0;
-    int phase1Stag = 0;
     int totalRestarts = 0;
     int eliteRestarts = 0;
 
@@ -1379,7 +1164,6 @@ Solution ALNS::solve() {
                         bestSol = pxChild;
                         timeToBestSec = timer.elapsedSeconds();
                         bestIter = iter;
-                        if (cfg.enableEdgeQ) graph->reinforceSolution(bestSol, 3.0);
                         if (logOut.is_open()) {
                             logOut << "#iter = " << iter
                                    << " | obj = " << bestSol.travelCost
@@ -1394,71 +1178,10 @@ Solution ALNS::solve() {
                 }
             }
 
-            if (cfg.enableTimeWarp && cfg.useLocalSearch && (totalRestarts % 6 == 3) && !timer.isTimeUp(cfg.timeLimitSec)) {
-                Solution tunneled = (!cfg.useElitePool || elitePool.empty()) ? bestSol : elitePool.sample(rng);
-                const double avgEdge = std::max(1.0, static_cast<double>(tunneled.travelCost) / std::max(1, n));
-                const double tunnelBudget = std::min(cfg.timeLimitSec, timer.elapsedSeconds() + ((n <= 350) ? 0.25 : 0.30));
-                if (lsEngine.tunnelWithTimeWarp(tunneled, rng, timer, tunnelBudget, avgEdge * 0.15)) {
-                    if (cfg.useElitePool) elitePool.tryInsert(tunneled);
-                    if (tunneled.travelCost < bestSol.travelCost) {
-                        bestSol = tunneled;
-                        timeToBestSec = timer.elapsedSeconds();
-                        bestIter = iter;
-                        if (cfg.enableEdgeQ) graph->reinforceSolution(bestSol, 3.0);
-                        if (logOut.is_open()) {
-                            logOut << "#iter = " << iter
-                                   << " | obj = " << bestSol.travelCost
-                                   << " | completion = " << bestSol.completionTime
-                                   << " | time = " << std::fixed << std::setprecision(4) << timeToBestSec
-                                   << "s | op = Time-Warp Tunneling + VND\n";
-                        }
-                    }
-                    currentSol = std::move(tunneled);
-                    uninserted.clear();
-                    continue;
-                }
-            }
-
             if (cfg.useElitePool && !elitePool.empty() && probDist(rng) < cfg.eliteRestartProb) {
                 currentSol = elitePool.sample(rng);
                 uninserted.clear();
                 eliteRestarts++;
-            } else if (n <= 350 && (totalRestarts % 3 == 0)) {
-                uint32_t restartSeed = rng();
-                if (restartSeed == 0) restartSeed = static_cast<uint32_t>(iter + 1);
-
-                Solution freshSol = (totalRestarts % 2 == 0)
-                    ? greedyInsertion(prob, restartSeed)
-                    : nearestFeasibleNeighbor(prob, restartSeed, graph.get());
-
-                if (!freshSol.feasible && cfg.enableTimeWarp && !timer.isTimeUp(cfg.timeLimitSec)) {
-                    const double rem = std::min(0.20, std::max(0.01, cfg.timeLimitSec - timer.elapsedSeconds()));
-                    repairFeasibilityWithTimeWarp(prob, *graph, freshSol, restartSeed, rem);
-                }
-
-                if (freshSol.feasible) {
-                    if (cfg.useLocalSearch && !timer.isTimeUp(cfg.timeLimitSec)) {
-                        lsEngine.runVND(freshSol, rng, timer, cfg.timeLimitSec);
-                    }
-                    if (cfg.useElitePool) {
-                        elitePool.tryInsert(freshSol);
-                    }
-                    if (freshSol.travelCost < bestSol.travelCost) {
-                        bestSol = freshSol;
-                        timeToBestSec = timer.elapsedSeconds();
-                        bestIter = iter;
-                        if (cfg.enableEdgeQ) graph->reinforceSolution(bestSol, 3.0);
-                        if (logOut.is_open()) {
-                            logOut << "#iter = " << iter
-                                   << " | obj = " << bestSol.travelCost
-                                   << " | completion = " << bestSol.completionTime
-                                   << " | time = " << std::fixed << std::setprecision(4) << timeToBestSec
-                                   << "s | op = Diversified Restart + VND\n";
-                        }
-                    }
-                    currentSol = std::move(freshSol);
-                    uninserted.clear();
-                }
             } else {
                 Solution kicked = (!cfg.useElitePool || elitePool.empty()) ? bestSol : elitePool.sample(rng);
                 std::vector<int> kickRemoved;
@@ -1479,7 +1202,6 @@ Solution ALNS::solve() {
                         bestSol = kicked;
                         timeToBestSec = timer.elapsedSeconds();
                         bestIter = iter;
-                        if (cfg.enableEdgeQ) graph->reinforceSolution(bestSol, 3.0);
                         if (logOut.is_open()) {
                             logOut << "#iter = " << iter
                                    << " | obj = " << bestSol.travelCost
@@ -1491,33 +1213,6 @@ Solution ALNS::solve() {
                     currentSol = std::move(kicked);
                     uninserted.clear();
                 }
-            }
-        }
-
-        if (!bestSol.feasible && phase1Stag >= 600 && !timer.isTimeUp(cfg.timeLimitSec)) {
-            phase1Stag = 0;
-            Solution trial = currentSol;
-            for (int u : uninserted) trial.route.push_back(u);
-            const double rem = std::min(0.35, std::max(0.02, cfg.timeLimitSec - timer.elapsedSeconds()));
-            if (repairFeasibilityWithTimeWarp(prob, *graph, trial, rng(), rem) && trial.feasible) {
-                if (cfg.useLocalSearch && !timer.isTimeUp(cfg.timeLimitSec)) {
-                    lsEngine.runVND(trial, rng, timer, cfg.timeLimitSec);
-                }
-                if (cfg.useElitePool) elitePool.tryInsert(trial);
-                currentSol = trial;
-                bestSol = trial;
-                uninserted.clear();
-                temp = std::max(5.0, static_cast<double>(bestSol.travelCost) * 0.025);
-                timeToBestSec = timer.elapsedSeconds();
-                bestIter = iter;
-                if (logOut.is_open()) {
-                    logOut << "#iter = " << iter
-                           << " | obj = " << bestSol.travelCost
-                           << " | completion = " << bestSol.completionTime
-                           << " | time = " << std::fixed << std::setprecision(4) << timeToBestSec
-                           << "s | op = Time-Warp Phase-1 Recovery + VND\n";
-                }
-                continue;
             }
         }
 
@@ -1608,7 +1303,6 @@ Solution ALNS::solve() {
         bool isNewBest = false;
 
         if (!bestSol.feasible) {
-            phase1Stag++;
             if (candRemoved.empty()) {
                 evaluateSolution(prob, candSol, true);
                 if (candSol.feasible) {
@@ -1623,13 +1317,11 @@ Solution ALNS::solve() {
                     temp = std::max(5.0, static_cast<double>(bestSol.travelCost) * 0.025);
                     uninserted.clear();
                     itersSinceBest = 0;
-                    phase1Stag = 0;
                     reward = 20.0;
                     isNewBest = true;
                 }
             } else if (candRemoved.size() < uninserted.size() ||
                        (candRemoved.size() == uninserted.size() && candSol.travelCost < currentSol.travelCost)) {
-                if (candRemoved.size() < uninserted.size()) phase1Stag = 0;
                 currentSol = std::move(candSol);
                 uninserted = std::move(candRemoved);
                 reward = 8.0;
@@ -1671,9 +1363,7 @@ Solution ALNS::solve() {
             }
 
             if (cfg.useElitePool) {
-                if (elitePool.tryInsert(candSol) && cfg.enableEdgeQ) {
-                    graph->reinforceSolution(candSol, 0.5);
-                }
+                elitePool.tryInsert(candSol);
             }
 
             const int64_t delta = candSol.travelCost - currentSol.travelCost;
@@ -1684,9 +1374,6 @@ Solution ALNS::solve() {
                 itersSinceBest = 0;
                 reward = 15.0;
                 isNewBest = true;
-                if (cfg.enableEdgeQ) {
-                    graph->reinforceSolution(bestSol, 2.5);
-                }
             } else if (delta < 0) {
                 currentSol = std::move(candSol);
                 reward = 5.0;
@@ -1717,9 +1404,6 @@ Solution ALNS::solve() {
         temp = std::max(0.2, temp * cfg.coolingRate);
         if (cfg.useAdaptiveWeights && iter % 50 == 0) {
             updateWeights(0.2);
-        }
-        if (cfg.enableEdgeQ && iter % 250 == 0) {
-            graph->decayAndReorder(0.90);
         }
     }
 

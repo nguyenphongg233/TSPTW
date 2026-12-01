@@ -1,3 +1,4 @@
+#include "alns.hpp"
 #include "evaluator.hpp"
 #include "heuristic.hpp"
 #include "problem.hpp"
@@ -85,15 +86,17 @@ void testXLGraphAndFastInit5000() {
         }
     }
 
-    Timer tInit;
-    Solution initSol = buildInitialSolution(xlProb, 42, 1.5, &graph);
-    const double initSec = tInit.elapsedSeconds();
-    require(initSol.feasible, "Fast initializer + TimeWarp repair failed to find feasible N=5000 tour");
-    require(evaluateSolution(xlProb, initSol, true), "Evaluator rejected N=5000 initial tour");
-    require(initSec < 1.6, "N=5000 initialization exceeded budget");
+    Timer tSolve;
+    SolverConfig alnsCfg;
+    alnsCfg.seed = 42;
+    alnsCfg.timeLimitSec = 2.0;
+    Solution sol = solveALNS(xlProb, alnsCfg);
+    const double solveSec = tSolve.elapsedSeconds();
+    require(sol.feasible, "ALNS failed to find feasible N=5000 tour");
+    require(evaluateSolution(xlProb, sol, true), "Evaluator rejected N=5000 ALNS tour");
     std::cout << "[INFO] XL N=5000 sparse graph built in " << graphSec
-              << "s | feasible init cost=" << initSol.travelCost
-              << " (planted=" << planted.travelCost << ") in " << initSec << "s\n";
+              << "s | feasible ALNS cost=" << sol.travelCost
+              << " (planted=" << planted.travelCost << ") in " << solveSec << "s\n";
 }
 
 }

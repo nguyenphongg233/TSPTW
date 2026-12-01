@@ -2,20 +2,17 @@
 #define SPATIO_TEMPORAL_GRAPH_HPP
 
 #include "problem.hpp"
-#include "solution.hpp"
 #include <cstdint>
 #include <vector>
 
 /**
- * Sparse directed Spatio-Temporal Candidate Graph and Online Edge-Q learner:
+ * Sparse directed Spatio-Temporal Candidate Graph for Open- and XL-TSPTW:
  * - For `N <= denseLimit` (default 2,500), performs exact 3-pass Open-TSPTW constraint
  *   propagation (`[tightE, tightL]`) and builds full `O(N^2)` compatibility + exact
  *   directed outgoing (`outCandidates`) and incoming (`inCandidates`) candidate lists.
  * - For `N > denseLimit` (`XL-TSPTW` up to `N = 20,000+`), avoids any `O(N^2)` allocation
  *   by combining a 2D spatial grid index with temporal sliding windows (`O(N log N)` time
  *   and `O(K * N)` memory), evaluating `isCompatible(u, v)` on the fly in `O(1)`.
- * - Maintains an Online Edge-Q table over candidate arcs, rewarding edges that appear
- *   in newly discovered elite/improving tours and periodically re-ranking candidate lists.
  */
 class SpatioTemporalGraph {
 public:
@@ -43,10 +40,6 @@ public:
     const std::vector<int> &inCandidates(int v) const noexcept { return inCandidates_[v]; }
     const std::vector<int> &urgentOrder() const noexcept { return urgentOrder_; }
 
-    void reinforceSolution(const Solution &sol, double rewardWeight = 1.0) noexcept;
-    void decayAndReorder(double decayFactor = 0.90) noexcept;
-    double edgeBonus(int u, int v) const noexcept;
-
 private:
     const Problem &prob_;
     int candidateK_       = 48;
@@ -56,7 +49,6 @@ private:
     std::vector<uint8_t> compatible_;
     std::vector<std::vector<int>> outCandidates_;
     std::vector<std::vector<int>> inCandidates_;
-    std::vector<std::vector<float>> outScores_;
     std::vector<int> urgentOrder_;
 
     void buildDenseExact();

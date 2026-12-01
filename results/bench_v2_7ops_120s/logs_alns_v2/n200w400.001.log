@@ -1,0 +1,28 @@
+#iter = 0 | obj = 7483 | raw_init = 9352 | completion = 10521 | time = 0.0009s | op = Initial Heuristic + VND
+#iter = 11 | obj = 7479 | completion = 10521 | time = 0.0021s | op = Related Removal + Three Regret Insertion + VND
+#iter = 13 | obj = 7476 | completion = 10521 | time = 0.0022s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 67 | obj = 7447 | completion = 10521 | time = 0.0086s | op = Related Removal + Two Regret Insertion + VND
+#iter = 100 | obj = 7423 | completion = 10521 | time = 0.0118s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 128 | obj = 7420 | completion = 10521 | time = 0.0156s | op = Elite Edge Removal + Three Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 998370 | Total Time = 120.0000s
+Restarts = 332 (ElitePool 30% = 99, Diversified 70% = 233) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [7423, 7423, 7423, 7423, 7423, 7423, 7423, 7423, 7420, 7420, 7420, 7420, 7420, 7420, 7420, 7420, 7420, 7420, 7420, 7420]
+Raw Initial Objective = 9352 | Final Best Objective = 7420 | Time To Best (TTB) = 0.0156s (iter 128)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           237758      0           248101.00     1.0584      
+Segment Removal          174094      2           133143.00     0.9760      
+Related Removal          234164      2           239969.00     1.0799      
+Elite Edge Removal       352354      1           542823.00     1.5665      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         330935      0           383205.00     1.2566      
+Two Regret Insertion     332877      2           388585.00     1.1258      
+Three Regret Insertion   334558      3           392246.00     1.2584      
+=============================================================

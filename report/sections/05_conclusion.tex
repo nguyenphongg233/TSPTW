@@ -1,0 +1,23 @@
+\section{Kết luận và hướng phát triển}
+
+\subsection{Kết luận}
+
+Qua quá trình mô hình hóa, cài đặt và thử nghiệm trên 540 bài toán (75 bài Open-TSPTW tự sinh và 465 bài chuẩn quốc tế), nhóm rút ra một số nhận xét chính:
+
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{Phương pháp giải chính xác (CP-SAT):} Sau khi cắt tỉa cung bất khả thi và thay Big-M bằng ràng buộc chỉ thị, CP-SAT giải tối ưu nhanh các bài nhỏ ($N \le 50$) và các bài khung thời gian chặt ở $N = 200\text{--}500$. Tuy nhiên khi $N = 1000$ hoặc cửa sổ thời gian rộng, kích thước mô hình vẫn vượt quá khả năng giải trong $60\text{s}$.
+    \item \textbf{Thuật toán ALNS 7-Ops + 4-VND:}
+    \begin{itemize}
+        \item Tìm được nghiệm khả thi cho toàn bộ 540/540 bài và khớp đúng 38/38 nghiệm tối ưu toàn cục mà CP-SAT chứng minh được.
+        \item So với đối chứng GVNS, ALNS giải quyết tốt hơn các bài quy mô lớn: giải đủ 15/15 bài $N=1000$ (GVNS chỉ đạt 10/15), thắng 11/0 trên các bài chung của tập tự sinh, và đạt 462/465 BKS (99.35\%) trên 5 bộ chuẩn quốc tế (đạt 125/125 ở \textit{SilvaUrrutia}).
+        \item Mảng hậu tố Savelsbergh $O(1)$ là yếu tố quyết định giúp tốc độ lặp ở $N=1000$ đạt ~165,000 vòng trong $60\text{s}$. Kết quả Ablation cho thấy cả 7 toán tử đều có đóng góp thực tế, đặc biệt là \texttt{Segment Removal} và \texttt{Elite Edge Removal}.
+    \end{itemize}
+\end{itemize}
+
+\subsection{Hạn chế và hướng phát triển}
+
+Bên cạnh các kết quả đạt được, phiên bản hiện tại vẫn còn hai điểm cần cải thiện:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Đồ thị bất đối xứng cỡ lớn (AFG):} Danh sách ứng viên hiện mới xét một chiều theo cung đi ra nên còn lệch $1\text{--}3$ đơn vị ở 3 bài lớn nhất bộ AFG. Hướng khắc phục trực tiếp là tách riêng hai danh sách ứng viên đi vào và đi ra (\texttt{inCandidates}, \texttt{outCandidates}).
+    \item \textbf{Giới hạn bộ nhớ $O(N^2)$ khi mở rộng quy mô:} Với $N > 2000$, việc lưu ma trận khoảng cách đầy đủ tốn hàng trăm MB đến hàng GB RAM. Trong giai đoạn tiếp theo, có thể thay bằng đồ thị không--thời gian thưa $O(N \log N)$ kết hợp cập nhật cục bộ cho $k$-Regret và lai ghép phân hoạch đồng bộ tiền tố để giải các bài toán tới $N = 20,000$.
+\end{enumerate}

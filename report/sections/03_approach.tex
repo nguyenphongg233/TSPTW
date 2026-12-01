@@ -1,0 +1,171 @@
+\section{Các thuật toán đề xuất và cài đặt}
+
+Toàn bộ phần thuật toán heuristic và metaheuristic được viết bằng C++20 (\texttt{-O3 -Wall -Wextra}). Trong chương này, nhóm trình bày lần lượt: tầng tiền xử lý và kiểm tra khả thi $O(1)$, thuật toán khởi tạo tham lam, thuật toán đối chứng GVNS, và thuật toán chính \textbf{ALNS 7-Ops + 4-VND}.
+
+\subsection{Tiền xử lý và kiểm tra khả thi phần đuôi trong $O(1)$}
+
+\subsubsection{Thu hẹp khung thời gian (Dumas et al., 1995) và Candidate List}
+Trước khi tìm kiếm, khung thời gian $[e_u, l_u]$ được thu hẹp qua tối đa $P_{\text{tight}}$ lượt lan truyền ràng buộc ($P_{\text{tight}} = 3$, giữ nguyên toàn bộ tập nghiệm khả thi):
+\begin{itemize}[leftmargin=1.4em]
+    \item Đánh dấu $\mathrm{compatible}(u, v) = 1$ nếu $\max(e_u + s_u + t_{u,v}, e_v) + s_v \le l_v$, ngược lại bằng $0$.
+    \item \textbf{Lượt xuôi:} Nếu mọi tiền nhiệm hợp lệ $u$ của $v$ đều rời đi đủ muộn, ta đẩy $e_v$ lên thành:
+    \begin{equation}
+        e_v \leftarrow \max\!\Big(e_v,\; \min_{u : \mathrm{compatible}(u,v)=1} (e_u + s_u + t_{u,v})\Big).
+    \end{equation}
+    \item \textbf{Lượt ngược:} Nếu tồn tại khách hàng $w \ne u$ có $e_w + s_w > l_u - s_u$ (tức $u$ chắc chắn không thể nằm cuối tuyến), ta kéo $l_u$ xuống:
+    \begin{equation}
+        l_u \leftarrow \min\!\Big(l_u,\; \max_{q : \mathrm{compatible}(u,q)=1} (l_q - s_q - t_{u,q})\Big).
+    \end{equation}
+\end{itemize}
+Dựa trên ma trận $\mathrm{compatible}(u, v)$, với mỗi đỉnh $u$ ta chỉ giữ lại $K$ láng giềng khả thi có khoảng cách $t_{u,v}$ nhỏ nhất làm \textbf{Candidate List} ($K = 40$ khi $N > 300$) để giới hạn không gian duyệt trong bước Local Search.
+
+\subsubsection{Mảng hậu tố \texttt{maxLatestStart} (Savelsbergh, 1985)}
+Khi chèn một khách hàng mới hoặc dời vị trí một đoạn trên tuyến, việc kiểm tra tính khả thi theo cách thông thường đòi hỏi quét từ vị trí thay đổi đến hết tuyến, tốn $O(N)$ cho mỗi phép thử. Ở $N = 1000$, chi phí này làm tốc độ vòng lặp giảm rất nhanh.
+
+Để khắc phục, với lộ trình $\pi = (\pi_0, \pi_1, \dots, \pi_{N-1})$, ta tính ngược mảng hậu tố $\mathrm{maxLS}[k]$ -- thời điểm bắt đầu phục vụ muộn nhất cho phép tại vị trí $k$ để toàn bộ phần đuôi $\pi_k \dots \pi_{N-1}$ vẫn hợp lệ:
+\begin{align}
+    \mathrm{maxLS}[N-1] &= l_{\pi_{N-1}} - s_{\pi_{N-1}}, \\
+    \mathrm{maxLS}[k]   &= \min\!\Big(l_{\pi_k} - s_{\pi_k},\; \mathrm{maxLS}[k+1] - t_{\pi_k, \pi_{k+1}} - s_{\pi_k}\Big), \quad k = N-2, \dots, 0.
+\end{align}
+Khi một thao tác tạo ra thời điểm đến mới $A'_k$ tại vị trí $k$, cả phần đuôi từ $k$ trở đi khả thi \textbf{khi và chỉ khi} $\max(A'_k, e_{\pi_k}) \le \mathrm{maxLS}[k]$. Nhờ thay phép quét $O(N)$ bằng một phép so sánh $O(1)$, số vòng lặp ALNS ở $N = 1000$ tăng từ vài trăm lên khoảng $165,000$ vòng trong $60\text{s}$.
+
+\subsection{Thuật toán khởi tạo tham lam (Constructive Heuristic)}
+
+Hàm khởi tạo \texttt{buildInitialSolution} (\texttt{src/heuristic.cpp}) chạy trong ngân sách $T_{\text{init}} = \mathrm{clamp}(\tau_{\text{init}} T_{\max}, 0.02\text{s}, 0.35\text{s})$ ($\tau_{\text{init}} = 0.15$), luân phiên hai cách dựng tuyến:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Lookahead Nearest Feasible Neighbor:} Chọn khách hàng kế tiếp khả thi và gần nhất, nhưng loại bỏ những lựa chọn làm một trong $L_{\text{look}}$ khách hàng chưa thăm có hạn chót $l_v - s_v$ gấp nhất bị trễ giờ ($L_{\text{look}} = 25$).
+    \item \textbf{Randomized Greedy Insertion + Ejection Repair:} Chèn dần các khách hàng theo thứ tự ưu tiên độ gấp (có xáo trộn nhẹ). Nếu gặp khách hàng không thể chèn trực tiếp, thuật toán tháo tạm một vài đỉnh đang cản trong cùng khung thời gian rồi chèn lại.
+\end{enumerate}
+
+\begin{algorithm}[H]
+\caption{Multi-Start Constructive Initialization (\texttt{buildInitialSolution})}
+\begin{algorithmic}[1]
+\Require Instance $P$, base seed $\text{seed}$, time budget $T_{\text{init}}$, lookahead size $L_{\text{look}}$
+\Ensure Best initial solution $s^*$
+\State $s^* \leftarrow \textsc{LookaheadNFN}(P, 0, L_{\text{look}})$ \Comment{Deterministic pass first}
+\While{$\textsc{Elapsed}() < T_{\text{init}}$}
+    \State $s_1 \leftarrow \textsc{LookaheadNFN}(P, \textsc{NextSeed}(), L_{\text{look}})$
+    \If{$s_1.\text{feasible}$ \textbf{and} $s_1.\text{cost} < s^*.\text{cost}$}
+        \State $s^* \leftarrow s_1$
+    \EndIf
+    \State $s_2 \leftarrow \textsc{GreedyInsertion}(P, \textsc{NextSeed}())$
+    \If{$s_2.\text{feasible}$ \textbf{and} $s_2.\text{cost} < s^*.\text{cost}$}
+        \State $s^* \leftarrow s_2$
+    \EndIf
+\EndWhile
+\State \Return $s^*$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Thuật toán đối chứng GVNS Baseline (da Silva \& Urrutia, 2010)}
+
+Để có mốc so sánh ngang sức với ALNS, nhóm cài đặt lại thuật toán \textbf{General Variable Neighborhood Search (GVNS)} của da Silva \& Urrutia (2010) trong thư mục \texttt{baseline/}. Thuật toán chia làm hai pha: Pha 1 tìm nghiệm khả thi bằng cách giảm dần tổng độ trễ khung thời gian qua nhiễu động và dịch chuyển 1-shift; Pha 2 lặp luân phiên bước phá vỡ cấu trúc (\textit{Shaking}) và tìm kiếm cục bộ VND bảo toàn khả thi (1-shift và 2-opt).
+
+\subsection{Thuật toán chính: ALNS 7-Ops + 4-VND + ElitePool}
+
+\subsubsection{Tổ hợp 7 toán tử (4 Destroy $\times$ 3 Repair)}
+Trong mỗi vòng lặp, thuật toán tháo $q \in [q_{\min}, q_{\max}]$ khách hàng ($q_{\min} = 2, q_{\max} = 45$) rồi chèn lại vào lộ trình. Bộ 7 toán tử được giữ lại sau khi loại bỏ các toán tử không hiệu quả qua thử nghiệm Ablation (Mục 4.4):
+
+\textbf{4 toán tử Phá hủy (Destroy):}
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Random Removal:} Chọn ngẫu nhiên $q$ khách hàng để tháo, tạo độ đa dạng khi tìm kiếm bị kẹt cục bộ.
+    \item \textbf{Segment Removal:} Tháo một đoạn liên tiếp $q$ khách hàng trên lộ trình để xếp lại thứ tự trong cùng một cụm thời gian.
+    \item \textbf{Related (Shaw) Removal:} Chọn một đỉnh mầm $u$ và ưu tiên tháo các đỉnh $v$ gần $u$ cả về vị trí lẫn khung thời gian theo độ đo:
+    \begin{equation}
+        R(u, v) = \alpha \frac{t_{u,v} + t_{v,u}}{2\,t_{\max}} + \beta \frac{|e_u - e_v| + |l_u - l_v|}{\Delta_{\text{TW,max}}}.
+    \end{equation}
+    \item \textbf{Elite Edge Removal (\textit{Path-Relinking}):} Lấy một nghiệm $s_{\text{ref}}$ từ \texttt{ElitePool}, giữ nguyên các cung giống nhau giữa nghiệm hiện tại và $s_{\text{ref}}$, đồng thời ưu tiên tháo các khách hàng có cung kề khác biệt để tái lắp ghép.
+\end{enumerate}
+
+\textbf{3 toán tử Sửa chữa (Repair):}
+Với mỗi khách hàng chưa chèn $u$ và vị trí hợp lệ $p$ nằm giữa $(a, b)$, độ tăng chi phí là $\Delta(a, u, b) = t_{a,u} + t_{u,b} - t_{a,b}$ (nếu chèn cuối tuyến thì bằng $t_{a,u}$), kèm theo một lượng nhiễu nhỏ theo Ropke \& Pisinger (2006) và thành phần phạt độ trễ đẩy ra sau.
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Greedy Insertion:} Chèn lần lượt khách hàng có chi phí tăng thêm nhỏ nhất.
+    \item \textbf{Two-Regret Insertion (2-Regret):} Ưu tiên chèn khách hàng có hiệu giữa vị trí tốt thứ hai và tốt thứ nhất lớn nhất: $u^* = \arg\max_u (\Delta_{u,2} - \Delta_{u,1})$.
+    \item \textbf{Three-Regret Insertion (3-Regret):} Mở rộng tầm nhìn lên 3 vị trí tốt nhất: $u^* = \arg\max_u \big[(\Delta_{u,2} - \Delta_{u,1}) + (\Delta_{u,3} - \Delta_{u,1})\big]$, giảm tình trạng khách hàng khó bị đẩy xuống cuối không còn chỗ chèn ở $N = 500\text{--}1000$.
+\end{enumerate}
+
+\subsubsection{Tìm kiếm cục bộ 4-VND}
+Các nghiệm khả thi có triển vọng sau bước Repair được cải thiện tiếp bằng \textbf{4-VND} trên \texttt{Candidate List} và mảng hậu tố $\mathrm{maxLS}$ theo 4 láng giềng:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Relocate (1-shift):} Dời 1 khách hàng từ vị trí $i$ sang vị trí $j$ khác nếu giảm chi phí và giữ khả thi.
+    \item \textbf{Or-opt (độ dài 2 và 3):} Dời cả một đoạn 2 hoặc 3 khách hàng liên tiếp sang vị trí mới.
+    \item \textbf{2-opt:} Đảo ngược đoạn $\pi[l..r]$, tích lũy chi phí xuôi/ngược trong $O(1)$ để tính đúng cả trên ma trận bất đối xứng.
+    \item \textbf{Swap (2-exchange):} Đổi chỗ hai khách hàng $\pi_i \leftrightarrow \pi_j$.
+\end{enumerate}
+
+\subsubsection{ElitePool, cập nhật trọng số và điều kiện chấp nhận}
+\begin{itemize}[leftmargin=1.4em]
+    \item \textbf{ElitePool:} Giữ tối đa $E_{\max}$ nghiệm khả thi phân biệt tốt nhất ($E_{\max} = 20$, kiểm tra trùng lặp bằng mã băm 64-bit).
+    \item \textbf{Roulette Wheel thích nghi:} Sau mỗi chu kỳ $N_{\text{seg}}$ vòng lặp ($N_{\text{seg}} = 50$), trọng số toán tử được cập nhật với hệ số phản ứng $\rho$ ($\rho = 0.2$):
+    \begin{equation}
+        w_i \leftarrow \max\!\left(w_{\min},\; (1 - \rho) w_i + \rho \cdot \frac{\text{periodScore}_i}{\text{periodUses}_i}\right),
+    \end{equation}
+    trong đó $w_{\min} = 0.1$ và bộ điểm thưởng $(\sigma_1, \sigma_2, \sigma_3) = (15, 5, 1)$ tương ứng với: phá kỷ lục toàn cục, cải thiện nghiệm hiện tại, và được chấp nhận qua Simulated Annealing.
+    \item \textbf{Simulated Annealing và Restart:} Nghiệm xấu hơn $\Delta > 0$ được chấp nhận với xác suất $\exp(-\Delta / T)$, nhiệt độ giảm theo $T \leftarrow \max(T_{\min}, \gamma \cdot T)$ ($\gamma = 0.9995, T_{\min} = 0.2$). Khi vượt ngưỡng trì trệ $\text{stagnationLimit}$ mà không cải thiện được $s^*$, thuật toán tái làm nóng $T$ và thực hiện Elite Restart với xác suất $p_{\text{elite}}$ ($p_{\text{elite}} = 0.30$) hoặc Perturbation Restart với xác suất $1 - p_{\text{elite}}$.
+\end{itemize}
+
+\begin{algorithm}[H]
+\caption{Main Search Loop of ALNS 7-Ops + 4-VND (\texttt{ALNS::solve})}
+\begin{algorithmic}[1]
+\Require Instance $P$, time limit $T_{\max}$, destroy set $\mathcal{D}$ ($|\mathcal{D}|=4$), repair set $\mathcal{R}$ ($|\mathcal{R}|=3$)
+\Ensure Best feasible solution $s^*$
+\State Run $P_{\text{tight}}$-pass Dumas tightening; build $\mathrm{compatible}(u,v)$ and Candidate List ($K$)
+\State $s \leftarrow \textsc{BuildInitialSolution}(P)$; \textbf{if} $s.\text{feasible}$ \textbf{then} $s \leftarrow \textsc{4-VND}(s)$
+\State $s^* \leftarrow s$; $\text{ElitePool} \leftarrow \{s^*\}$; $T \leftarrow \max(5.0, 0.025 \cdot \mathrm{cost}(s^*))$
+\State $\text{iter} \leftarrow 0$, $\text{stag} \leftarrow 0$
+\While{$\textsc{Elapsed}() < T_{\max}$}
+    \State $\text{iter} \leftarrow \text{iter} + 1$
+    \If{$\text{stag} \ge \text{stagnationLimit}$}
+        \State Reheat $T$; apply Elite Restart (prob.\ $p_{\text{elite}}$) or Perturbation Restart; $\text{stag} \leftarrow 0$
+    \EndIf
+    \State Select $d \in \mathcal{D}$, $r \in \mathcal{R}$ via Roulette Wheel; sample $q \sim \mathcal{U}[q_{\min}, q_{\max}]$
+    \State $s' \leftarrow r(d(s, q))$ \Comment{Destroy $q$ customers and re-insert with $O(1)$ suffix check}
+    \If{$s'.\text{feasible}$}
+        \If{$s'$ meets polish threshold}
+            \State $s' \leftarrow \textsc{4-VND}(s')$
+        \EndIf
+        \State $\text{ElitePool}.\textsc{TryInsert}(s')$
+        \If{$\mathrm{cost}(s') < \mathrm{cost}(s^*)$}
+            \State $s^* \leftarrow s'$, $s \leftarrow s'$, $\text{stag} \leftarrow 0$, $\text{reward} \leftarrow \sigma_1$
+        \ElsIf{$\mathrm{cost}(s') < \mathrm{cost}(s)$}
+            \State $s \leftarrow s'$, $\text{reward} \leftarrow \sigma_2$
+        \ElsIf{$\mathcal{U}(0,1) < \exp(-(\mathrm{cost}(s') - \mathrm{cost}(s))/T)$}
+            \State $s \leftarrow s'$, $\text{reward} \leftarrow \sigma_3$
+        \EndIf
+    \EndIf
+    \State Record $\text{reward}$ for $(d, r)$; $T \leftarrow \max(T_{\min}, \gamma \cdot T)$
+    \If{$\text{iter} \bmod N_{\text{seg}} = 0$}
+        \State $\textsc{UpdateOperatorWeights}(\rho, w_{\min})$
+    \EndIf
+\EndWhile
+\State \Return $s^*$
+\end{algorithmic}
+\end{algorithm}
+
+\subsubsection{Độ phức tạp và cấu hình tham số}
+Bộ nhớ sử dụng là $O(N^2)$ cho ma trận khoảng cách và ma trận tương thích (~5 MB ở $N = 1000$). Thời gian mỗi vòng lặp là $O(q^2 N)$ cho bước chèn $k$-Regret (nhờ kiểm tra hậu tố $O(1)$) và $O(K \cdot N)$ cho mỗi lượt quét 4-VND trên Candidate List.
+
+\begin{table}[H]
+\centering
+\caption{Cấu hình tham số sử dụng trong thực nghiệm ALNS 7-Ops + 4-VND}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Tham số} & \textbf{Giá trị} & \textbf{Ý nghĩa} \\
+\midrule
+$T_{\max}$ & $60.0\text{s}$ & Giới hạn thời gian chạy (đồng nhất cả 4 bộ giải) \\
+\texttt{seed} & $42$ & Hạt giống ngẫu nhiên cố định để tái lập kết quả \\
+$P_{\text{tight}}$ & $3$ & Số lượt thu hẹp khung thời gian Dumas tối đa \\
+$L_{\text{look}}$ & $25$ & Số khách hàng hạn gấp nhất kiểm tra nhìn trước \\
+$\tau_{\text{init}}$ & $0.15$ & Tỷ lệ ngân sách tối đa cho pha khởi tạo ($\le 0.35\text{s}$) \\
+$K$ & $40$ ($N > 300$) & Kích thước Candidate List cho 4-VND \\
+$[q_{\min}, q_{\max}]$ & $[2, 45]$ & Khoảng số đỉnh tháo ở mỗi vòng ALNS \\
+$E_{\max}$ & $20$ & Sức chứa tập nghiệm ưu tú \texttt{ElitePool} \\
+$N_{\text{seg}},\, \rho,\, w_{\min}$ & $50,\; 0.2,\; 0.1$ & Chu kỳ, hệ số phản ứng và cận dưới trọng số \\
+$(\sigma_1, \sigma_2, \sigma_3)$ & $(15, 5, 1)$ & Điểm thưởng (kỷ lục mới / cải thiện / chấp nhận SA) \\
+$\gamma,\, T_{\min}$ & $0.9995,\; 0.2$ & Hệ số làm nguội và nhiệt độ tối thiểu SA \\
+$p_{\text{elite}}$ & $0.30$ & Xác suất chọn Elite Restart khi trì trệ \\
+\bottomrule
+\end{tabular}
+\end{table}

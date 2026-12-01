@@ -1,0 +1,164 @@
+\section{Kết quả thực nghiệm và so sánh}
+
+\subsection{Thiết lập thực nghiệm và tập dữ liệu kiểm thử}
+
+Các bộ giải C++20 được biên dịch bằng \texttt{-O3 -Wall -Wextra} không có cảnh báo và đã qua toàn bộ unit test qua CTest. Mọi thử nghiệm đều giới hạn đúng \textbf{$60.0\text{s}$/bài} với \texttt{seed = 42}, nghiệm đầu ra được kiểm tra lại bằng bộ đánh giá độc lập. Tổng cộng nhóm chạy đánh giá trên \textbf{540 bài toán}:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{75 bài Open-TSPTW tự sinh:} Gồm 30 bài nhỏ ($N \in \{10, 20, 50\}$) và 45 bài vừa -- lớn ($N \in \{200, 500, 1000\}$), chia đều 3 mức độ rộng khung thời gian (\texttt{tight}, \texttt{med}, \texttt{wide}). Mỗi bài được sinh từ một lộ trình mốc nên chắc chắn tồn tại nghiệm khả thi.
+    \item \textbf{465 bài chuẩn quốc tế:} Quy đổi 1--1 từ 5 bộ Closed-TSPTW quen thuộc gồm \textit{Dumas} (135 bài), \textit{GendreauDumasExtended} (130 bài), \textit{OhlmannThomas} (25 bài), \textit{AFG} (50 bài thực tế công nghiệp bất đối xứng $t_{ij} \ne t_{ji}$) và \textit{SilvaUrrutia} (125 bài cỡ lớn $N = 200\text{--}400$).
+\end{enumerate}
+
+\subsection{So sánh 4 bộ giải trên 75 bài Open-TSPTW}
+
+Bảng~\ref{tab:gen75} trình bày kết quả của 4 phương pháp: \textbf{OR-Tools CP-SAT}, \textbf{Heuristic}, \textbf{GVNS Baseline} và \textbf{ALNS 7-Ops} theo từng nhóm quy mô và độ chặt.
+
+\begin{table}[H]
+\centering
+\caption{So sánh 4 bộ giải trên 75 bài Open-TSPTW (giới hạn $60.0\text{s}$/bài)}
+\label{tab:gen75}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Nhóm Test} & \textbf{Số bài} & \textbf{CP-SAT (60s)} & \textbf{Heuristic (60s)} & \textbf{GVNS (60s)} & \textbf{ALNS 7-Ops (60s, TTB)} \\
+\midrule
+Small ($N=10$)     & 10 & 10/10 (4,869.1)* & 10/10 (4,871.2)  & 10/10 (4,869.1)  & \textbf{10/10 (4,869.1, 0.00s)} \\
+Small ($N=20$)     & 10 & 10/10 (7,386.7)* & 10/10 (7,396.9)  & 10/10 (7,386.7)  & \textbf{10/10 (7,386.7, 0.00s)} \\
+Small ($N=50$)     & 10 & 10/10 (13,261.6)*& 10/10 (13,400.7) & 10/10 (13,261.6) & \textbf{10/10 (13,261.6, 0.00s)} \\
+\midrule
+$N=200$ tight      & 5  & 5/5 (27,065.0)*  & 5/5 (27,069.6)   & 5/5 (27,065.0)   & \textbf{5/5 (27,065.0, 0.00s)} \\
+$N=200$ med        & 5  & 5/5 (25,925.8)   & 5/5 (25,673.0)   & 5/5 (25,403.0)   & \textbf{5/5 (25,403.0, 0.01s)} \\
+$N=200$ wide       & 5  & 0/5 (---)        & 5/5 (23,812.2)   & 5/5 (21,039.2)   & \textbf{5/5 (21,038.8, 0.10s)} \\
+\midrule
+$N=500$ tight      & 5  & 5/5 (42,515.2)   & 5/5 (42,582.4)   & 5/5 (42,515.2)   & \textbf{5/5 (42,515.2, 0.01s)} \\
+$N=500$ med        & 5  & 0/5 (---)        & 2/5 (41,056.0)   & 5/5 (39,982.2)   & \textbf{5/5 (39,969.8, 1.86s)} \\
+$N=500$ wide       & 5  & 0/5 (---)        & 4/5 (38,438.8)   & 5/5 (33,997.8)   & \textbf{5/5 (33,851.8, 14.22s)} \\
+\midrule
+$N=1000$ tight     & 5  & 0/5 (---)        & 5/5 (60,352.2)   & 5/5 (60,203.2)   & \textbf{5/5 (60,203.2, 0.18s)} \\
+$N=1000$ med       & 5  & 0/5 (---)        & 0/5 (---)        & 2/5 (56,957.5)   & \textbf{5/5 (55,859.8, 6.20s)} \\
+$N=1000$ wide      & 5  & 0/5 (---)        & 0/5 (---)        & 3/5 (46,922.7)   & \textbf{5/5 (46,204.0, 35.34s)} \\
+\midrule
+\textbf{Tổng hợp}  & \textbf{75} & \textbf{45/75 (60.0\%)} & \textbf{61/75 (81.3\%)} & \textbf{70/75 (93.3\%)} & \textbf{75/75 (100.0\%, Avg 26,876.4)} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\vspace{-4pt}
+{\footnotesize \textit{*Dấu (*) chỉ các nhóm mà CP-SAT chứng minh được nghiệm tối ưu toàn cục (OPTIMAL). ALNS 7-Ops đạt khớp đúng 38/38 nghiệm OPTIMAL này.}}
+
+Sự khác biệt giữa các phương pháp thể hiện rõ nhất ở 15 bài cỡ lớn $N = 1000$ (Bảng~\ref{tab:n1000}). Tại quy mô này, CP-SAT hết giờ mà không tìm được nghiệm nào, Heuristic chỉ giải được 5 bài \texttt{tight}, còn GVNS cũng bỏ sót 5 bài ở nhóm \texttt{med} và \texttt{wide}. ALNS 7-Ops là bộ giải duy nhất tìm được nghiệm khả thi cho cả 15/15 bài; nếu xét trên 70 bài mà cả GVNS và ALNS đều có nghiệm, ALNS thắng 11 bài, hòa 59 bài và không thua bài nào (tổng chênh lệch $1,709$ đơn vị).
+
+\begin{table}[H]
+\centering
+\caption{Chi tiết kết quả 15 bài Open-TSPTW cỡ $N = 1000$ (giới hạn $60.0\text{s}$)}
+\label{tab:n1000}
+\footnotesize
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Instance} & \textbf{Tour mốc} & \textbf{CP-SAT} & \textbf{Heuristic} & \textbf{GVNS (60s)} & \textbf{ALNS 7-Ops} & \textbf{TTB (s)} \\
+\midrule
+\texttt{n1000\_tight\_01} & 59,918 & --- & 59,881 & 59,718 & \textbf{59,718} & 0.02 \\
+\texttt{n1000\_tight\_02} & 60,761 & --- & 60,732 & 60,526 & \textbf{60,526} & 0.03 \\
+\texttt{n1000\_tight\_03} & 61,018 & --- & 60,901 & 60,816 & \textbf{60,816} & 0.40 \\
+\texttt{n1000\_tight\_04} & 60,720 & --- & 60,643 & 60,501 & \textbf{60,501} & 0.39 \\
+\texttt{n1000\_tight\_05} & 59,685 & --- & 59,604 & 59,455 & \textbf{59,455} & 0.08 \\
+\midrule
+\texttt{n1000\_med\_01}   & 62,985 & --- & ---    & 57,742 & \textbf{57,739} & 1.68 \\
+\texttt{n1000\_med\_02}   & 60,564 & --- & ---    & ---    & \textbf{55,188} & 14.32 \\
+\texttt{n1000\_med\_03}   & 59,951 & --- & ---    & ---    & \textbf{54,520} & 2.02 \\
+\texttt{n1000\_med\_04}   & 60,296 & --- & ---    & ---    & \textbf{55,741} & 3.06 \\
+\texttt{n1000\_med\_05}   & 61,052 & --- & ---    & 56,173 & \textbf{56,111} & 9.92 \\
+\midrule
+\texttt{n1000\_wide\_01}  & 59,577 & --- & ---    & 48,115 & \textbf{47,865} & 58.35 \\
+\texttt{n1000\_wide\_02}  & 58,404 & --- & ---    & ---    & \textbf{45,604} & 32.91 \\
+\texttt{n1000\_wide\_03}  & 60,222 & --- & ---    & 47,092 & \textbf{46,561} & 18.84 \\
+\texttt{n1000\_wide\_04}  & 60,452 & --- & ---    & 45,561 & \textbf{45,492} & 53.91 \\
+\texttt{n1000\_wide\_05}  & 59,088 & --- & ---    & ---    & \textbf{45,498} & 12.72 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Đối chiếu trên 465 bài chuẩn quốc tế}
+
+Bảng~\ref{tab:lit465} so sánh ALNS 7-Ops với GVNS và giá trị tốt nhất đã công bố (BKS) trên 5 bộ chuẩn quốc tế.
+
+\begin{table}[H]
+\centering
+\caption{Kết quả trên 465 bài chuẩn quốc tế (5 bộ kinh điển, giới hạn $60.0\text{s}$/bài)}
+\label{tab:lit465}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Bộ dữ liệu} & \textbf{Quy mô $N$} & \textbf{Số bài} & \textbf{GVNS Feas / $\le$BKS (Gap)} & \textbf{ALNS 7-Ops Feas / $\le$BKS (Gap, TTB)} & \textbf{ALNS vs GVNS (W/T/L)} \\
+\midrule
+\textbf{Dumas} (1995)            & 20..200  & 135 & 135/135 -- 135/135 (+0.0000\%) & \textbf{135/135 -- 135/135 (+0.0000\%, 0.01s)} & 0 / 135 / 0 \\
+\textbf{GendreauDumasExt} (1998) & 20..100  & 130 & 130/130 -- 130/130 (+0.0000\%) & \textbf{130/130 -- 130/130 (+0.0000\%, 0.39s)} & 0 / 130 / 0 \\
+\textbf{OhlmannThomas} (2007)    & 150..200 & 25  & 25/25 -- 25/25 (+0.0000\%)     & \textbf{25/25 -- 25/25 (+0.0000\%, 1.90s)}     & 0 / 25 / 0 \\
+\textbf{AFG} ($t_{ij}\ne t_{ji}$)& 10..231  & 50  & 50/50 -- \textbf{49/50} (+0.0001\%) & 50/50 -- 47/50 (+0.0008\%, 2.54s) & 0 / 47 / 3 \\
+\textbf{SilvaUrrutia} (2010)     & 200..400 & 125 & 125/125 -- 118/125 (+0.0031\%) & \textbf{125/125 -- 125/125 (-0.0002\%, 1.01s)} & \textbf{7 / 118 / 0} \\
+\midrule
+\textbf{Tổng 5 bộ}               & \textbf{10..400} & \textbf{465} & 465/465 -- 457/465 (+0.0008\%) & \textbf{465/465 -- 462/465 (99.35\%, 0.76s)} & \textbf{7 / 455 / 3} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{itemize}[leftmargin=1.4em]
+    \item Trên 290 bài cổ điển (\textit{Dumas, GendreauDumasExtended, OhlmannThomas}), cả hai thuật toán đều khớp 290/290 BKS; thời gian tìm ra nghiệm tốt nhất của ALNS trên \textit{Dumas} chỉ khoảng $0.01\text{s}$.
+    \item Trên bộ cỡ lớn \textit{SilvaUrrutia} ($N=200\text{--}400$), ALNS đạt 125/125 $\le$ BKS (thắng GVNS ở 7 bài, không thua bài nào) và tìm được nghiệm tốt hơn BKS công bố ở bài \texttt{n400w300.001} ($16,667$ so với $16,672$).
+    \item Điểm còn hạn chế của bản hiện tại nằm ở bộ bất đối xứng \textit{AFG}: ALNS khớp 47/50 bài và chậm hơn GVNS $1\text{--}3$ đơn vị ở 3 bài lớn nhất (\texttt{rbg193}, \texttt{rbg233}, \texttt{rbg233.2}). Nguyên nhân là danh sách ứng viên hiện mới lọc một chiều theo cung đi ra nên đôi khi bỏ sót cung đi vào rẻ trên đồ thị bất đối xứng.
+\end{itemize}
+
+\subsection{Thử nghiệm Ablation Study cho 7 toán tử trên $N = 1000$}
+
+Để kiểm tra xem có toán tử nào bị thừa trong tổ hợp 7 toán tử hay không, nhóm chạy thử nghiệm loại bỏ lần lượt từng toán tử trên 15 bài $N=1000$ trong $60\text{s}$ (Bảng~\ref{tab:ablation}).
+
+\begin{table}[H]
+\centering
+\caption{Kết quả Ablation Study (Leave-One-Out) trên 15 bài $N = 1000$ (giới hạn $60.0\text{s}$)}
+\label{tab:ablation}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+\textbf{Cấu hình} & \textbf{Nhóm} & \textbf{Feas} & \textbf{Avg Cost (60s)} & \textbf{$\Delta$ vs Full} & \textbf{\texttt{wide} Avg} & \textbf{$\Delta$ tại 3s} & \textbf{$\Delta$ tại 10s} & \textbf{Thua / Thắng Full} \\
+\midrule
+\textbf{Full ALNS (All 7 Ops)}  & Baseline & 15/15 & \textbf{54,089.0} & \textbf{+0.000\%} & \textbf{46,204.0} & +0.00 & +0.00 & \textbf{0 / 0} \\
+w/o Random Removal              & Destroy  & 15/15 & 54,089.5 & +0.001\% & 46,205.6 & +16.87 & +1.27  & 1 / 0 \\
+w/o Segment Removal             & Destroy  & 15/15 & 54,097.7 & +0.018\% & 46,230.0 & +78.40 & +30.40 & 5 / 0 \\
+w/o Related (Shaw) Removal      & Destroy  & 15/15 & 54,089.7 & +0.001\% & 46,206.0 & +4.33  & +2.73  & 2 / 0 \\
+w/o Elite Edge Removal          & Destroy  & 15/15 & 54,093.7 & +0.010\% & 46,218.0 & +38.20 & +17.73 & 5 / 0 \\
+w/o Greedy Insertion            & Repair   & 15/15 & 54,090.1 & +0.002\% & 46,207.4 & +6.07  & +4.07  & 2 / 0 \\
+w/o Two-Regret Insertion        & Repair   & 15/15 & 54,089.8 & +0.002\% & 46,206.4 & +4.53  & +1.20  & 2 / 0 \\
+w/o Three-Regret Insertion      & Repair   & 15/15 & 54,089.5 & +0.001\% & 46,205.6 & +4.87  & +1.07  & 1 / 0 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Khi bỏ bất kỳ toán tử nào trong 7 toán tử, chi phí trung bình đều tăng lên và không cấu hình rút gọn nào thắng được bản đầy đủ. Ảnh hưởng rõ rệt nhất xuất hiện khi tắt \texttt{Segment Removal} hoặc \texttt{Elite Edge Removal}: cả hai trường hợp đều thua bản đầy đủ ở 5/15 bài và tụt tốc độ hội tụ ngay trong $10\text{s}$ đầu tiên.
+
+\subsection{Biểu đồ phân tích thực nghiệm}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/fig1_convergence.png}
+    \caption{Diễn biến chi phí tốt nhất theo thời gian của ALNS 7-Ops và GVNS trên các bài $N=1000$.}
+    \label{fig:conv}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/fig2_operator_weights.png}
+    \caption{Số lần tìm ra kỷ lục mới và biến thiên trọng số của 7 toán tử ALNS.}
+    \label{fig:ops}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/fig3_scalability.png}
+    \caption{So sánh khả năng mở rộng của 4 bộ giải từ $N = 10 \to 1000$ và trên bộ SilvaUrrutia ($N = 200 \to 400$).}
+    \label{fig:scale}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/fig4_ablation.png}
+    \caption{So sánh sai khác chi phí khi loại bỏ lần lượt từng toán tử trên 15 bài $N = 1000$.}
+    \label{fig:ablation}
+\end{figure}

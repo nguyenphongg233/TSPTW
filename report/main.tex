@@ -1,0 +1,155 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage{geometry}
+\geometry{top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.2cm}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{fancybox}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{hyperref}
+
+\newcommand{\tab}{\hspace{1.2cm}}
+
+\definecolor{hustred}{RGB}{170, 29, 43}
+\definecolor{soictblue}{RGB}{24, 78, 138}
+\definecolor{tablehead}{RGB}{240, 244, 248}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=soictblue,
+    citecolor=soictblue,
+    urlcolor=soictblue,
+    pdftitle={Bao Cao Bai Tap Lon IT4663 - Open-TSPTW},
+    pdfauthor={Nhom Sinh Vien SOICT - HUST}
+}
+
+\captionsetup{
+    font=small,
+    labelfont=bf,
+    skip=6pt
+}
+
+\pagestyle{fancy}
+\setlength{\headheight}{15pt}
+\fancyhf{}
+\fancyhead[L]{\small\textit{IT4663 -- Tối ưu lập kế hoạch -- Open-TSPTW (ALNS 7-Ops + 4-VND)}}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\floatname{algorithm}{Algorithm}
+\algrenewcommand\algorithmicrequire{\textbf{Input:}}
+\algrenewcommand\algorithmicensure{\textbf{Output:}}
+
+\begin{document}
+
+% =====================================================================
+% TRANG BIA CHUAN HUST - SOICT
+% =====================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\thisfancypage{
+    \setlength{\fboxsep}{0pt}
+    \fbox}{}
+
+\begin{center}
+    \vspace*{0.6cm}
+    {\fontsize{13pt}{1}\selectfont\textbf{ĐẠI HỌC BÁCH KHOA HÀ NỘI}} \\[0.2cm]
+    {\fontsize{13pt}{1}\selectfont\textbf{TRƯỜNG CÔNG NGHỆ THÔNG TIN VÀ TRUYỀN THÔNG}} \\[0.2cm]
+    \rule{6cm}{1pt} \\[1cm]
+    \IfFileExists{images/BVP-logo bk-rgb.jpg}{\includegraphics[scale=0.3]{"images/BVP-logo bk-rgb.jpg"}\\[0.5cm]}{\vspace{1.2cm}}
+    \textbf{{\large BÁO CÁO BÀI TẬP LỚN}}\\[0.3cm]
+    \textbf{{\large MÔN HỌC: TỐI ƯU LẬP KẾ HOẠCH (IT4663)}}\\[0.3cm]
+    \textbf{{Chủ đề: \textit{Bài toán Người giao hàng tuyến mở có khung thời gian (Open-TSPTW)}}}\\[0.5cm]
+\end{center}
+
+\vspace{1.8cm}
+\begin{flushleft}
+\hspace{1.5cm}\textbf{Giảng viên hướng dẫn:} \hspace{0.2cm} \textbf{TS. Bùi Quốc Trung} \\[0.35cm]
+\hspace{1.5cm}\textbf{Sinh viên thực hiện:} \\[0.25cm]
+\hspace{1.5cm}\begin{tabular}{@{}ll@{}}
+    1. Nguyễn Phong & \hspace{1.2cm} MSSV: 202400066 \\[0.18cm]
+\end{tabular}
+\end{flushleft}
+
+\vfill
+\begin{center}
+\textbf{{\large Hà Nội -- 2026}}\\[0.4cm]
+\end{center}
+\end{titlepage}
+
+% =====================================================================
+% MUC LUC & DANH MUC
+% =====================================================================
+\pagenumbering{roman}
+\tableofcontents
+\newpage
+\listoftables
+\listoffigures
+\newpage
+
+\pagenumbering{arabic}
+
+\input{sections/01_introduction}
+\input{sections/02_formulation}
+\input{sections/03_approach}
+\input{sections/04_experiments}
+\input{sections/05_conclusion}
+
+% =====================================================================
+% TAI LIEU THAM KHAO
+% =====================================================================
+\begin{thebibliography}{9}
+\bibitem{dumas1995}
+Y. Dumas, J. Desrosiers, E. Gelinas, and M. M. Solomon,
+``An optimal algorithm for the traveling salesman problem with time windows,''
+\textit{Operations Research}, vol. 43, no. 2, pp. 367--371, 1995.
+
+\bibitem{savelsbergh1985}
+M. W. P. Savelsbergh,
+``Local search in routing problems with time windows,''
+\textit{Annals of Operations Research}, vol. 4, no. 1, pp. 285--305, 1985.
+
+\bibitem{ropke2006}
+S. Ropke and D. Pisinger,
+``An adaptive large neighborhood search heuristic for the pickup and delivery problem with time windows,''
+\textit{Transportation Science}, vol. 40, no. 4, pp. 455--472, 2006.
+
+\bibitem{silva2010}
+R. F. da Silva and S. Urrutia,
+``A general VNS heuristic for the traveling salesman problem with time windows,''
+\textit{Discrete Optimization}, vol. 7, no. 4, pp. 203--211, 2010.
+
+\bibitem{ascheuer2001}
+N. Ascheuer, M. Fischetti, and M. Gr\"otschel,
+``Solving the asymmetric travelling salesman problem with time windows by branch-and-cut,''
+\textit{Mathematical Programming}, vol. 90, no. 3, pp. 475--506, 2001.
+
+\bibitem{ohlmann2007}
+J. W. Ohlmann and B. W. Thomas,
+``A compressed-annealing heuristic for the traveling salesman problem with time windows,''
+\textit{INFORMS Journal on Computing}, vol. 19, no. 1, pp. 80--90, 2007.
+
+\bibitem{gendreau1998}
+M. Gendreau, A. Hertz, G. Laporte, and M. Stan,
+``A generalized insertion heuristic for the traveling salesman problem with time windows,''
+\textit{Operations Research}, vol. 46, no. 3, pp. 330--335, 1998.
+
+\bibitem{ortools}
+L. Perron and V. Furnon,
+``OR-Tools CP-SAT Solver,'' Google LLC, \url{https://developers.google.com/optimization}, 2024.
+\end{thebibliography}
+
+\end{document}

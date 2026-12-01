@@ -5,10 +5,9 @@
 #include <numeric>
 #include <utility>
 
-SpatioTemporalGraph::SpatioTemporalGraph(const Problem &prob, int candidateK, int denseLimit)
+SpatioTemporalGraph::SpatioTemporalGraph(const Problem &prob, int candidateK)
     : prob_(prob),
       candidateK_(std::max(12, candidateK)),
-      useDenseCompat_(prob.n <= denseLimit),
       tightE_(static_cast<size_t>(prob.n + 1), 0),
       tightL_(static_cast<size_t>(prob.n + 1), 0),
       outCandidates_(static_cast<size_t>(prob.n + 1)),
@@ -19,11 +18,7 @@ SpatioTemporalGraph::SpatioTemporalGraph(const Problem &prob, int candidateK, in
         tightL_[u] = prob_.customers[u].l;
     }
 
-    if (useDenseCompat_) {
-        buildDenseExact();
-    } else {
-        buildSparseSubquadratic();
-    }
+    buildDenseExact();
 
     std::iota(urgentOrder_.begin(), urgentOrder_.end(), 1);
     std::sort(urgentOrder_.begin(), urgentOrder_.end(), [&](int a, int b) {
@@ -224,177 +219,6 @@ void SpatioTemporalGraph::buildDenseExact() {
                 seenStamp[u] = stamp;
                 inCandidates_[v].push_back(u);
             }
-        }
-    }
-}
-
-void SpatioTemporalGraph::buildSparseSubquadratic() {
-    const int n = prob_.n;
-    if (n <= 0) return;
-
-    for (int v = 1; v <= n; v++) {
-        const int64_t d0 = prob_.getTravel(0, v);
-        if (d0 > tightE_[v] && d0 + prob_.customers[v].s <= tightL_[v]) {
-            tightE_[v] = d0;
-        }
-    }
-
-    std::vector<int> orderByE(static_cast<size_t>(n));
-    std::vector<int> orderByCap(static_cast<size_t>(n));
-    std::vector<int> orderByMid(static_cast<size_t>(n));
-    std::iota(orderByE.begin(), orderByE.end(), 1);
-    std::iota(orderByCap.begin(), orderByCap.end(), 1);
-    std::iota(orderByMid.begin(), orderByMid.end(), 1);
-
-    std::sort(orderByE.begin(), orderByE.end(), [&](int a, int b) {
-        if (tightE_[a] != tightE_[b]) return tightE_[a] < tightE_[b];
-        return tightL_[a] < tightL_[b];
-    });
-    std::sort(orderByCap.begin(), orderByCap.end(), [&](int a, int b) {
-        const int64_t cA = tightL_[a] - prob_.customers[a].s;
-        const int64_t cB = tightL_[b] - prob_.customers[b].s;
-        if (cA != cB) return cA < cB;
-        return tightE_[a] < tightE_[b];
-    });
-    std::sort(orderByMid.begin(), orderByMid.end(), [&](int a, int b) {
-        const int64_t mA = tightE_[a] + tightL_[a];
-        const int64_t mB = tightE_[b] + tightL_[b];
-        if (mA != mB) return mA < mB;
-        return tightL_[a] < tightL_[b];
-    });
-
-    std::vector<int64_t> sortedE(static_cast<size_t>(n));
-    std::vector<int64_t> sortedCap(static_cast<size_t>(n));
-    std::vector<int64_t> sortedMid(static_cast<size_t>(n));
-    for (int i = 0; i < n; i++) {
-        sortedE[i] = tightE_[orderByE[i]];
-        sortedCap[i] = tightL_[orderByCap[i]] - prob_.customers[orderByCap[i]].s;
-        sortedMid[i] = (tightE_[orderByMid[i]] + tightL_[orderByMid[i]]) / 2;
-    }
-
-    int gridDim = 1;
-    int minX = 0, maxX = 1, minY = 0, maxY = 1;
-    std::vector<std::vector<int>> cells;
-
-    if (prob_.coordMode) {
-        minX = prob_.coordX[0];
-        maxX = prob_.coordX[0];
-        minY = prob_.coordY[0];
-        maxY = prob_.coordY[0];
-        for (int u = 1; u <= n; u++) {
-            minX = std::min(minX, prob_.coordX[u]);
-            maxX = std::max(maxX, prob_.coordX[u]);
-            minY = std::min(minY, prob_.coordY[u]);
-            maxY = std::max(maxY, prob_.coordY[u]);
-        }
-        gridDim = std::max(4, static_cast<int>(std::sqrt(static_cast<double>(n) / 4.0)));
-        cells.resize(static_cast<size_t>(gridDim * gridDim));
-        const int spanX = std::max(1, maxX - minX + 1);
-        const int spanY = std::max(1, maxY - minY + 1);
-        for (int v = 1; v <= n; v++) {
-            const int gx = std::clamp(static_cast<int>((static_cast<int64_t>(prob_.coordX[v] - minX) * gridDim) / spanX), 0, gridDim - 1);
-            const int gy = std::clamp(static_cast<int>((static_cast<int64_t>(prob_.coordY[v] - minY) * gridDim) / spanY), 0, gridDim - 1);
-            cells[static_cast<size_t>(gy * gridDim + gx)].push_back(v);
-        }
-    }
-
-    std::vector<int> seenStamp(static_cast<size_t>(n + 1), 0);
-    int stamp = 1;
-    std::vector<std::pair<int64_t, int>> scored;
-    scored.reserve(512);
-
-    const int spanX = std::max(1, maxX - minX + 1);
-    const int spanY = std::max(1, maxY - minY + 1);
-
-    for (int u = 0; u <= n; u++) {
-        stamp++;
-        scored.clear();
-        const int64_t leaveU = (u == 0) ? 0 : (tightE_[u] + prob_.customers[u].s);
-        const int64_t midU = (u == 0) ? 0 : ((tightE_[u] + tightL_[u]) / 2);
-
-        auto considerTarget = [&](int v) {
-            if (v <= 0 || v == u || seenStamp[v] == stamp) return;
-            seenStamp[v] = stamp;
-            if (!isCompatible(u, v)) return;
-            const int d = prob_.getTravel(u, v);
-            const int64_t midV = (tightE_[v] + tightL_[v]) / 2;
-            const int64_t tempGap = std::abs(midV - (midU + d));
-            const int64_t waitV = std::max<int64_t>(0, tightE_[v] - (leaveU + d));
-            const int64_t score = static_cast<int64_t>(d) * 4 + waitV / 2 + tempGap / 4;
-            scored.push_back({score, v});
-        };
-
-        if (prob_.coordMode) {
-            const int ux = std::clamp(static_cast<int>((static_cast<int64_t>(prob_.coordX[u] - minX) * gridDim) / spanX), 0, gridDim - 1);
-            const int uy = std::clamp(static_cast<int>((static_cast<int64_t>(prob_.coordY[u] - minY) * gridDim) / spanY), 0, gridDim - 1);
-
-            for (int radius = 0; radius <= 4 && static_cast<int>(scored.size()) < candidateK_ * 2; radius++) {
-                const int y0 = std::max(0, uy - radius);
-                const int y1 = std::min(gridDim - 1, uy + radius);
-                const int x0 = std::max(0, ux - radius);
-                const int x1 = std::min(gridDim - 1, ux + radius);
-
-                for (int gy = y0; gy <= y1; gy++) {
-                    for (int gx = x0; gx <= x1; gx++) {
-                        if (radius > 0 && gy > y0 && gy < y1 && gx > x0 && gx < x1) continue;
-                        for (int v : cells[static_cast<size_t>(gy * gridDim + gx)]) {
-                            considerTarget(v);
-                        }
-                    }
-                }
-            }
-        }
-
-        const int posCap = static_cast<int>(std::lower_bound(sortedCap.begin(), sortedCap.end(), leaveU) - sortedCap.begin());
-        const int capEnd = std::min(n, posCap + 140);
-        for (int idx = posCap; idx < capEnd; idx++) {
-            considerTarget(orderByCap[idx]);
-        }
-
-        const int posE = static_cast<int>(std::lower_bound(sortedE.begin(), sortedE.end(), leaveU) - sortedE.begin());
-        const int eStart = std::max(0, posE - 40);
-        const int eEnd = std::min(n, posE + 100);
-        for (int idx = eStart; idx < eEnd; idx++) {
-            considerTarget(orderByE[idx]);
-        }
-
-        const int posMid = static_cast<int>(std::lower_bound(sortedMid.begin(), sortedMid.end(), midU) - sortedMid.begin());
-        const int mStart = std::max(0, posMid - 50);
-        const int mEnd = std::min(n, posMid + 120);
-        for (int idx = mStart; idx < mEnd; idx++) {
-            considerTarget(orderByMid[idx]);
-        }
-
-        if (prob_.metricMode == 1 && u != n) {
-            considerTarget(n);
-        }
-
-        const int keep = std::min(candidateK_, static_cast<int>(scored.size()));
-        if (keep < static_cast<int>(scored.size())) {
-            std::partial_sort(scored.begin(), scored.begin() + keep, scored.end());
-        } else {
-            std::sort(scored.begin(), scored.end());
-        }
-
-        outCandidates_[u].reserve(static_cast<size_t>(keep));
-        for (int i = 0; i < keep; i++) {
-            const int v = scored[i].second;
-            outCandidates_[u].push_back(v);
-            inCandidates_[v].push_back(u);
-        }
-    }
-
-    for (int v = 1; v <= n; v++) {
-        auto &inList = inCandidates_[v];
-        if (static_cast<int>(inList.size()) > candidateK_) {
-            std::partial_sort(inList.begin(), inList.begin() + candidateK_, inList.end(), [&](int a, int b) {
-                return prob_.getTravel(a, v) < prob_.getTravel(b, v);
-            });
-            inList.resize(static_cast<size_t>(candidateK_));
-        } else {
-            std::sort(inList.begin(), inList.end(), [&](int a, int b) {
-                return prob_.getTravel(a, v) < prob_.getTravel(b, v);
-            });
         }
     }
 }

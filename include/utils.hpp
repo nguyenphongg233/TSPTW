@@ -11,8 +11,6 @@
  * Configuration parameters for synthetic benchmark generation (guaranteed feasible):
  * - Samples 2D coordinates, constructs a semi-greedy reference tour (`plantedRoute`),
  *   and generates feasible time windows `[e_i, l_i]` controlled by `windowSlack` and `waitChancePct`.
- * - Supports both classic dense `.inp` generation (`coordMode == false`) and zero-matrix
- *   `XL_COORD_TW_V1` generation (`coordMode == true`) up to `N = 20,000+`.
  */
 struct TestGenConfig {
     uint32_t seed     = 23;
@@ -23,9 +21,6 @@ struct TestGenConfig {
     int windowSlack   = 300;
     int waitChancePct = 20;
     int maxWaitTime   = 20;
-    int metricMode    = 0;
-    int windX         = 0;
-    int windY         = 0;
 };
 
 /**
@@ -81,12 +76,7 @@ Problem generateTestCase(int n,
                          const TestGenConfig &cfg = TestGenConfig{},
                          Solution *outPlantedSol = nullptr);
 
-Problem generateXLTestCase(int n,
-                           const TestGenConfig &cfg = TestGenConfig{},
-                           Solution *outPlantedSol = nullptr);
-
 bool saveProblemToFile(const Problem &problem, const std::string &filename);
-bool saveXLProblemToFile(const Problem &problem, const std::string &filename);
 bool generateDataset(const std::string &outputDir = "data/input");
 
 #endif

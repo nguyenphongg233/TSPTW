@@ -36,66 +36,15 @@ Solution solveInstance(const Problem &problem,
     return solveALNS(problem, cfg, logPath);
 }
 
-bool generateXLDataset(const std::string &outputDir) {
-    std::filesystem::create_directories(outputDir);
-    std::ofstream refOut(outputDir + "/xl_reference_costs.csv");
-    if (!refOut.is_open()) return false;
-    refOut << "filename,n,type,window_slack,seed,planted_travel_cost,planted_completion_time\n";
-
-    struct Profile {
-        std::string name;
-        int slackScale;
-        int waitPct;
-        uint32_t seedOffset;
-    };
-    const std::vector<Profile> profiles = {
-        {"tight", 2,  25, 100},
-        {"med",   8,  20, 200},
-        {"wide",  35, 10, 300}
-    };
-    const std::vector<int> xlSizes = {1000, 2500, 5000, 10000, 20000};
-
-    int count = 0;
-    for (int n : xlSizes) {
-        const int maxCoord = static_cast<int>(std::sqrt(static_cast<double>(n) / 1000.0) * 1000.0);
-        const int avgHop = std::max(25, static_cast<int>(maxCoord / std::sqrt(static_cast<double>(n)) * 1.4));
-        for (const auto &prof : profiles) {
-            for (int idx = 1; idx <= 3; idx++) {
-                TestGenConfig cfg;
-                cfg.seed = static_cast<uint32_t>(n * 100 + prof.seedOffset + idx);
-                cfg.maxCoord = maxCoord;
-                cfg.windowSlack = avgHop * prof.slackScale;
-                cfg.waitChancePct = prof.waitPct;
-                cfg.metricMode = 0;
-
-                std::ostringstream idOss;
-                idOss << std::setw(2) << std::setfill('0') << idx;
-                const std::string fname = "xl_n" + std::to_string(n) + "_" + prof.name + "_" + idOss.str() + ".inp";
-                const std::string fullPath = outputDir + "/" + fname;
-
-                Solution planted(n);
-                Problem p = generateXLTestCase(n, cfg, &planted);
-                if (!saveXLProblemToFile(p, fullPath)) return false;
-
-                refOut << fname << "," << n << "," << prof.name << "," << cfg.windowSlack << ","
-                       << cfg.seed << "," << planted.travelCost << "," << planted.completionTime << "\n";
-                count++;
-            }
-        }
-    }
-    std::cout << "[XL-Dataset] Generated " << count << " single-thread XL-TSPTW instances in '" << outputDir << "'\n";
-    return true;
-}
-
 void benchmarkSingleThread(const std::string &mode = "all",
                            const std::string &solverName = "heuristic",
                            double customTimeLimit = -1.0,
                            const SolverConfig &baseCfg = SolverConfig{},
                            const std::string &customCsvTag = "") {
     const std::string inDir = "data/input/";
-    const std::string outDir = "results/xl_v2/routes_" + solverName + "/";
-    const std::string resDir = "results/xl_v2/";
-    const std::string logDir = "results/xl_v2/logs/";
+    const std::string outDir = "results/routes_" + solverName + "/";
+    const std::string resDir = "results/";
+    const std::string logDir = "results/logs/";
 
     std::filesystem::create_directories(outDir);
     std::filesystem::create_directories(resDir);
@@ -273,17 +222,6 @@ int main(int argc, char *argv[]) {
         return 0;
     }
 
-    if (!args.empty() && args[0] == "--gen-xl") {
-        const std::string outDir = (args.size() >= 2) ? args[1] : "data/xl_inp";
-        Timer timer;
-        if (!generateXLDataset(outDir)) {
-            std::cerr << "Error: Failed to generate XL dataset in " << outDir << "\n";
-            return 1;
-        }
-        std::cout << "[XL-Dataset] Done in " << timer.elapsedSeconds() << "s\n";
-        return 0;
-    }
-
     if (!args.empty() && args[0] == "--bench") {
         const std::string mode = (args.size() >= 2) ? args[1] : "all";
         const std::string solverName = (args.size() >= 3) ? args[2] : "heuristic";
@@ -297,9 +235,8 @@ int main(int argc, char *argv[]) {
     if (args.empty()) {
         std::cerr << "Usage:\n"
                   << "  1. Generate dataset:    " << argv[0] << " --gen [output_dir]\n"
-                  << "  2. Generate XL dataset: " << argv[0] << " --gen-xl [output_dir]\n"
-                  << "  3. Run benchmark (1T):  " << argv[0] << " --bench [all|small|big] [heuristic|alns] [-t <sec>] [--seed <u32>]\n"
-                  << "  4. Solve instance (1T): " << argv[0] << " <input.inp> [output.out] [heuristic|alns] [-t <sec>] [--log <file.log>] [--seed <u32>]\n";
+                  << "  2. Run benchmark (1T):  " << argv[0] << " --bench [all|small|big] [heuristic|alns] [-t <sec>] [--seed <u32>]\n"
+                  << "  3. Solve instance (1T): " << argv[0] << " <input.inp> [output.out] [heuristic|alns] [-t <sec>] [--log <file.log>] [--seed <u32>]\n";
         return 1;
     }
 
@@ -330,8 +267,8 @@ int main(int argc, char *argv[]) {
             }
             singleLog = customLogPath;
         } else {
-            std::filesystem::create_directories("results/xl_v2/logs");
-            singleLog = "results/xl_v2/logs/last_run.log";
+            std::filesystem::create_directories("results/logs");
+            singleLog = "results/logs/last_run.log";
         }
     }
     Solution sol = solveInstance(problem, solverName, singleLog, customTimeLimit, baseCfg);

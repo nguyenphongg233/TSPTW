@@ -1,0 +1,32 @@
+#iter = 0 | obj = INFEASIBLE(9873/10000) | time = 0.1738s | op = Partial Initialization
+#iter = 946 | obj = 549306 | completion = 755747 | time = 0.5163s | op = Random Removal + Three Regret Insertion + VND
+#iter = 967 | obj = 549300 | completion = 755747 | time = 0.5279s | op = Related Removal + Two Regret Insertion + VND
+#iter = 1048 | obj = 549298 | completion = 755747 | time = 0.5862s | op = TW-PX Partition Crossover + VND
+#iter = 1144 | obj = 549292 | completion = 755747 | time = 0.6376s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 1169 | obj = 549291 | completion = 755747 | time = 0.6648s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 1540 | obj = 549289 | completion = 755747 | time = 0.8844s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 1680 | obj = 549288 | completion = 755747 | time = 0.9737s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 2170 | obj = 549283 | completion = 755747 | time = 1.2659s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 8510 | obj = 549277 | completion = 755747 | time = 5.0636s | op = Segment Removal + Greedy Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 199781 | Total Time = 120.0006s
+Restarts = 2477 (ElitePool 30% = 661, Diversified 70% = 1816) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [549277, 549277, 549277, 549277, 549277, 549277, 549277, 549277, 549277, 549277, 549277, 549277, 549277, 549277, 549277, 549277, 549277, 549277, 549277, 549277]
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 549277 | Time To Best (TTB) = 5.0636s (iter 8510)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           50702       1           66877.00      1.2818      
+Segment Removal          37884       2           37138.00      0.9563      
+Related Removal          40687       1           43335.00      0.9919      
+Elite Edge Removal       70105       4           124846.00     1.9116      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         58691       2           70510.00      1.1116      
+Two Regret Insertion     70949       3           102468.00     1.4071      
+Three Regret Insertion   69738       3           99218.00      1.5291      
+=============================================================

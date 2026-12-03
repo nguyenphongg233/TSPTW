@@ -87,15 +87,42 @@ function powerIteration(
   return { eigenvalue, eigenvector: v };
 }
 
+export const CIRCULAR_LAYOUT_MAX_N = 60;
+
+export function projectCircular(n: number): Coordinate2D[] {
+  const size = n + 1;
+  if (size <= 1) {
+    return [{ id: 0, x: 0.5, y: 0.5 }];
+  }
+  const cx = 0.5;
+  const cy = 0.5;
+  const radius = 0.4;
+  const coords: Coordinate2D[] = new Array<Coordinate2D>(size);
+  for (let i = 0; i < size; i++) {
+    const angle = -Math.PI / 2 + (2 * Math.PI * i) / size;
+    coords[i] = {
+      id: i,
+      x: Number((cx + radius * Math.cos(angle)).toFixed(6)),
+      y: Number((cy + radius * Math.sin(angle)).toFixed(6)),
+    };
+  }
+  return coords;
+}
+
 export function projectMds(
   travelMatrix: number[],
   customers: CustomerWindow[],
+  options: { forceMds?: boolean } = {},
 ): Coordinate2D[] {
   const n = customers.length;
   const size = n + 1;
 
   if (size <= 1) {
     return [{ id: 0, x: 0.5, y: 0.5 }];
+  }
+
+  if (!options.forceMds && n <= CIRCULAR_LAYOUT_MAX_N) {
+    return projectCircular(n);
   }
 
   const sqDist = new Float64Array(size * size);

@@ -1,9 +1,29 @@
 import { describe, expect, it } from "vitest";
 import type { CustomerWindow } from "@tsptw/shared";
-import { MdsCache, projectMds } from "../src/services/mds-projector.js";
+import { MdsCache, projectCircular, projectMds } from "../src/services/mds-projector.js";
 
-describe("Classical MDS 2D projector", () => {
-  it("produces deterministic, aspect-preserving coordinates bounded in [0.05, 0.95]", () => {
+describe("Circular & Classical MDS 2D projector", () => {
+  it("places small matrix-only instances (N <= 60) evenly on a virtual circle", () => {
+    const customers: CustomerWindow[] = Array.from({ length: 10 }, (_, i) => ({
+      id: i + 1,
+      e: 0,
+      l: 200,
+      s: 5,
+    }));
+    const size = 11;
+    const matrix = new Array<number>(size * size).fill(10);
+
+    const coords = projectMds(matrix, customers);
+    expect(coords).toEqual(projectCircular(10));
+    expect(coords.length).toBe(11);
+    expect(coords[0]).toEqual({ id: 0, x: 0.5, y: 0.1 });
+    for (const p of coords) {
+      const dist = Math.hypot(p.x - 0.5, p.y - 0.5);
+      expect(dist).toBeCloseTo(0.4, 4);
+    }
+  });
+
+  it("produces deterministic, aspect-preserving MDS coordinates bounded in [0.05, 0.95]", () => {
     const pts = [
       [0, 0],
       [100, 0],
@@ -27,8 +47,8 @@ describe("Classical MDS 2D projector", () => {
       { id: 4, e: 60, l: 350, s: 5 },
     ];
 
-    const run1 = projectMds(matrix, customers);
-    const run2 = projectMds(matrix, customers);
+    const run1 = projectMds(matrix, customers, { forceMds: true });
+    const run2 = projectMds(matrix, customers, { forceMds: true });
     expect(run1).toEqual(run2);
     expect(run1.length).toBe(5);
     for (const p of run1) {

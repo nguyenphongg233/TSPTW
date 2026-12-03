@@ -1,0 +1,136 @@
+import {
+  CancelJobResponseSchema,
+  ErrorResponseSchema,
+  JobDetailSchema,
+  JobListResponseSchema,
+  PresetCatalogResponseSchema,
+  PresetDetailResponseSchema,
+  SolveResponseSchema,
+  type CancelJobResponse,
+  type JobDetail,
+  type JobListResponse,
+  type PresetCatalogResponse,
+  type PresetDetailResponse,
+  type SolveRequest,
+  type SolveResponse,
+} from "@tsptw/shared";
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly details?: unknown,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export function getApiBaseUrl(): string {
+  return (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/+$/, "");
+}
+
+async function requestJson<T>(
+  path: string,
+  init: RequestInit | undefined,
+  parse: (data: unknown) => T,
+): Promise<T> {
+  const url = `${getApiBaseUrl()}${path}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers: {
+        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch (err) {
+    throw new ApiError(
+      0,
+      "NETWORK_ERROR",
+      err instanceof Error ? err.message : "Unable to reach TSPTW API server",
+    );
+  }
+
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+
+  if (!response.ok) {
+    const parsedErr = ErrorResponseSchema.safeParse(body);
+    if (parsedErr.success) {
+      throw new ApiError(
+        response.status,
+        parsedErr.data.error.code,
+        parsedErr.data.error.message,
+        parsedErr.data.error.details,
+      );
+    }
+    throw new ApiError(
+      response.status,
+      `HTTP_${response.status}`,
+      `API request failed with status ${response.status}`,
+      body,
+    );
+  }
+
+  return parse(body);
+}
+
+export async function listPresets(): Promise<PresetCatalogResponse> {
+  return requestJson("/api/v1/presets", undefined, (d) =>
+    PresetCatalogResponseSchema.parse(d),
+  );
+}
+
+export async function getPreset(suite: string, name: string): Promise<PresetDetailResponse> {
+  const path = `/api/v1/presets/${encodeURIComponent(suite)}/${encodeURIComponent(name)}`;
+  return requestJson(path, undefined, (d) => PresetDetailResponseSchema.parse(d));
+}
+
+export async function submitSolve(payload: SolveRequest): Promise<SolveResponse> {
+  return requestJson(
+    "/api/v1/solve",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    (d) => SolveResponseSchema.parse(d),
+  );
+}
+
+export async function getJob(jobId: string): Promise<JobDetail> {
+  return requestJson(`/api/v1/jobs/${encodeURIComponent(jobId)}`, undefined, (d) =>
+    JobDetailSchema.parse(d),
+  );
+}
+
+export async function listJobs(params: {
+  limit?: number;
+  offset?: number;
+  status?: string;
+  suite?: string;
+} = {}): Promise<JobListResponse> {
+  const qs = new URLSearchParams();
+  if (params.limit !== undefined) qs.set("limit", String(params.limit));
+  if (params.offset !== undefined) qs.set("offset", String(params.offset));
+  if (params.status) qs.set("status", params.status);
+  if (params.suite) qs.set("suite", params.suite);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson(`/api/v1/jobs${suffix}`, undefined, (d) =>
+    JobListResponseSchema.parse(d),
+  );
+}
+
+export async function cancelJob(jobId: string): Promise<CancelJobResponse> {
+  return requestJson(
+    `/api/v1/jobs/${encodeURIComponent(jobId)}/cancel`,
+    { method: "POST" },
+    (d) => CancelJobResponseSchema.parse(d),
+  );
+}

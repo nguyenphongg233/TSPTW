@@ -1,0 +1,544 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import {
+  AlertTriangle,
+  ArrowUpDown,
+  Clock,
+  Filter,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
+import {
+  deriveGanttStops,
+  filterAndSortGanttStops,
+  type GanttFilterMode,
+  type GanttSortMode,
+  type GanttStop,
+} from "@/lib/gantt-schedule";
+import { selectActiveSnapshot, useWorkbenchStore } from "@/store/workbench-store";
+
+export interface GanttFilterRequest {
+  filter?: GanttFilterMode;
+  sort?: GanttSortMode;
+  nonce: number;
+}
+
+interface TimeWindowGanttProps {
+  filterRequest?: GanttFilterRequest | null;
+}
+
+const ROW_HEIGHT = 26;
+
+function formatTime(val: number): string {
+  if (!Number.isFinite(val)) return "0";
+  return Math.round(val).toLocaleString();
+}
+
+function formatSlack(stop: GanttStop): string {
+  const rounded = Math.round(stop.slackToLatest);
+  if (rounded < 0) return `${rounded}!`;
+  return `+${rounded}`;
+}
+
+export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
+  const instance = useWorkbenchStore((s) => s.instance);
+  const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
+  const hoveredCustomerId = useWorkbenchStore((s) => s.hoveredCustomerId);
+  const selectedCustomerId = useWorkbenchStore((s) => s.selectedCustomerId);
+  const setHoveredCustomerId = useWorkbenchStore((s) => s.setHoveredCustomerId);
+  const setSelectedCustomerId = useWorkbenchStore((s) => s.setSelectedCustomerId);
+
+  const [sortMode, setSortMode] = useState<GanttSortMode>("route");
+  const [filterMode, setFilterMode] = useState<GanttFilterMode>("all");
+  const [tightOrWaitingOnly, setTightOrWaitingOnly] = useState(false);
+  const [jumpQuery, setJumpQuery] = useState("");
+  const [zoomStartPct, setZoomStartPct] = useState(0);
+  const [zoomEndPct, setZoomEndPct] = useState(100);
+
+  const scrollParentRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!filterRequest) return;
+    if (filterRequest.filter) {
+      setFilterMode(filterRequest.filter);
+      setTightOrWaitingOnly(false);
+    }
+    if (filterRequest.sort) {
+      setSortMode(filterRequest.sort);
+    }
+  }, [filterRequest]);
+
+  const allStops = useMemo(() => {
+    if (!activeSnapshot || !instance) return [];
+    return deriveGanttStops(activeSnapshot, instance.customers);
+  }, [activeSnapshot, instance]);
+
+  const counts = useMemo(() => {
+    let waiting = 0;
+    let tight = 0;
+    let violated = 0;
+    for (const stop of allStops) {
+      if (stop.waitingTime > 0) waiting += 1;
+      if (stop.severity === "tight") tight += 1;
+      if (stop.severity === "violated") violated += 1;
+    }
+    return { total: allStops.length, waiting, tight, violated };
+  }, [allStops]);
+
+  const visibleStops = useMemo(() => {
+    const base = filterAndSortGanttStops(allStops, sortMode, filterMode, jumpQuery);
+    if (!tightOrWaitingOnly) return base;
+    return base.filter((stop) => stop.waitingTime > 0 || stop.severity !== "feasible");
+  }, [allStops, sortMode, filterMode, jumpQuery, tightOrWaitingOnly]);
+
+  const timeDomain = useMemo(() => {
+    if (allStops.length === 0) return { min: 0, max: 100 };
+    let minT = Infinity;
+    let maxT = -Infinity;
+    for (const stop of allStops) {
+      if (stop.earliest < minT) minT = stop.earliest;
+      if (stop.arrivalTime < minT) minT = stop.arrivalTime;
+      if (stop.latest > maxT) maxT = stop.latest;
+      if (stop.finishTime > maxT) maxT = stop.finishTime;
+    }
+    if (!Number.isFinite(minT) || !Number.isFinite(maxT) || maxT <= minT) {
+      return { min: 0, max: 100 };
+    }
+    const pad = Math.max(1, (maxT - minT) * 0.02);
+    return { min: Math.max(0, minT - pad), max: maxT + pad };
+  }, [allStops]);
+
+  const viewRange = useMemo(() => {
+    const span = Math.max(1, timeDomain.max - timeDomain.min);
+    const start = timeDomain.min + (span * zoomStartPct) / 100;
+    const end = timeDomain.min + (span * zoomEndPct) / 100;
+    return { start, end: Math.max(start + 1, end) };
+  }, [timeDomain, zoomStartPct, zoomEndPct]);
+
+  const axisTicks = useMemo(() => {
+    const tickCount = 5;
+    const ticks: Array<{ pct: number; label: string }> = [];
+    for (let i = 0; i <= tickCount; i++) {
+      const ratio = i / tickCount;
+      const value = viewRange.start + (viewRange.end - viewRange.start) * ratio;
+      ticks.push({ pct: ratio * 100, label: formatTime(value) });
+    }
+    return ticks;
+  }, [viewRange]);
+
+  const rowVirtualizer = useVirtualizer({
+    count: visibleStops.length,
+    getScrollElement: () => scrollParentRef.current,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 15,
+  });
+
+  useEffect(() => {
+    if (selectedCustomerId === null) return;
+    const idx = visibleStops.findIndex((s) => s.customerId === selectedCustomerId);
+    if (idx >= 0) {
+      rowVirtualizer.scrollToIndex(idx, { align: "auto" });
+    }
+  }, [selectedCustomerId, visibleStops, rowVirtualizer]);
+
+  const handleJumpKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Enter") return;
+    const parsed = Number.parseInt(jumpQuery.trim(), 10);
+    if (!Number.isFinite(parsed)) return;
+    const idx = visibleStops.findIndex((s) => s.customerId === parsed);
+    if (idx >= 0) {
+      rowVirtualizer.scrollToIndex(idx, { align: "center" });
+      setSelectedCustomerId(parsed, true);
+    }
+  };
+
+  const toPct = (t: number): number => {
+    const span = viewRange.end - viewRange.start;
+    return ((t - viewRange.start) / span) * 100;
+  };
+
+  const isZoomed = zoomStartPct > 0 || zoomEndPct < 100;
+
+  if (!activeSnapshot || !instance) {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[var(--bg-canvas)] px-6 text-center">
+        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
+          <Clock className="h-5 w-5" />
+        </div>
+        <p className="text-sm font-medium text-[var(--text-primary)]">
+          Run Solve to inspect the Time-Window Schedule
+        </p>
+        <p className="max-w-sm text-xs text-[var(--text-muted)]">
+          Each stop&apos;s feasible window <span className="font-mono-tabular">[e, l]</span>,
+          arrival waiting hatch, service duration, and slack margin will appear here.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-workbench)] text-[var(--text-primary)]">
+      {/* Header Controls */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs">
+        {/* Sort selector */}
+        <label className="flex items-center gap-1.5 text-[var(--text-secondary)]">
+          <ArrowUpDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+          <span className="sr-only">Sort stops</span>
+          <select
+            aria-label="Sort stops"
+            value={sortMode}
+            onChange={(e) => setSortMode(e.target.value as GanttSortMode)}
+            className="rounded border border-[var(--border-subtle)] bg-[var(--bg-workbench)] px-2 py-1 text-xs text-[var(--text-primary)] focus:border-[var(--accent-brand)] focus:outline-none"
+          >
+            <option value="route">Route Order</option>
+            <option value="slack">Tightest Slack First</option>
+            <option value="wait">Longest Wait First</option>
+            <option value="id">Customer ID</option>
+          </select>
+        </label>
+
+        {/* Filter pills */}
+        <div className="flex items-center gap-1" role="group" aria-label="Filter Gantt stops">
+          {(
+            [
+              { id: "all", label: "All", count: counts.total },
+              { id: "waiting", label: "Waiting > 0", count: counts.waiting },
+              { id: "tight", label: "Tight <=15%", count: counts.tight },
+              { id: "violated", label: "Violated", count: counts.violated },
+            ] as const
+          ).map((pill) => {
+            const active = filterMode === pill.id && !tightOrWaitingOnly;
+            const isViolatedPill = pill.id === "violated" && pill.count > 0;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => {
+                  setFilterMode(pill.id);
+                  setTightOrWaitingOnly(false);
+                }}
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  active
+                    ? isViolatedPill
+                      ? "bg-[var(--status-violated)] text-white"
+                      : "bg-[var(--accent-brand)] text-white"
+                    : "border border-[var(--border-subtle)] bg-[var(--bg-workbench)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <span>{pill.label}</span>
+                <span className="font-mono-tabular opacity-80">{pill.count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Large-N quick-filter chip */}
+        {instance.n > 300 && (
+          <button
+            type="button"
+            onClick={() => setTightOrWaitingOnly((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+              tightOrWaitingOnly
+                ? "border-[var(--status-tight)] bg-[var(--status-tight)]/20 text-[var(--status-tight)]"
+                : "border-[var(--border-strong)] bg-[var(--bg-workbench)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            }`}
+          >
+            <Filter className="h-3 w-3" />
+            Filter Tight/Waiting Only
+          </button>
+        )}
+
+        {/* Jump to Stop # */}
+        <div className="relative ml-auto flex items-center">
+          <Search className="pointer-events-none absolute left-2 h-3 w-3 text-[var(--text-muted)]" />
+          <input
+            type="text"
+            value={jumpQuery}
+            onChange={(e) => setJumpQuery(e.target.value)}
+            onKeyDown={handleJumpKeyDown}
+            placeholder="Jump to Stop #"
+            aria-label="Jump to Stop #"
+            className="font-mono-tabular w-28 rounded border border-[var(--border-subtle)] bg-[var(--bg-workbench)] py-0.5 pl-6 pr-2 text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-brand)] focus:outline-none"
+          />
+        </div>
+
+        {/* Time-axis range zoom slider */}
+        <div className="flex items-center gap-1.5 border-l border-[var(--border-subtle)] pl-2 text-[11px] text-[var(--text-secondary)]">
+          <SlidersHorizontal className="h-3 w-3 text-[var(--text-muted)]" />
+          <span className="hidden xl:inline">Zoom</span>
+          <input
+            type="range"
+            min={0}
+            max={Math.max(0, zoomEndPct - 5)}
+            step={1}
+            value={zoomStartPct}
+            aria-label="Time axis zoom start"
+            onChange={(e) => setZoomStartPct(Number(e.target.value))}
+            className="h-1 w-14 cursor-pointer accent-[var(--accent-brand)]"
+          />
+          <input
+            type="range"
+            min={Math.min(100, zoomStartPct + 5)}
+            max={100}
+            step={1}
+            value={zoomEndPct}
+            aria-label="Time axis zoom end"
+            onChange={(e) => setZoomEndPct(Number(e.target.value))}
+            className="h-1 w-14 cursor-pointer accent-[var(--accent-brand)]"
+          />
+          {isZoomed && (
+            <button
+              type="button"
+              onClick={() => {
+                setZoomStartPct(0);
+                setZoomEndPct(100);
+              }}
+              title="Reset time-axis zoom"
+              className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            >
+              <RotateCcw className="h-2.5 w-2.5" />
+              Reset
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Crimson Infeasibility Banner */}
+      {counts.violated > 0 && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--status-violated)]/40 bg-[var(--status-violated)]/15 px-3 py-1.5 text-xs text-[var(--status-violated)]"
+        >
+          <div className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              <span className="font-mono-tabular font-semibold">{counts.violated}</span>{" "}
+              {counts.violated === 1 ? "stop misses its" : "stops miss their"} latest deadline [l].
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setFilterMode("violated");
+                setTightOrWaitingOnly(false);
+              }}
+              className="rounded bg-[var(--status-violated)] px-2 py-0.5 text-[11px] font-medium text-white hover:opacity-90"
+            >
+              Filter Violated Stops
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFilterMode("all");
+                setTightOrWaitingOnly(false);
+                setSortMode("slack");
+              }}
+              className="rounded border border-[var(--status-violated)]/50 bg-[var(--bg-workbench)]/70 px-2 py-0.5 text-[11px] font-medium text-[var(--status-violated)] hover:bg-[var(--bg-hover)]"
+            >
+              Show Tightest Bottlenecks
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Time-axis header row */}
+      <div className="flex items-center border-b border-[var(--border-subtle)] bg-[var(--bg-workbench)] px-2 py-1 text-[10px] text-[var(--text-muted)]">
+        <div className="w-[86px] shrink-0 font-medium uppercase tracking-wider">Stop / Ord</div>
+        <div className="relative mx-2 h-3.5 flex-1 overflow-hidden">
+          {axisTicks.map((tick, idx) => (
+            <span
+              key={idx}
+              style={{
+                left: `${tick.pct}%`,
+                transform:
+                  idx === 0
+                    ? "translateX(0%)"
+                    : idx === axisTicks.length - 1
+                      ? "translateX(-100%)"
+                      : "translateX(-50%)",
+              }}
+              className="font-mono-tabular absolute top-0 whitespace-nowrap"
+            >
+              {tick.label}
+            </span>
+          ))}
+        </div>
+        <div className="w-[62px] shrink-0 text-right font-medium uppercase tracking-wider">
+          Slack
+        </div>
+      </div>
+
+      {/* Virtualized Gantt Rows */}
+      <div ref={scrollParentRef} className="relative flex-1 overflow-y-auto overflow-x-hidden">
+        {visibleStops.length === 0 ? (
+          <div className="flex h-full items-center justify-center px-4 text-xs text-[var(--text-muted)]">
+            No stops match the active filter.
+          </div>
+        ) : (
+          <div
+            style={{
+              height: `${rowVirtualizer.getTotalSize()}px`,
+              width: "100%",
+              position: "relative",
+            }}
+          >
+            {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+              const stop = visibleStops[virtualRow.index]!;
+              const isSelected = selectedCustomerId === stop.customerId;
+              const isHovered = hoveredCustomerId === stop.customerId;
+
+              const railLeft = Math.max(0, Math.min(100, toPct(stop.earliest)));
+              const railRight = Math.max(0, Math.min(100, toPct(stop.latest)));
+              const railWidth = Math.max(0.4, railRight - railLeft);
+
+              const arrivalPct = toPct(stop.arrivalTime);
+              const serviceStartPct = toPct(stop.serviceStart);
+              const finishPct = toPct(stop.finishTime);
+
+              const waitLeft = Math.max(0, Math.min(100, arrivalPct));
+              const waitRight = Math.max(0, Math.min(100, serviceStartPct));
+              const waitWidth = Math.max(0, waitRight - waitLeft);
+
+              const inWindowFinish = Math.min(stop.finishTime, stop.latest);
+              const svcLeft = Math.max(0, Math.min(100, serviceStartPct));
+              const svcRight = Math.max(
+                svcLeft,
+                Math.min(100, toPct(Math.max(stop.serviceStart, inWindowFinish))),
+              );
+              const svcWidth =
+                stop.finishTime > stop.latest && stop.serviceStart >= stop.latest
+                  ? 0
+                  : Math.max(stop.service > 0 ? 0.5 : 0.35, svcRight - svcLeft);
+
+              const hasOverflow = stop.finishTime > stop.latest;
+              const overflowStart = Math.max(stop.serviceStart, stop.latest);
+              const overflowLeft = Math.max(0, Math.min(100, toPct(overflowStart)));
+              const overflowRight = Math.max(overflowLeft, Math.min(100, finishPct));
+              const overflowWidth = hasOverflow ? Math.max(0.5, overflowRight - overflowLeft) : 0;
+
+              const slackColor =
+                stop.severity === "violated"
+                  ? "text-[var(--status-violated)] font-semibold"
+                  : stop.severity === "tight"
+                    ? "text-[var(--status-tight)]"
+                    : "text-[var(--status-feasible)]";
+
+              return (
+                <div
+                  key={stop.customerId}
+                  role="button"
+                  tabIndex={0}
+                  onMouseEnter={() => setHoveredCustomerId(stop.customerId)}
+                  onMouseLeave={() => {
+                    if (hoveredCustomerId === stop.customerId) {
+                      setHoveredCustomerId(null);
+                    }
+                  }}
+                  onClick={() => setSelectedCustomerId(stop.customerId, true)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedCustomerId(stop.customerId, true);
+                    }
+                  }}
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    width: "100%",
+                    height: `${ROW_HEIGHT}px`,
+                    transform: `translateY(${virtualRow.start}px)`,
+                  }}
+                  title={`Stop #${stop.customerId} (Order ${stop.order}) | Window [${stop.earliest}, ${stop.latest}] | Arrival ${stop.arrivalTime} | Wait ${stop.waitingTime} | Service ${stop.service} | Finish ${stop.finishTime} | Slack ${formatSlack(stop)}`}
+                  className={`flex cursor-pointer items-center border-b border-[var(--border-subtle)]/40 px-2 text-xs transition-colors ${
+                    isSelected
+                      ? "bg-[var(--accent-brand)]/20 ring-1 ring-inset ring-[var(--accent-brand)]"
+                      : isHovered
+                        ? "bg-[var(--bg-hover)]"
+                        : virtualRow.index % 2 === 0
+                          ? "bg-[var(--bg-workbench)]"
+                          : "bg-[var(--bg-canvas)]/40"
+                  }`}
+                >
+                  {/* Stop #id + order badge */}
+                  <div className="flex w-[86px] shrink-0 items-center gap-1.5">
+                    <span className="font-mono-tabular w-10 truncate font-medium text-[var(--text-primary)]">
+                      #{stop.customerId}
+                    </span>
+                    <span className="font-mono-tabular rounded bg-[var(--bg-elevated)] px-1 py-0.2 text-[10px] text-[var(--text-muted)]">
+                      {stop.order}
+                    </span>
+                  </div>
+
+                  {/* Timeline track */}
+                  <div className="relative mx-2 h-full flex-1 overflow-hidden">
+                    {/* Vertical gridlines */}
+                    {axisTicks.slice(1, -1).map((tick, idx) => (
+                      <div
+                        key={idx}
+                        style={{ left: `${tick.pct}%` }}
+                        className="pointer-events-none absolute inset-y-0 w-px bg-[var(--border-subtle)]/35"
+                      />
+                    ))}
+
+                    {/* [e, l] rail + vertical end-caps */}
+                    {railRight > 0 && railLeft < 100 && (
+                      <div
+                        style={{ left: `${railLeft}%`, width: `${railWidth}%` }}
+                        className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-[var(--gantt-rail)]"
+                      >
+                        <span className="absolute -top-[4px] left-0 h-[11px] w-[1.5px] bg-[var(--gantt-rail)]" />
+                        <span className="absolute -top-[4px] right-0 h-[11px] w-[1.5px] bg-[var(--gantt-rail)]" />
+                      </div>
+                    )}
+
+                    {/* Waiting hatch bar */}
+                    {stop.waitingTime > 0 && waitWidth > 0 && (
+                      <div
+                        style={{ left: `${waitLeft}%`, width: `${waitWidth}%` }}
+                        className="waiting-hatch absolute top-1/2 h-[10px] -translate-y-1/2 rounded-sm border border-[var(--gantt-wait)]/70"
+                      />
+                    )}
+
+                    {/* Solid blue service bar */}
+                    {svcWidth > 0 && svcLeft < 100 && svcRight > 0 && (
+                      <div
+                        style={{ left: `${svcLeft}%`, width: `${svcWidth}%` }}
+                        className="absolute top-1/2 h-[10px] -translate-y-1/2 rounded-sm bg-[var(--gantt-service)]"
+                      />
+                    )}
+
+                    {/* Crimson overflow bar if finish > l */}
+                    {hasOverflow && overflowWidth > 0 && (
+                      <div
+                        style={{ left: `${overflowLeft}%`, width: `${overflowWidth}%` }}
+                        className="absolute top-1/2 h-[10px] -translate-y-1/2 rounded-sm bg-[var(--gantt-overflow)]"
+                      />
+                    )}
+
+                    {/* Arrival diamond tick */}
+                    {arrivalPct >= 0 && arrivalPct <= 100 && (
+                      <div
+                        style={{ left: `${arrivalPct}%` }}
+                        className="pointer-events-none absolute top-1/2 h-[6px] w-[6px] -translate-x-1/2 -translate-y-1/2 rotate-45 border border-[var(--bg-workbench)] bg-[var(--text-primary)]"
+                      />
+                    )}
+                  </div>
+
+                  {/* Slack annotation */}
+                  <div className={`font-mono-tabular w-[62px] shrink-0 text-right text-[11px] ${slackColor}`}>
+                    {formatSlack(stop)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

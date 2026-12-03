@@ -960,7 +960,11 @@ bool applyPartitionCrossover(const Problem &prob,
     return true;
 }
 
-ALNS::ALNS(const Problem &prob, const SolverConfig &cfg, std::string logPath)
+ALNS::ALNS(const Problem &prob,
+           const SolverConfig &cfg,
+           std::string logPath,
+           TelemetrySink *telemetry,
+           const volatile std::sig_atomic_t *stopFlag)
     : prob(prob),
       cfg(cfg),
       graph(std::make_shared<SpatioTemporalGraph>(prob, std::max(36, cfg.candidateListSize * 2))),
@@ -968,7 +972,9 @@ ALNS::ALNS(const Problem &prob, const SolverConfig &cfg, std::string logPath)
       bestSol(prob.n),
       elitePool(cfg.elitePoolSize),
       rng(cfg.seed),
-      logFilePath(std::move(logPath)) {
+      logFilePath(std::move(logPath)),
+      telemetry(telemetry),
+      stopFlag(stopFlag) {
     if (cfg.enableRandomRemoval) {
         addDestroy(std::make_unique<RandomRemoval>());
     }
@@ -1053,6 +1059,44 @@ Solution ALNS::solve() {
 
     LocalSearchEngine lsEngine(prob, graph->candidateK(), graph);
 
+    TelemetrySink *activeTelemetry = (telemetry != nullptr && telemetry->isEnabled()) ? telemetry : nullptr;
+    auto isStopped = [&]() noexcept -> bool {
+        return stopFlag != nullptr && *stopFlag != 0;
+    };
+
+    int64_t totalServiceTime = 0;
+    for (int i = 1; i <= prob.n; i++) {
+        totalServiceTime += prob.customers[i].s;
+    }
+
+    BestSolutionSnapshot lastBestSnapshot;
+    bool hasBestSnapshot = false;
+    auto emitBest = [&](int it,
+                        double elapsedMs,
+                        const Solution &sol,
+                        const std::string &source,
+                        const std::string &dOp,
+                        const std::string &rOp) {
+        if (activeTelemetry == nullptr) return;
+        const int64_t waitingTime = sol.completionTime - sol.travelCost - totalServiceTime;
+        lastBestSnapshot = activeTelemetry->emitBestSolution(it, elapsedMs, sol, waitingTime, source, dOp, rOp);
+        hasBestSnapshot = true;
+    };
+
+    if (activeTelemetry != nullptr) {
+        std::vector<std::string> destroyNames;
+        destroyNames.reserve(destroyOperators.size());
+        for (const auto &op : destroyOperators) {
+            destroyNames.push_back(op->name);
+        }
+        std::vector<std::string> repairNames;
+        repairNames.reserve(repairOperators.size());
+        for (const auto &op : repairOperators) {
+            repairNames.push_back(op->name);
+        }
+        activeTelemetry->emitInit("alns", prob.n, cfg.seed, cfg.timeLimitSec, destroyNames, repairNames, cfg);
+    }
+
     const double maxInitBudget = (prob.n > 1500)
         ? std::min(0.25, cfg.timeLimitSec * 0.05)
         : std::clamp(cfg.timeLimitSec * 0.15, 0.02, 0.40);
@@ -1064,14 +1108,22 @@ Solution ALNS::solve() {
     int bestIter = 0;
 
     if (currentSol.feasible) {
-        if (cfg.useLocalSearch && !timer.isTimeUp(cfg.timeLimitSec)) {
+        bool ranInitVnd = false;
+        if (cfg.useLocalSearch && !isStopped() && !timer.isTimeUp(cfg.timeLimitSec)) {
             lsEngine.runVND(currentSol, rng, timer, cfg.timeLimitSec);
+            ranInitVnd = true;
         }
         bestSol = currentSol;
         timeToBestSec = timer.elapsedSeconds();
         if (cfg.useElitePool) {
             elitePool.tryInsert(currentSol);
         }
+        emitBest(0,
+                 timeToBestSec * 1000.0,
+                 bestSol,
+                 ranInitVnd ? "initial_heuristic_vnd" : "initial_heuristic",
+                 "",
+                 "");
         if (logOut.is_open()) {
             logOut << "#iter = 0 | obj = " << bestSol.travelCost
                    << " | raw_init = " << rawInitCost
@@ -1108,7 +1160,7 @@ Solution ALNS::solve() {
         repairOperators[0]->apply(currentSol, prob, uninserted, 0, rng);
         if (uninserted.empty() && currentSol.feasible) {
             rawInitCost = currentSol.travelCost;
-            if (cfg.useLocalSearch && !timer.isTimeUp(cfg.timeLimitSec)) {
+            if (cfg.useLocalSearch && !isStopped() && !timer.isTimeUp(cfg.timeLimitSec)) {
                 lsEngine.runVND(currentSol, rng, timer, cfg.timeLimitSec);
             }
             bestSol = currentSol;
@@ -1116,6 +1168,12 @@ Solution ALNS::solve() {
             if (cfg.useElitePool) {
                 elitePool.tryInsert(currentSol);
             }
+            emitBest(0,
+                     timeToBestSec * 1000.0,
+                     bestSol,
+                     "partial_init_repair",
+                     "",
+                     repairOperators[0]->name);
         }
         if (logOut.is_open()) {
             logOut << "#iter = 0 | obj = " << (bestSol.feasible ? std::to_string(bestSol.travelCost) : "INFEASIBLE(" + std::to_string(currentSol.route.size()) + "/" + std::to_string(prob.n) + ")")
@@ -1137,16 +1195,18 @@ Solution ALNS::solve() {
     int itersSinceBest = 0;
     int totalRestarts = 0;
     int eliteRestarts = 0;
+    int twpxAttempts = 0;
+    int twpxImprovements = 0;
 
     double temp = bestSol.feasible
         ? std::max(5.0, static_cast<double>(bestSol.travelCost) * 0.025)
         : cfg.initialTemp;
     int iter = 0;
 
-    while (!timer.isTimeUp(cfg.timeLimitSec)) {
+    while (!isStopped() && !timer.isTimeUp(cfg.timeLimitSec)) {
         iter++;
 
-        if (bestSol.feasible && itersSinceBest >= stagnationLimit && !timer.isTimeUp(cfg.timeLimitSec)) {
+        if (bestSol.feasible && itersSinceBest >= stagnationLimit && !isStopped() && !timer.isTimeUp(cfg.timeLimitSec)) {
             itersSinceBest = 0;
             totalRestarts++;
             temp = std::max(2.0, static_cast<double>(bestSol.travelCost) * 0.010);
@@ -1155,15 +1215,18 @@ Solution ALNS::solve() {
                 const Solution &pA = elitePool.entries().back();
                 const Solution &pB = elitePool.sample(rng);
                 Solution pxChild(n);
+                twpxAttempts++;
                 if (applyPartitionCrossover(prob, pA, pB, pxChild)) {
-                    if (cfg.useLocalSearch && !timer.isTimeUp(cfg.timeLimitSec)) {
+                    if (cfg.useLocalSearch && !isStopped() && !timer.isTimeUp(cfg.timeLimitSec)) {
                         lsEngine.runVND(pxChild, rng, timer, cfg.timeLimitSec);
                     }
                     elitePool.tryInsert(pxChild);
                     if (pxChild.travelCost < bestSol.travelCost) {
+                        twpxImprovements++;
                         bestSol = pxChild;
                         timeToBestSec = timer.elapsedSeconds();
                         bestIter = iter;
+                        emitBest(iter, timeToBestSec * 1000.0, bestSol, "tw_px_restart", "", "");
                         if (logOut.is_open()) {
                             logOut << "#iter = " << iter
                                    << " | obj = " << bestSol.travelCost
@@ -1192,7 +1255,7 @@ Solution ALNS::solve() {
                 repairOperators[kickRepIdx]->apply(kicked, prob, kickRemoved, kickCount, rng);
                 if (kickRemoved.empty()) {
                     kicked.feasible = true;
-                    if (cfg.useLocalSearch && !timer.isTimeUp(cfg.timeLimitSec)) {
+                    if (cfg.useLocalSearch && !isStopped() && !timer.isTimeUp(cfg.timeLimitSec)) {
                         lsEngine.runVND(kicked, rng, timer, cfg.timeLimitSec);
                     }
                     if (cfg.useElitePool) {
@@ -1202,6 +1265,12 @@ Solution ALNS::solve() {
                         bestSol = kicked;
                         timeToBestSec = timer.elapsedSeconds();
                         bestIter = iter;
+                        emitBest(iter,
+                                 timeToBestSec * 1000.0,
+                                 bestSol,
+                                 "perturbation_restart",
+                                 destroyOperators[kickOpIdx]->name,
+                                 repairOperators[kickRepIdx]->name);
                         if (logOut.is_open()) {
                             logOut << "#iter = " << iter
                                    << " | obj = " << bestSol.travelCost
@@ -1301,12 +1370,14 @@ Solution ALNS::solve() {
 
         double reward = 0.0;
         bool isNewBest = false;
+        const bool wasInfeasibleBefore = !bestSol.feasible;
+        bool improvedByTwPx = false;
 
         if (!bestSol.feasible) {
             if (candRemoved.empty()) {
                 evaluateSolution(prob, candSol, true);
                 if (candSol.feasible) {
-                    if (cfg.useLocalSearch && !timer.isTimeUp(cfg.timeLimitSec)) {
+                    if (cfg.useLocalSearch && !isStopped() && !timer.isTimeUp(cfg.timeLimitSec)) {
                         lsEngine.runVND(candSol, rng, timer, cfg.timeLimitSec);
                     }
                     if (cfg.useElitePool) {
@@ -1337,7 +1408,7 @@ Solution ALNS::solve() {
             candSol.feasible = true;
             itersSinceBest++;
 
-            if (cfg.useLocalSearch && !timer.isTimeUp(cfg.timeLimitSec)) {
+            if (cfg.useLocalSearch && !isStopped() && !timer.isTimeUp(cfg.timeLimitSec)) {
                 const bool shouldPolish = (n <= 350)
                     ? (candSol.travelCost <= bestSol.travelCost + std::max<int64_t>(40, bestSol.travelCost / 12))
                     : ((n <= 1500)
@@ -1352,11 +1423,14 @@ Solution ALNS::solve() {
             if (cfg.enablePartitionCrossover && cfg.useElitePool && elitePool.size() >= 2 && (iter % 35 == 0)) {
                 const Solution &mate = elitePool.sample(rng);
                 Solution pxChild(n);
+                twpxAttempts++;
                 if (applyPartitionCrossover(prob, candSol, mate, pxChild)) {
-                    if (cfg.useLocalSearch && !timer.isTimeUp(cfg.timeLimitSec)) {
+                    if (cfg.useLocalSearch && !isStopped() && !timer.isTimeUp(cfg.timeLimitSec)) {
                         lsEngine.runVND(pxChild, rng, timer, cfg.timeLimitSec);
                     }
                     if (pxChild.travelCost < candSol.travelCost) {
+                        twpxImprovements++;
+                        improvedByTwPx = true;
                         candSol = std::move(pxChild);
                     }
                 }
@@ -1391,6 +1465,15 @@ Solution ALNS::solve() {
         if (isNewBest) {
             timeToBestSec = timer.elapsedSeconds();
             bestIter = iter;
+            const std::string bestSource = wasInfeasibleBefore
+                ? "feasibility_restoration"
+                : (improvedByTwPx ? "alns_tw_px" : "alns_destroy_repair");
+            emitBest(iter,
+                     timeToBestSec * 1000.0,
+                     bestSol,
+                     bestSource,
+                     destroyOperators[dIdx]->name,
+                     repairOperators[rIdx]->name);
             if (logOut.is_open()) {
                 logOut << "#iter = " << iter
                        << " | obj = " << bestSol.travelCost
@@ -1405,10 +1488,67 @@ Solution ALNS::solve() {
         if (cfg.useAdaptiveWeights && iter % 50 == 0) {
             updateWeights(0.2);
         }
+
+        if (activeTelemetry != nullptr && (iter & 31) == 0) {
+            const double elapsedMs = timer.elapsedSeconds() * 1000.0;
+            if (activeTelemetry->shouldEmitPeriodic(elapsedMs)) {
+                std::vector<double> dWeights;
+                dWeights.reserve(destroyOperators.size());
+                for (const auto &op : destroyOperators) {
+                    dWeights.push_back(op->weight);
+                }
+                std::vector<double> rWeights;
+                rWeights.reserve(repairOperators.size());
+                for (const auto &op : repairOperators) {
+                    rWeights.push_back(op->weight);
+                }
+                activeTelemetry->emitTelemetry(
+                    iter,
+                    elapsedMs,
+                    bestSol.feasible ? currentSol.travelCost : -1,
+                    bestSol.feasible ? bestSol.travelCost : -1,
+                    temp,
+                    static_cast<int>(uninserted.size()),
+                    elitePool.size(),
+                    dWeights,
+                    rWeights,
+                    twpxAttempts,
+                    twpxImprovements);
+            }
+        }
     }
 
     if (bestSol.feasible) {
         evaluateSolution(prob, bestSol, true);
+    }
+
+    if (activeTelemetry != nullptr) {
+        const double totalMs = timer.elapsedSeconds() * 1000.0;
+        const std::string finalStatus = isStopped()
+            ? "cancelled"
+            : (bestSol.feasible ? "completed" : "infeasible");
+        std::vector<OperatorStatSnapshot> dStats;
+        dStats.reserve(destroyOperators.size());
+        for (const auto &op : destroyOperators) {
+            dStats.push_back({op->name, op->totalUses, op->bestFound, op->totalScore, op->weight});
+        }
+        std::vector<OperatorStatSnapshot> rStats;
+        rStats.reserve(repairOperators.size());
+        for (const auto &op : repairOperators) {
+            rStats.push_back({op->name, op->totalUses, op->bestFound, op->totalScore, op->weight});
+        }
+        activeTelemetry->emitSummary(finalStatus,
+                                     iter,
+                                     totalMs,
+                                     timeToBestSec * 1000.0,
+                                     bestIter,
+                                     bestSol.feasible,
+                                     totalRestarts,
+                                     eliteRestarts,
+                                     elitePool.size(),
+                                     dStats,
+                                     rStats,
+                                     hasBestSnapshot ? &lastBestSnapshot : nullptr);
     }
 
     if (logOut.is_open()) {
@@ -1457,7 +1597,11 @@ Solution ALNS::solve() {
     return bestSol;
 }
 
-Solution solveALNS(const Problem &problem, const SolverConfig &cfg, const std::string &logFilePath) {
-    ALNS alns(problem, cfg, logFilePath);
+Solution solveALNS(const Problem &problem,
+                   const SolverConfig &cfg,
+                   const std::string &logFilePath,
+                   TelemetrySink *telemetry,
+                   const volatile std::sig_atomic_t *stopFlag) {
+    ALNS alns(problem, cfg, logFilePath, telemetry, stopFlag);
     return alns.solve();
 }

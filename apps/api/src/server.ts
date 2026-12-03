@@ -1,0 +1,146 @@
+import cors from "@fastify/cors";
+import rateLimit from "@fastify/rate-limit";
+import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
+import {
+  hasZodFastifySchemaValidationErrors,
+  serializerCompiler,
+  validatorCompiler,
+} from "fastify-type-provider-zod";
+import { loadApiConfig, type ApiConfig } from "./config.js";
+import { openSqliteDatabase } from "./db/client.js";
+import { JobRepository } from "./db/repository.js";
+import { registerJobsRoutes } from "./routes/jobs.js";
+import { registerPresetsRoutes } from "./routes/presets.js";
+import { registerSolveRoutes } from "./routes/solve.js";
+import { ValidationError } from "./services/inp-validator.js";
+import { JobManager, JobManagerError } from "./services/job-manager.js";
+import { MdsCache } from "./services/mds-projector.js";
+import { PresetLoader } from "./services/preset-loader.js";
+
+export interface BuildServerOptions {
+  config?: Partial<ApiConfig>;
+  logger?: boolean;
+  watchdogGraceMs?: number;
+  killGraceMs?: number;
+}
+
+export interface BuiltServer {
+  app: FastifyInstance;
+  config: ApiConfig;
+  repo: JobRepository;
+  jobManager: JobManager;
+  presetLoader: PresetLoader;
+  mdsCache: MdsCache;
+}
+
+export async function buildServer(options: BuildServerOptions = {}): Promise<BuiltServer> {
+  const config = loadApiConfig(options.config);
+  const app = Fastify({
+    logger: options.logger ?? true,
+    bodyLimit: config.bodyLimitBytes,
+  });
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  await app.register(cors, {
+    origin: config.corsOrigin === "*" ? true : config.corsOrigin.split(","),
+  });
+
+  await app.register(rateLimit, {
+    max: config.rateLimitMax,
+    timeWindow: config.rateLimitWindowMs,
+    errorResponseBuilder: (_req, context) => ({
+      error: {
+        code: "RATE_LIMIT_EXCEEDED",
+        message: `Rate limit exceeded. Retry in ${Math.ceil(context.ttl / 1000)}s.`,
+      },
+    }),
+  });
+
+  const db = openSqliteDatabase(config.sqlitePath);
+  const repo = new JobRepository(db, config.maxStoredJobs);
+  const presetLoader = new PresetLoader(config.dataRoot);
+  const mdsCache = new MdsCache(256);
+  const jobManager = new JobManager(repo, {
+    solverBin: config.solverBin,
+    tempDir: config.tempDir,
+    maxConcurrentJobs: config.maxConcurrentJobs,
+    maxQueueDepth: config.maxQueueDepth,
+    watchdogGraceMs: options.watchdogGraceMs,
+    killGraceMs: options.killGraceMs,
+    logger: app.log,
+  });
+
+  app.setErrorHandler((err: FastifyError, _req, reply) => {
+    if (err instanceof ValidationError) {
+      return reply.code(err.statusCode).send({
+        error: {
+          code: err.code,
+          message: err.message,
+          ...(err.details !== undefined ? { details: err.details } : {}),
+        },
+      });
+    }
+    if (err instanceof JobManagerError) {
+      return reply.code(err.statusCode).send({
+        error: {
+          code: err.code,
+          message: err.message,
+        },
+      });
+    }
+    if (hasZodFastifySchemaValidationErrors(err)) {
+      return reply.code(400).send({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Request validation failed",
+          details: err.validation,
+        },
+      });
+    }
+    if (err.code === "FST_ERR_CTP_BODY_TOO_LARGE" || err.statusCode === 413) {
+      return reply.code(413).send({
+        error: {
+          code: "PAYLOAD_TOO_LARGE",
+          message: `Request body exceeds maximum allowed size of ${config.bodyLimitBytes} bytes`,
+        },
+      });
+    }
+    if (err.statusCode === 429) {
+      return reply.code(429).send({
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message: err.message,
+        },
+      });
+    }
+    const statusCode = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
+    app.log.error({ err }, "Unhandled server error");
+    return reply.code(statusCode).send({
+      error: {
+        code: statusCode === 500 ? "INTERNAL_SERVER_ERROR" : "REQUEST_ERROR",
+        message: statusCode === 500 ? "An unexpected internal error occurred" : err.message,
+      },
+    });
+  });
+
+  app.get("/api/v1/health", async () => {
+    const stats = jobManager.getHealthStats();
+    return {
+      status: stats.solverBinaryAvailable ? "ok" : "degraded",
+      ...stats,
+    };
+  });
+
+  registerSolveRoutes(app, { config, repo, jobManager, presetLoader, mdsCache });
+  registerJobsRoutes(app, { repo, jobManager });
+  registerPresetsRoutes(app, { config, presetLoader, mdsCache });
+
+  app.addHook("onClose", async () => {
+    await jobManager.shutdown();
+    db.close();
+  });
+
+  return { app, config, repo, jobManager, presetLoader, mdsCache };
+}

@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import type { CustomerWindow } from "@tsptw/shared";
+import { MdsCache, projectMds } from "../src/services/mds-projector.js";
+
+describe("Classical MDS 2D projector", () => {
+  it("produces deterministic, aspect-preserving coordinates bounded in [0.05, 0.95]", () => {
+    const pts = [
+      [0, 0],
+      [100, 0],
+      [100, 80],
+      [0, 80],
+      [50, 40],
+    ];
+    const size = pts.length;
+    const matrix = new Array<number>(size * size).fill(0);
+    for (let i = 0; i < size; i++) {
+      for (let j = 0; j < size; j++) {
+        matrix[i * size + j] = Math.round(
+          Math.hypot(pts[i]![0]! - pts[j]![0]!, pts[i]![1]! - pts[j]![1]!),
+        );
+      }
+    }
+    const customers: CustomerWindow[] = [
+      { id: 1, e: 0, l: 200, s: 5 },
+      { id: 2, e: 20, l: 250, s: 5 },
+      { id: 3, e: 40, l: 300, s: 5 },
+      { id: 4, e: 60, l: 350, s: 5 },
+    ];
+
+    const run1 = projectMds(matrix, customers);
+    const run2 = projectMds(matrix, customers);
+    expect(run1).toEqual(run2);
+    expect(run1.length).toBe(5);
+    for (const p of run1) {
+      expect(Number.isFinite(p.x)).toBe(true);
+      expect(Number.isFinite(p.y)).toBe(true);
+      expect(p.x).toBeGreaterThanOrEqual(0.05);
+      expect(p.x).toBeLessThanOrEqual(0.95);
+      expect(p.y).toBeGreaterThanOrEqual(0.05);
+      expect(p.y).toBeLessThanOrEqual(0.95);
+    }
+  });
+
+  it("handles collinear / asymmetric degenerate matrices without NaN and caches hits", () => {
+    const size = 4;
+    const matrix = [
+      0, 10, 20, 30,
+      12, 0, 10, 20,
+      25, 11, 0, 10,
+      35, 22, 12, 0,
+    ];
+    const customers: CustomerWindow[] = [
+      { id: 1, e: 0, l: 50, s: 5 },
+      { id: 2, e: 30, l: 90, s: 5 },
+      { id: 3, e: 70, l: 150, s: 5 },
+    ];
+
+    const cache = new MdsCache(8);
+    const first = cache.getOrCompute("collinear", matrix, customers);
+    const second = cache.getOrCompute("collinear", matrix, customers);
+    expect(first.cacheHit).toBe(false);
+    expect(second.cacheHit).toBe(true);
+    expect(first.coords).toEqual(second.coords);
+    for (const p of first.coords) {
+      expect(Number.isFinite(p.x)).toBe(true);
+      expect(Number.isFinite(p.y)).toBe(true);
+    }
+  });
+});

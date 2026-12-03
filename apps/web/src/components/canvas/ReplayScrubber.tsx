@@ -28,42 +28,43 @@ interface SourceStyle {
 const SOURCE_STYLES: Record<string, SourceStyle> = {
   initial_heuristic: {
     label: "initial_heuristic",
-    pillClass: "border-blue-500/40 bg-blue-500/15 text-blue-400",
-    dotColor: "#3B82F6",
+    pillClass: "border-[var(--accent-brand)]/40 bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]",
+    dotColor: "#047857",
   },
   initial_heuristic_vnd: {
     label: "initial_heuristic_vnd",
-    pillClass: "border-indigo-500/40 bg-indigo-500/15 text-indigo-400",
-    dotColor: "#6366F1",
+    pillClass: "border-[var(--diff-added)]/40 bg-[var(--diff-added-bg)] text-[var(--diff-added)]",
+    dotColor: "#155E75",
   },
   partial_init_repair: {
     label: "partial_init_repair",
-    pillClass: "border-sky-500/40 bg-sky-500/15 text-sky-400",
+    pillClass: "border-[var(--diff-added)]/40 bg-[var(--diff-added-bg)] text-[var(--diff-added)]",
     dotColor: "#0EA5E9",
   },
   alns_destroy_repair: {
     label: "alns_destroy_repair",
-    pillClass: "border-emerald-500/40 bg-emerald-500/15 text-emerald-400",
+    pillClass: "border-[var(--status-feasible)]/40 bg-[var(--status-feasible-bg)] text-[var(--status-feasible)]",
     dotColor: "#10B981",
   },
   alns_tw_px: {
     label: "alns_tw_px",
-    pillClass: "border-cyan-500/40 bg-cyan-500/15 text-cyan-400",
+    pillClass: "border-[var(--diff-added)]/40 bg-[var(--diff-added-bg)] text-[var(--diff-added)]",
     dotColor: "#22D3EE",
   },
   tw_px_restart: {
     label: "tw_px_restart",
-    pillClass: "border-violet-500/40 bg-violet-500/15 text-violet-400",
+    pillClass:
+      "border-violet-600/40 bg-violet-50 text-violet-800 [data-theme=dark]_&:border-violet-400/40 [data-theme=dark]_&:bg-violet-950/60 [data-theme=dark]_&:text-violet-300",
     dotColor: "#8B5CF6",
   },
   perturbation_restart: {
     label: "perturbation_restart",
-    pillClass: "border-amber-500/40 bg-amber-500/15 text-amber-400",
+    pillClass: "border-[var(--status-tight)]/40 bg-[var(--status-tight-bg)] text-[var(--status-tight)]",
     dotColor: "#F59E0B",
   },
   feasibility_restoration: {
     label: "feasibility_restoration",
-    pillClass: "border-rose-500/40 bg-rose-500/15 text-rose-400",
+    pillClass: "border-[var(--status-violated)]/40 bg-[var(--status-violated-bg)] text-[var(--status-violated)]",
     dotColor: "#F43F5E",
   },
 };
@@ -72,8 +73,8 @@ function getSourceStyle(source: string): SourceStyle {
   return (
     SOURCE_STYLES[source] ?? {
       label: source,
-      pillClass: "border-slate-500/40 bg-slate-500/15 text-slate-400",
-      dotColor: "#94A3B8",
+      pillClass: "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]",
+      dotColor: "#78716C",
     }
   );
 }
@@ -341,12 +342,12 @@ export function ReplayScrubber() {
         color: "var(--text-primary)",
       }}
     >
-      {/* Attribution Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pb-2 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Attribution Strip — Compact Single Row */}
+      <div className="flex items-center justify-between gap-2 pb-1.5 text-xs">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
           {/* Snapshot Counter */}
           <span
-            className="font-mono-tabular inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold"
+            className="font-mono-tabular inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-semibold"
             style={{
               backgroundColor: "var(--bg-elevated)",
               border: "1px solid var(--border-subtle)",
@@ -360,7 +361,7 @@ export function ReplayScrubber() {
 
           {/* Iter & Elapsed */}
           <span
-            className="font-mono-tabular text-[11px]"
+            className="font-mono-tabular shrink-0 whitespace-nowrap text-xs"
             style={{ color: "var(--text-secondary)" }}
           >
             iter{" "}
@@ -369,7 +370,7 @@ export function ReplayScrubber() {
             </span>
           </span>
           <span
-            className="font-mono-tabular text-[11px]"
+            className="font-mono-tabular shrink-0 whitespace-nowrap text-xs"
             style={{ color: "var(--text-secondary)" }}
           >
             {activeSnap ? formatElapsed(activeSnap.elapsedMs) : "—"}
@@ -377,7 +378,7 @@ export function ReplayScrubber() {
 
           {/* Cost Transition */}
           <span
-            className="font-mono-tabular inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px]"
+            className="font-mono-tabular inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-1.5 py-0.5 text-xs"
             style={{
               backgroundColor: "var(--bg-elevated)",
               border: "1px solid var(--border-subtle)",
@@ -405,7 +406,7 @@ export function ReplayScrubber() {
                     }}
                   >
                     Δ{costDelta > 0 ? `+${costDelta}` : costDelta}
-                    {costPct !== null && Number.isFinite(costPct)
+                    {costPct !== null && Number.isFinite(costPct) && Math.abs(costPct) >= 0.05
                       ? ` (${costPct > 0 ? "+" : ""}${costPct.toFixed(1)}%)`
                       : ""}
                   </span>
@@ -424,63 +425,42 @@ export function ReplayScrubber() {
             )}
           </span>
 
-          {/* Edge Diff Summary Pill */}
+          {/* Edge Diff Summary Badges */}
           <span
-            className="font-mono-tabular inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px]"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              border: "1px solid var(--border-subtle)",
-            }}
+            className="font-mono-tabular inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs"
             title="Directed edge changes relative to previous snapshot"
           >
-            <span style={{ color: "var(--diff-added)" }}>
+            <span className="inline-flex items-center rounded border border-[var(--diff-added)]/40 bg-[var(--diff-added-bg)] px-1.5 py-0.5 font-semibold text-[var(--diff-added)]">
               +{edgeDiff ? edgeDiff.addedCount : 0}
             </span>
-            <span style={{ color: "var(--text-muted)" }}>/</span>
-            <span style={{ color: "var(--diff-removed)" }}>
+            <span className="inline-flex items-center rounded border border-[var(--diff-removed)]/40 bg-[var(--diff-removed-bg)] px-1.5 py-0.5 font-semibold text-[var(--diff-removed)]">
               -{edgeDiff ? edgeDiff.removedCount : 0}
             </span>
             <span style={{ color: "var(--text-muted)" }}>edges</span>
           </span>
 
-          {/* Source & Operator Pills */}
+          {/* Source & Operator Pill */}
           {sourceStyle && (
             <span
-              className={`font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium ${sourceStyle.pillClass}`}
+              className={`font-mono-tabular inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-medium ${sourceStyle.pillClass}`}
+              title={[
+                sourceStyle.label,
+                activeSnap?.destroyOp ? `Destroy: ${activeSnap.destroyOp}` : null,
+                activeSnap?.repairOp ? `Repair: ${activeSnap.repairOp}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             >
               <span
                 className="h-1.5 w-1.5 rounded-full"
                 style={{ backgroundColor: sourceStyle.dotColor }}
               />
-              {sourceStyle.label}
-            </span>
-          )}
-
-          {activeSnap?.destroyOp && (
-            <span
-              className="font-mono-tabular inline-flex items-center rounded border px-1.5 py-0.5 text-[10px]"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-strong)",
-                color: "var(--text-secondary)",
-              }}
-              title="Destroy operator"
-            >
-              D: {activeSnap.destroyOp}
-            </span>
-          )}
-
-          {activeSnap?.repairOp && (
-            <span
-              className="font-mono-tabular inline-flex items-center rounded border px-1.5 py-0.5 text-[10px]"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-strong)",
-                color: "var(--text-secondary)",
-              }}
-              title="Repair operator"
-            >
-              R: {activeSnap.repairOp}
+              <span>{sourceStyle.label}</span>
+              {(activeSnap?.destroyOp || activeSnap?.repairOp) && (
+                <span className="hidden opacity-80 2xl:inline">
+                  · {[activeSnap?.destroyOp, activeSnap?.repairOp].filter(Boolean).join(" / ")}
+                </span>
+              )}
             </span>
           )}
         </div>
@@ -490,23 +470,21 @@ export function ReplayScrubber() {
           type="button"
           onClick={handleToggleEdgeDiff}
           aria-pressed={showEdgeDiff}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors"
-          style={{
-            backgroundColor: showEdgeDiff
-              ? "rgba(34, 211, 238, 0.14)"
-              : "var(--bg-elevated)",
-            borderColor: showEdgeDiff ? "var(--diff-added)" : "var(--border-strong)",
-            color: showEdgeDiff ? "var(--diff-added)" : "var(--text-secondary)",
-          }}
-          title="Toggle edge diff overlay (D)"
+          className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${
+            showEdgeDiff
+              ? "border-[#1D4ED8] bg-[#1D4ED8] text-white"
+              : "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          }`}
+          title="Spotlight added (blue) and removed (red dashed) edges, dimming unchanged stops (D)"
         >
           <GitCompareArrows className="h-3.5 w-3.5" />
           <span>Edge Diff</span>
           <kbd
-            className="font-mono-tabular rounded px-1 text-[10px]"
+            className="font-mono-tabular rounded border px-1 text-[11px]"
             style={{
-              backgroundColor: "var(--bg-workbench)",
-              color: showEdgeDiff ? "var(--diff-added)" : "var(--text-muted)",
+              backgroundColor: showEdgeDiff ? "rgba(255, 255, 255, 0.16)" : "var(--bg-workbench)",
+              borderColor: showEdgeDiff ? "rgba(255, 255, 255, 0.35)" : "var(--border-subtle)",
+              color: showEdgeDiff ? "#FFFFFF" : "var(--text-secondary)",
             }}
           >
             D
@@ -554,8 +532,8 @@ export function ReplayScrubber() {
             title={isPlaying ? "Pause (Space)" : "Play (Space)"}
             className="inline-flex h-6 w-7 cursor-pointer items-center justify-center rounded transition-colors disabled:cursor-not-allowed disabled:opacity-35"
             style={{
-              backgroundColor: isPlaying ? "var(--accent-brand)" : "transparent",
-              color: isPlaying ? "#FFFFFF" : "var(--text-primary)",
+              backgroundColor: isPlaying ? "var(--cta-primary)" : "transparent",
+              color: isPlaying ? "var(--cta-primary-text)" : "var(--text-primary)",
             }}
           >
             {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -587,10 +565,10 @@ export function ReplayScrubber() {
         {/* Live Badge */}
         {isLive && (
           <span
-            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-emerald-400"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-feasible)]/40 bg-[var(--status-feasible-bg)] px-2 py-0.5 text-xs font-semibold tracking-wider text-[var(--status-feasible)]"
             aria-live="polite"
           >
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--status-feasible)]" />
             LIVE
           </span>
         )}
@@ -664,7 +642,7 @@ export function ReplayScrubber() {
 
         {/* Speed Selector */}
         <div
-          className="inline-flex items-center rounded-md border p-0.5 text-[10px]"
+          className="inline-flex items-center rounded-md border p-0.5 text-xs"
           style={{
             backgroundColor: "var(--bg-elevated)",
             borderColor: "var(--border-subtle)",
@@ -682,8 +660,8 @@ export function ReplayScrubber() {
                 onClick={() => setSpeed(opt)}
                 className="font-mono-tabular cursor-pointer rounded px-1.5 py-0.5 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40"
                 style={{
-                  backgroundColor: selected ? "var(--accent-brand)" : "transparent",
-                  color: selected ? "#FFFFFF" : "var(--text-secondary)",
+                  backgroundColor: selected ? "var(--cta-primary)" : "transparent",
+                  color: selected ? "var(--cta-primary-text)" : "var(--text-secondary)",
                 }}
               >
                 {opt}x
@@ -694,7 +672,7 @@ export function ReplayScrubber() {
 
         {/* Scale Mode Toggle */}
         <div
-          className="inline-flex items-center rounded-md border p-0.5 text-[10px]"
+          className="inline-flex items-center rounded-md border p-0.5 text-xs"
           style={{
             backgroundColor: "var(--bg-elevated)",
             borderColor: "var(--border-subtle)",

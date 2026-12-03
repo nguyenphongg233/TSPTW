@@ -151,156 +151,171 @@ export function StopsTable() {
   return (
     <div className="flex h-full flex-col text-xs text-[var(--text-primary)]">
       <div className="space-y-2 border-b border-[var(--border-subtle)] p-2.5">
-        <div className="flex items-center gap-1.5">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input
-              type="text"
-              value={jumpQuery}
-              onChange={(e) => setJumpQuery(e.target.value)}
-              onKeyDown={handleJumpKeyDown}
-              placeholder="Jump to Stop #"
-              aria-label="Jump to Stop #"
-              className="font-mono-tabular w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-1 pl-7 pr-6 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-brand)] focus:outline-none"
-            />
-            {jumpQuery.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setJumpQuery("")}
-                aria-label="Clear stop filter"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
+        <div className="relative w-full">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+          <input
+            type="text"
+            value={jumpQuery}
+            onChange={(e) => setJumpQuery(e.target.value)}
+            onKeyDown={handleJumpKeyDown}
+            placeholder="Jump to Stop # (Enter)"
+            aria-label="Jump to Stop #"
+            className="font-mono-tabular w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-1.5 pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-brand)] focus:outline-none"
+          />
+          {jumpQuery.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setJumpQuery("")}
+              aria-label="Clear stop filter"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
 
-          <div ref={genPopoverRef} className="relative">
+        <div ref={genPopoverRef} className="space-y-2">
+          <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               disabled={isLocked}
+              aria-expanded={genOpen}
               onClick={() => setGenOpen((prev) => !prev)}
-              className="flex items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+              className={`flex items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                genOpen
+                  ? "border-[var(--accent-brand)] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
+                  : "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+              }`}
             >
-              <Sparkles className="h-3 w-3 text-[var(--accent-brand)]" />
-              <span>Gen Rand</span>
+              <Sparkles className="h-3.5 w-3.5 text-[var(--accent-brand)]" />
+              <span>Generate 2D</span>
             </button>
 
-            {genOpen && (
-              <div
-                role="dialog"
-                aria-label="Generate synthetic 2D instance"
-                className="absolute right-0 top-full z-40 mt-1.5 w-60 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-workbench)] p-3 shadow-2xl"
-              >
-                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Synthetic 2D Generator
-                </div>
-
-                <div className="space-y-2.5">
-                  <div>
-                    <label
-                      htmlFor="gen-n-input"
-                      className="mb-1 flex items-center justify-between text-[11px] text-[var(--text-secondary)]"
-                    >
-                      <span>Customers (N)</span>
-                      <span className="font-mono-tabular text-[var(--text-muted)]">10..500</span>
-                    </label>
-                    <input
-                      id="gen-n-input"
-                      type="number"
-                      min={10}
-                      max={500}
-                      step={5}
-                      value={genN}
-                      onChange={(e) => setGenN(Number(e.target.value))}
-                      className="font-mono-tabular w-full rounded border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2 py-1 text-xs text-[var(--text-primary)] focus:border-[var(--accent-brand)] focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="mb-1 text-[11px] text-[var(--text-secondary)]">Tightness</div>
-                    <div className="grid grid-cols-3 gap-1">
-                      {(["loose", "medium", "tight"] as const).map((tier) => {
-                        const active = genTightness === tier;
-                        return (
-                          <button
-                            key={tier}
-                            type="button"
-                            onClick={() => setGenTightness(tier)}
-                            className={`rounded border py-1 text-[11px] capitalize transition-colors ${
-                              active
-                                ? "border-[var(--accent-brand)] bg-[var(--accent-brand)]/15 font-medium text-[var(--accent-brand)]"
-                                : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                            }`}
-                          >
-                            {tier}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="gen-seed-input"
-                      className="mb-1 block text-[11px] text-[var(--text-secondary)]"
-                    >
-                      Seed
-                    </label>
-                    <div className="flex items-center gap-1">
-                      <input
-                        id="gen-seed-input"
-                        type="number"
-                        min={0}
-                        max={4294967295}
-                        value={genSeed}
-                        onChange={(e) => setGenSeed(Number(e.target.value))}
-                        className="font-mono-tabular flex-1 rounded border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2 py-1 text-xs text-[var(--text-primary)] focus:border-[var(--accent-brand)] focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setGenSeed(Math.floor(Math.random() * 999_999) + 1)}
-                        title="Randomize seed"
-                        className="rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                      >
-                        <Dices className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleGenerate}
-                    className="w-full rounded-md bg-[var(--accent-brand)] py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-brand-hover)]"
-                  >
-                    Generate
-                  </button>
-                </div>
-              </div>
-            )}
+            <button
+              type="button"
+              disabled={isLocked}
+              onClick={clearToEmptyCanvas}
+              title="Clear instance and start a new empty 2D canvas"
+              className="flex items-center justify-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <FilePlus2 className="h-3.5 w-3.5" />
+              <span>New Canvas</span>
+            </button>
           </div>
 
-          <button
-            type="button"
-            disabled={isLocked}
-            onClick={clearToEmptyCanvas}
-            title="Clear instance and start a new empty 2D canvas"
-            className="flex items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <FilePlus2 className="h-3 w-3" />
-            <span>New Canvas</span>
-          </button>
+          {genOpen && (
+            <div
+              role="region"
+              aria-label="Generate synthetic 2D instance"
+              className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-3"
+            >
+              <div className="mb-2.5 flex items-center justify-between">
+                <span className="text-xs font-semibold text-[var(--text-primary)]">
+                  Synthetic 2D Generator
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setGenOpen(false)}
+                  aria-label="Close generator"
+                  className="rounded p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="space-y-2.5">
+                <div>
+                  <label
+                    htmlFor="gen-n-input"
+                    className="mb-1 flex items-center justify-between text-xs text-[var(--text-secondary)]"
+                  >
+                    <span>Customers (N)</span>
+                    <span className="font-mono-tabular text-[var(--text-muted)]">10..500</span>
+                  </label>
+                  <input
+                    id="gen-n-input"
+                    type="number"
+                    min={10}
+                    max={500}
+                    step={5}
+                    value={genN}
+                    onChange={(e) => setGenN(Number(e.target.value))}
+                    className="font-mono-tabular w-full rounded border border-[var(--border-strong)] bg-[var(--bg-workbench)] px-2 py-1 text-xs text-[var(--text-primary)] focus:border-[var(--accent-brand)] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1 text-xs text-[var(--text-secondary)]">Tightness</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(["loose", "medium", "tight"] as const).map((tier) => {
+                      const active = genTightness === tier;
+                      return (
+                        <button
+                          key={tier}
+                          type="button"
+                          onClick={() => setGenTightness(tier)}
+                          className={`rounded border py-1 text-xs capitalize transition-colors ${
+                            active
+                              ? "border-[var(--accent-brand)] bg-[var(--accent-soft-bg)] font-medium text-[var(--accent-soft-text)]"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-workbench)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                          }`}
+                        >
+                          {tier}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="gen-seed-input"
+                    className="mb-1 block text-xs text-[var(--text-secondary)]"
+                  >
+                    Seed
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <input
+                      id="gen-seed-input"
+                      type="number"
+                      min={0}
+                      max={4294967295}
+                      value={genSeed}
+                      onChange={(e) => setGenSeed(Number(e.target.value))}
+                      className="font-mono-tabular flex-1 rounded border border-[var(--border-strong)] bg-[var(--bg-workbench)] px-2 py-1 text-xs text-[var(--text-primary)] focus:border-[var(--accent-brand)] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setGenSeed(Math.floor(Math.random() * 999_999) + 1)}
+                      title="Randomize seed"
+                      className="rounded border border-[var(--border-strong)] bg-[var(--bg-workbench)] p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                    >
+                      <Dices className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleGenerate}
+                  className="w-full rounded-md bg-[var(--cta-primary)] py-1.5 text-xs font-semibold text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--cta-primary-hover)]"
+                >
+                  Generate Stops
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {isLocked && (
-          <div className="flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] text-[var(--status-tight)]">
+          <div className="flex items-center gap-1.5 rounded-md border border-[var(--status-tight)]/30 bg-[var(--status-tight-bg)] px-2 py-1 text-xs text-[var(--status-tight)]">
             <Lock className="h-3 w-3 shrink-0" />
             <span>Editing paused while solving</span>
           </div>
         )}
 
         {instance && instance.n > 300 && (
-          <div className="flex items-center justify-between gap-2 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1.5 text-[11px] text-[var(--text-secondary)]">
+          <div className="flex items-center justify-between gap-2 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1.5 text-xs text-[var(--text-secondary)]">
             <div className="flex items-center gap-1.5">
               <Info className="h-3.5 w-3.5 shrink-0 text-[var(--accent-brand)]" />
               <span>Large instance (N={instance.n}). Use CSV/file import for bulk edits.</span>
@@ -326,11 +341,11 @@ export function StopsTable() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-[36px_1fr_1fr_54px_52px_24px] items-center gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <div className="grid grid-cols-[36px_1fr_1fr_54px_52px_24px] items-center gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5 text-xs font-medium text-[var(--text-secondary)]">
             <span>#</span>
-            <span>Earliest (e)</span>
-            <span>Latest (l)</span>
-            <span>Svc (s)</span>
+            <span>Earliest</span>
+            <span>Latest</span>
+            <span>Service</span>
             <span className="text-right">Slack</span>
             <span />
           </div>
@@ -339,21 +354,21 @@ export function StopsTable() {
             onMouseEnter={() => setHoveredCustomerId(0)}
             onMouseLeave={() => setHoveredCustomerId(null)}
             onClick={() => setSelectedCustomerId(0, true)}
-            className={`grid cursor-pointer grid-cols-[36px_1fr_1fr_54px_52px_24px] items-center gap-1 border-b border-[var(--border-strong)] px-2 py-1.5 text-[11px] transition-colors ${
+            className={`grid cursor-pointer grid-cols-[36px_1fr_1fr_54px_52px_24px] items-center gap-1 border-b border-[var(--border-strong)] px-2 py-1.5 text-xs transition-colors ${
               selectedCustomerId === 0
-                ? "bg-[var(--accent-brand)]/15"
+                ? "bg-[var(--accent-soft-bg)]"
                 : hoveredCustomerId === 0
                   ? "bg-[var(--bg-hover)]"
                   : "bg-[var(--bg-elevated)]/60"
             }`}
           >
-            <span className="font-mono-tabular inline-flex h-5 w-6 items-center justify-center rounded bg-[var(--accent-brand)]/20 text-[10px] font-bold text-[var(--accent-brand)]">
+            <span className="font-mono-tabular inline-flex h-5 w-6 items-center justify-center rounded bg-[var(--accent-soft-bg)] text-xs font-bold text-[var(--accent-soft-text)]">
               0
             </span>
             <span className="col-span-2 truncate font-medium text-[var(--text-primary)]">
               Depot (Start)
               {depotCoord && instance.coordinateSource === "explicit" && (
-                <span className="font-mono-tabular ml-1.5 text-[10px] text-[var(--text-muted)]">
+                <span className="font-mono-tabular ml-1.5 text-xs text-[var(--text-muted)]">
                   ({Math.round(depotCoord.x)}, {Math.round(depotCoord.y)})
                 </span>
               )}
@@ -415,7 +430,7 @@ export function StopsTable() {
                       title={validationError ?? undefined}
                       className={`grid cursor-pointer grid-cols-[36px_1fr_1fr_54px_52px_24px] items-center gap-1 border-b border-[var(--border-subtle)]/60 px-2 transition-colors ${
                         isSelected
-                          ? "bg-[var(--accent-brand)]/15"
+                          ? "bg-[var(--accent-soft-bg)]"
                           : isHovered
                             ? "bg-[var(--bg-hover)]"
                             : ""
@@ -478,7 +493,7 @@ export function StopsTable() {
                         }}
                         title={`Delete customer #${customer.id}`}
                         aria-label={`Delete customer ${customer.id}`}
-                        className="flex h-5 w-5 items-center justify-center rounded text-[var(--text-muted)] transition-colors hover:bg-rose-500/15 hover:text-[var(--status-violated)] disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex h-5 w-5 items-center justify-center rounded text-[var(--text-muted)] transition-colors hover:bg-[var(--status-violated-bg)] hover:text-[var(--status-violated)] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>

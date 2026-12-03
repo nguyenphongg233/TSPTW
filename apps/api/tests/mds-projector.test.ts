@@ -86,4 +86,47 @@ describe("Circular & Classical MDS 2D projector", () => {
       expect(Number.isFinite(p.y)).toBe(true);
     }
   });
+
+  it("ignores Big-M sentinel distances on closed-TSPTW dummy return depots", () => {
+    const pts = [
+      [0, 0],
+      [100, 0],
+      [100, 80],
+      [0, 80],
+      [50, 40],
+      [25, 60],
+      [75, 20],
+    ];
+    const realCount = pts.length;
+    const size = realCount + 1;
+    const BIG_M = 1_000_000;
+    const matrix = new Array<number>(size * size).fill(0);
+
+    for (let i = 0; i < realCount; i++) {
+      for (let j = 0; j < realCount; j++) {
+        matrix[i * size + j] = Math.round(
+          Math.hypot(pts[i]![0]! - pts[j]![0]!, pts[i]![1]! - pts[j]![1]!),
+        );
+      }
+      matrix[i * size + realCount] = i === 0 ? BIG_M : matrix[i * size + 0]!;
+      matrix[realCount * size + i] = i === 0 ? 0 : BIG_M;
+    }
+
+    const customers: CustomerWindow[] = Array.from({ length: size - 1 }, (_, i) => ({
+      id: i + 1,
+      e: 0,
+      l: 500,
+      s: 0,
+    }));
+
+    const coords = projectMds(matrix, customers, { forceMds: true });
+    const realXs = coords.slice(0, realCount).map((p) => p.x);
+    const realYs = coords.slice(0, realCount).map((p) => p.y);
+    const realSpanX = Math.max(...realXs) - Math.min(...realXs);
+    const realSpanY = Math.max(...realYs) - Math.min(...realYs);
+
+    expect(realSpanX).toBeGreaterThan(0.5);
+    expect(realSpanY).toBeGreaterThan(0.4);
+    expect(Math.hypot(coords[realCount]!.x - coords[0]!.x, coords[realCount]!.y - coords[0]!.y)).toBeLessThan(0.05);
+  });
 });

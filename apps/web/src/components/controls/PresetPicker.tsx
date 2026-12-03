@@ -117,12 +117,12 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
           {instance ? instance.label : "Select Preset"}
         </span>
         {instance && (
-          <span className="font-mono-tabular rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]">
+          <span className="font-mono-tabular rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 text-xs text-[var(--text-secondary)]">
             N={instance.n}
           </span>
         )}
         {instance && instance.bks !== null && instance.bks !== undefined && (
-          <span className="font-mono-tabular rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] text-[var(--status-feasible)]">
+          <span className="font-mono-tabular rounded border border-[var(--status-feasible)]/30 bg-[var(--status-feasible-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--status-feasible)]">
             BKS {instance.bks}
           </span>
         )}
@@ -139,7 +139,7 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
         <div
           role="dialog"
           aria-label="Preset benchmark picker"
-          className="absolute left-0 top-full z-50 mt-1.5 w-[380px] overflow-hidden rounded-lg border border-[var(--border-strong)] bg-[var(--bg-workbench)] shadow-2xl"
+          className="absolute left-0 top-full z-50 mt-1.5 w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-lg border border-[var(--border-strong)] bg-[var(--bg-workbench)] shadow-2xl"
         >
           <div className="border-b border-[var(--border-subtle)] p-2.5">
             <div className="relative flex items-center">
@@ -150,17 +150,21 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search suite, instance, or N..."
-                className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-1.5 pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-brand)] focus:outline-none"
+                className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-1.5 pl-8 pr-16 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-brand)] focus:outline-none focus-visible:outline-none"
               />
-              {query.length > 0 && (
+              {query.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => setQuery("")}
                   aria-label="Clear search"
                   className="absolute right-2 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
-                  <X className="h-3 w-3" />
+                  <X className="h-3.5 w-3.5" />
                 </button>
+              ) : (
+                <span className="font-mono-tabular pointer-events-none absolute right-2.5 text-xs text-[var(--text-muted)]">
+                  {totalVisible}
+                </span>
               )}
             </div>
 
@@ -172,9 +176,9 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
                     key={pill.id}
                     type="button"
                     onClick={() => setScale(pill.id)}
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium transition-colors ${
                       active
-                        ? "bg-[var(--accent-brand)] text-white"
+                        ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)]"
                         : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                     }`}
                   >
@@ -182,13 +186,10 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
                   </button>
                 );
               })}
-              <span className="font-mono-tabular ml-auto text-[11px] text-[var(--text-muted)]">
-                {totalVisible} shown
-              </span>
             </div>
           </div>
 
-          <div className="max-h-[340px] overflow-y-auto p-1.5">
+          <div className="max-h-[340px] overflow-y-auto px-1.5 pb-1.5 pt-0">
             {!presetCatalog ? (
               <div className="flex items-center justify-center gap-2 py-8 text-xs text-[var(--text-muted)]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -201,11 +202,11 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
             ) : (
               filteredSuites.map((group) => (
                 <div key={group.suite} className="mb-2 last:mb-0">
-                  <div className="sticky top-0 z-10 flex items-center justify-between bg-[var(--bg-workbench)]/95 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] backdrop-blur-sm">
+                  <div className="sticky top-0 z-10 -mx-1.5 flex items-center justify-between border-b border-[var(--border-subtle)]/70 bg-[var(--bg-workbench)] px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                     <span>{group.suite}</span>
                     <span className="font-mono-tabular">{group.instances.length}</span>
                   </div>
-                  <div className="space-y-0.5">
+                  <div className="mt-1 space-y-0.5">
                     {group.instances.map((item) => {
                       const key = `${item.suite}/${item.name}`;
                       const isActive =
@@ -221,7 +222,7 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
                           onClick={() => void handlePick(item)}
                           className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
                             isActive
-                              ? "bg-[var(--accent-brand)]/15 text-[var(--text-primary)]"
+                              ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
                               : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                           } disabled:opacity-60`}
                         >
@@ -229,7 +230,7 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
                             {isLoading ? (
                               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-brand)]" />
                             ) : isActive ? (
-                              <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-brand)]" />
+                              <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-soft-text)]" />
                             ) : (
                               <span className="h-3.5 w-3.5 shrink-0" />
                             )}
@@ -237,15 +238,15 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
                               {item.name}
                             </span>
                             {item.tightness && (
-                              <span className="rounded bg-[var(--bg-elevated)] px-1 py-0.5 text-[10px] text-[var(--text-muted)]">
+                              <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-xs text-[var(--text-secondary)]">
                                 {item.tightness}
                               </span>
                             )}
                           </div>
-                          <div className="font-mono-tabular flex shrink-0 items-center gap-1.5 text-[11px]">
+                          <div className="font-mono-tabular flex shrink-0 items-center gap-1.5 text-xs">
                             <span className="text-[var(--text-secondary)]">N={item.n}</span>
                             {item.bks !== null && (
-                              <span className="rounded bg-emerald-500/10 px-1 py-0.5 text-[10px] text-[var(--status-feasible)]">
+                              <span className="rounded bg-[var(--status-feasible-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--status-feasible)]">
                                 BKS {item.bks}
                               </span>
                             )}

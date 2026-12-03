@@ -1,56 +1,76 @@
 @import "tailwindcss";
 
 :root,
-[data-theme="dark"] {
-  --bg-canvas: #090D14;
-  --bg-workbench: #0F141E;
-  --bg-elevated: #161D2B;
-  --bg-hover: #1E2738;
-  --border-subtle: #1F2937;
-  --border-strong: #334155;
-  --text-primary: #F1F5F9;
-  --text-secondary: #94A3B8;
-  --text-muted: #64748B;
-  --accent-brand: #3B82F6;
-  --accent-brand-hover: #2563EB;
-  --status-feasible: #10B981;
-  --status-tight: #F59E0B;
-  --status-violated: #F43F5E;
-  --diff-added: #22D3EE;
-  --diff-removed: #FB7185;
-  --diff-unchanged: #64748B;
-  --depot-fill: #F8FAFC;
-  --depot-ring: #3B82F6;
-  --gantt-rail: #334155;
-  --gantt-wait: #F59E0B;
-  --gantt-service: #3B82F6;
-  --gantt-overflow: #F43F5E;
+[data-theme="light"] {
+  --bg-canvas: #F1F2F4;
+  --bg-workbench: #FFFFFF;
+  --bg-elevated: #ECEEF0;
+  --bg-hover: #E3E6EA;
+  --border-subtle: #E2E5E9;
+  --border-strong: #CBD0D7;
+  --text-primary: #1C1917;
+  --text-secondary: #44403C;
+  --text-muted: #57534E;
+  --accent-brand: #047857;
+  --accent-brand-hover: #065F46;
+  --accent-soft-bg: #ECFDF5;
+  --accent-soft-text: #065F46;
+  --cta-primary: #047857;
+  --cta-primary-hover: #065F46;
+  --cta-primary-text: #FFFFFF;
+  --status-feasible: #065F46;
+  --status-feasible-bg: #ECFDF5;
+  --status-tight: #92400E;
+  --status-tight-bg: #FFFBEB;
+  --status-violated: #9F1239;
+  --status-violated-bg: #FFF1F2;
+  --diff-added: #1D4ED8;
+  --diff-added-bg: #EFF6FF;
+  --diff-removed: #B91C1C;
+  --diff-removed-bg: #FEF2F2;
+  --diff-unchanged: #78716C;
+  --depot-fill: #1C1917;
+  --depot-ring: #047857;
+  --gantt-rail: #D6D3D1;
+  --gantt-wait: #D97706;
+  --gantt-service: #047857;
+  --gantt-overflow: #E11D48;
 }
 
-[data-theme="light"] {
-  --bg-canvas: #F4F6F9;
-  --bg-workbench: #FFFFFF;
-  --bg-elevated: #F8FAFC;
-  --bg-hover: #E2E8F0;
-  --border-subtle: #E2E8F0;
-  --border-strong: #CBD5E1;
-  --text-primary: #0F172A;
-  --text-secondary: #475569;
-  --text-muted: #64748B;
-  --accent-brand: #2563EB;
-  --accent-brand-hover: #1D4ED8;
-  --status-feasible: #059669;
-  --status-tight: #D97706;
-  --status-violated: #E11D48;
-  --diff-added: #0891B2;
-  --diff-removed: #E11D48;
-  --diff-unchanged: #94A3B8;
-  --depot-fill: #0F172A;
-  --depot-ring: #2563EB;
-  --gantt-rail: #CBD5E1;
-  --gantt-wait: #D97706;
-  --gantt-service: #2563EB;
-  --gantt-overflow: #E11D48;
+[data-theme="dark"] {
+  --bg-canvas: #141413;
+  --bg-workbench: #1B1A19;
+  --bg-elevated: #222120;
+  --bg-hover: #2E2D2B;
+  --border-subtle: #2E2D2B;
+  --border-strong: #44403C;
+  --text-primary: #FAFAF9;
+  --text-secondary: #D6D3D1;
+  --text-muted: #A8A29E;
+  --accent-brand: #34D399;
+  --accent-brand-hover: #10B981;
+  --accent-soft-bg: #052E24;
+  --accent-soft-text: #6EE7B7;
+  --cta-primary: #10B981;
+  --cta-primary-hover: #34D399;
+  --cta-primary-text: #052E24;
+  --status-feasible: #34D399;
+  --status-feasible-bg: #052E24;
+  --status-tight: #FBBF24;
+  --status-tight-bg: #3B2606;
+  --status-violated: #FB7185;
+  --status-violated-bg: #3D0D1A;
+  --diff-added: #38BDF8;
+  --diff-added-bg: #082F49;
+  --diff-removed: #FB7185;
+  --diff-removed-bg: #450A0A;
+  --diff-unchanged: #78716C;
+  --depot-fill: #FAFAF9;
+  --depot-ring: #34D399;
+  --gantt-rail: #44403C;
+  --gantt-wait: #F59E0B;
+  --gantt-service: #10B981;
+  --gantt-overflow: #F43F5E;
 }
 
 html,
@@ -60,8 +80,14 @@ body {
   padding: 0;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
-  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  caret-color: var(--accent-brand);
   -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background-color: color-mix(in srgb, var(--accent-brand) 22%, transparent);
+  color: var(--text-primary);
 }
 
 .font-mono-tabular {
@@ -79,9 +105,20 @@ body {
   );
 }
 
+input[type="range"] {
+  accent-color: var(--accent-brand);
+}
+
 *:focus-visible {
   outline: 2px solid var(--accent-brand);
-  outline-offset: 1px;
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-brand) 22%, transparent);
 }
 
 ::-webkit-scrollbar {
@@ -96,4 +133,15 @@ body {
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
   border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

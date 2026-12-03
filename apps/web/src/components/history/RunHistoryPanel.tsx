@@ -36,7 +36,7 @@ const STATUS_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "running", label: "Running" },
 ];
 
-const SERIES_COLORS = ["#3B82F6", "#10B981", "#F59E0B", "#EC4899"];
+const SERIES_COLORS = ["#047857", "#0891B2", "#D97706", "#DB2777"];
 const RUN_LABELS = ["Run A", "Run B", "Run C", "Run D"];
 
 interface ConfigDiffParam {
@@ -75,17 +75,17 @@ const CONFIG_DIFF_PARAMS: ConfigDiffParam[] = [
 function statusBadgeStyle(status: JobStatus): string {
   switch (status) {
     case "completed":
-      return "bg-emerald-500/15 text-emerald-400 border-emerald-500/30";
+      return "bg-[var(--status-feasible-bg)] text-[var(--status-feasible)] border-[var(--status-feasible)]/35";
     case "infeasible":
-      return "bg-amber-500/15 text-amber-400 border-amber-500/30";
+      return "bg-[var(--status-tight-bg)] text-[var(--status-tight)] border-[var(--status-tight)]/35";
     case "running":
     case "queued":
-      return "bg-blue-500/15 text-blue-400 border-blue-500/30";
+      return "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)] border-[var(--accent-brand)]/35";
     case "cancelled":
-      return "bg-slate-500/15 text-slate-300 border-slate-500/30";
+      return "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-strong)]";
     case "failed":
     case "timed_out":
-      return "bg-rose-500/15 text-rose-400 border-rose-500/30";
+      return "bg-[var(--status-violated-bg)] text-[var(--status-violated)] border-[var(--status-violated)]/35";
   }
 }
 
@@ -197,10 +197,10 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
     if (!chart) return;
 
     const isDark = theme === "dark";
-    const textColor = isDark ? "#94A3B8" : "#475569";
-    const gridBorder = isDark ? "#1F2937" : "#E2E8F0";
-    const tooltipBg = isDark ? "#161D2B" : "#FFFFFF";
-    const tooltipBorder = isDark ? "#334155" : "#CBD5E1";
+    const textColor = isDark ? "#A8A29E" : "#57534E";
+    const gridBorder = isDark ? "#2E2D2B" : "#E7E5E4";
+    const tooltipBg = isDark ? "#191817" : "#FFFFFF";
+    const tooltipBorder = isDark ? "#44403C" : "#D6D3D1";
 
     let hasNonPositiveCost = false;
 
@@ -254,7 +254,7 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
         trigger: "axis",
         backgroundColor: tooltipBg,
         borderColor: tooltipBorder,
-        textStyle: { color: isDark ? "#F1F5F9" : "#0F172A", fontSize: 12 },
+        textStyle: { color: isDark ? "#FAFAF9" : "#1C1917", fontSize: 12 },
       },
       legend: {
         top: 0,
@@ -337,9 +337,9 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                 {differingConfigParams.map((param) => (
                   <div
                     key={param.key}
-                    className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2"
+                    className="rounded-md border border-[var(--status-tight)]/35 bg-[var(--status-tight-bg)] px-3 py-2"
                   >
-                    <div className="text-[11px] font-medium text-amber-400">{param.label}</div>
+                    <div className="text-xs font-medium text-[var(--status-tight)]">{param.label}</div>
                     <div className="mt-1 flex flex-wrap items-center gap-2 font-mono-tabular text-xs">
                       {jobs.map((job, idx) => (
                         <span
@@ -350,7 +350,7 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                             className="h-2 w-2 rounded-full"
                             style={{ backgroundColor: SERIES_COLORS[idx % SERIES_COLORS.length] }}
                           />
-                          <span className="text-[10px] text-[var(--text-muted)]">
+                          <span className="text-xs text-[var(--text-muted)]">
                             {RUN_LABELS[idx]?.replace("Run ", "")}:
                           </span>
                           <span>{param.format(job.config)}</span>
@@ -381,7 +381,7 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                             {RUN_LABELS[idx] ?? `Run ${idx + 1}`}
                             {idx === 0 ? " (Baseline)" : ""}
                           </div>
-                          <div className="truncate text-[10px] font-normal normal-case text-[var(--text-muted)]">
+                          <div className="truncate text-xs font-normal normal-case text-[var(--text-muted)]">
                             {job.instanceLabel} · N={job.n}
                           </div>
                         </div>
@@ -405,9 +405,9 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                       const sign = diff > 0 ? "+" : "";
                       const colorClass =
                         diff < 0
-                          ? "text-emerald-400"
+                          ? "text-[var(--status-feasible)]"
                           : diff > 0
-                            ? "text-rose-400"
+                            ? "text-[var(--status-violated)]"
                             : "text-[var(--text-muted)]";
                       deltaEl = (
                         <span className={`ml-2 text-[11px] ${colorClass}`}>
@@ -496,12 +496,12 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                     return (
                       <td key={job.id} className="px-3.5 py-2.5 font-sans">
                         {feas === true ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-400">
+                          <span className="inline-flex items-center gap-1 text-[var(--status-feasible)]">
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             Yes
                           </span>
                         ) : feas === false ? (
-                          <span className="inline-flex items-center gap-1 text-rose-400">
+                          <span className="inline-flex items-center gap-1 text-[var(--status-violated)]">
                             <XCircle className="h-3.5 w-3.5" />
                             No
                           </span>
@@ -522,13 +522,13 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                 Overlaid Convergence Curves (bestCost vs elapsedMs)
               </h3>
-              <div className="inline-flex overflow-hidden rounded-md border border-[var(--border-strong)] bg-[var(--bg-workbench)] text-[11px]">
+              <div className="inline-flex overflow-hidden rounded-md border border-[var(--border-strong)] bg-[var(--bg-workbench)] text-xs">
                 <button
                   type="button"
                   onClick={() => setYAxisScale("value")}
                   className={`px-2.5 py-1 font-medium transition-colors ${
                     yAxisScale === "value"
-                      ? "bg-[var(--accent-brand)] text-white"
+                      ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
@@ -539,7 +539,7 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                   onClick={() => setYAxisScale("log")}
                   className={`px-2.5 py-1 font-medium transition-colors ${
                     yAxisScale === "log"
-                      ? "bg-[var(--accent-brand)] text-white"
+                      ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
@@ -780,7 +780,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
                 ? "Select 2 to 4 runs to compare"
                 : `Compare ${selectedIds.length} selected runs`
             }
-            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-brand)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-brand-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--cta-primary)] px-3 py-1.5 text-xs font-medium text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--cta-primary-hover)] disabled:cursor-not-allowed disabled:opacity-45"
           >
             {comparingLoading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -794,8 +794,8 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
 
       {/* Error Banner */}
       {error && (
-        <div className="flex items-center gap-2 rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+        <div className="flex items-center gap-2 rounded-md border border-[var(--status-violated)]/35 bg-[var(--status-violated-bg)] px-3 py-2 text-xs text-[var(--status-violated)]">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
           <span className="flex-1">{error}</span>
         </div>
       )}
@@ -859,7 +859,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
                           {item.instanceLabel}
                         </div>
                         {item.suite && (
-                          <div className="text-[10px] text-[var(--text-muted)]">{item.suite}</div>
+                          <div className="text-xs text-[var(--text-muted)]">{item.suite}</div>
                         )}
                       </td>
                       <td className="px-3 py-2.5 font-mono-tabular text-[var(--text-secondary)]">
@@ -870,7 +870,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
                       </td>
                       <td className="px-3 py-2.5">
                         <span
-                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium capitalize ${statusBadgeStyle(
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium capitalize ${statusBadgeStyle(
                             item.status,
                           )}`}
                         >
@@ -962,7 +962,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
                       </div>
                     </label>
                     <span
-                      className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium capitalize ${statusBadgeStyle(
+                      className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium capitalize ${statusBadgeStyle(
                         item.status,
                       )}`}
                     >
@@ -970,7 +970,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
                     </span>
                   </div>
 
-                  <div className="mt-2 flex items-center justify-between border-t border-[var(--border-subtle)] pt-2 font-mono-tabular text-[11px]">
+                  <div className="mt-2 flex items-center justify-between border-t border-[var(--border-subtle)] pt-2 font-mono-tabular text-xs">
                     <div className="flex items-center gap-3">
                       <span className="text-[var(--text-secondary)]">
                         Cost:{" "}
@@ -980,7 +980,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
                       </span>
                       <span className="text-[var(--text-muted)]">{formatMs(item.totalMs)}</span>
                     </div>
-                    <span className="text-[10px] text-[var(--text-muted)]">
+                    <span className="text-xs text-[var(--text-muted)]">
                       {formatCreatedAt(item.createdAt)}
                     </span>
                   </div>

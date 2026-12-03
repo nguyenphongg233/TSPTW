@@ -134,3 +134,47 @@ export async function cancelJob(jobId: string): Promise<CancelJobResponse> {
     (d) => CancelJobResponseSchema.parse(d),
   );
 }
+
+export interface LeaderboardRow {
+  suite: string;
+  instance: string;
+  presetSuite: string | null;
+  n: number;
+  refCost: number | null;
+  alnsFeas: boolean;
+  alnsCost: number | null;
+  alnsGapPct: number | null;
+  alnsTtbSec: number | null;
+  alnsRamMb: number | null;
+  gvnsFeas: boolean;
+  gvnsCost: number | null;
+  gvnsGapPct: number | null;
+  ortoolsFeas: boolean;
+  ortoolsCost: number | null;
+  ortoolsGapPct: number | null;
+  beatsBks: boolean;
+  beatsGvns: boolean;
+  beatsOrtools: boolean;
+}
+
+export interface HeadToHeadStats {
+  total: number;
+  wins: number;
+  ties: number;
+  losses: number;
+}
+
+export interface LeaderboardResponse {
+  available: boolean;
+  totalInstances: number;
+  alnsFeasibleCount: number;
+  bksBreakthroughCount: number;
+  vsGvns: HeadToHeadStats;
+  vsOrtools: HeadToHeadStats;
+  suites: string[];
+  rows: LeaderboardRow[];
+}
+
+export async function getBenchmarkLeaderboard(): Promise<LeaderboardResponse> {
+  return requestJson("/api/v1/benchmarks/leaderboard", undefined, (d) => d as LeaderboardResponse);
+}

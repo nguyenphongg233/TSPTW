@@ -19,6 +19,8 @@ export type WorkbenchStatus = "idle" | JobStatus;
 export type CenterViewMode = "canvas" | "gantt" | "split";
 export type LeftTabMode = "stops" | "import" | "config";
 export type RightTabMode = "convergence" | "ops" | "runs";
+export type WorkspaceTab = "map" | "schedule" | "analytics";
+export type AppNavView = "studio" | "schedule" | "analytics" | "benchmarks" | "history" | "api";
 
 export interface LoadedInstance {
   label: string;
@@ -44,6 +46,8 @@ export interface StreamBatchPayload {
 
 export interface WorkbenchState {
   theme: "dark" | "light";
+  activeNav: AppNavView;
+  workspaceTab: WorkspaceTab;
   leftTab: LeftTabMode;
   centerView: CenterViewMode;
   rightTab: RightTabMode;
@@ -72,6 +76,8 @@ export interface WorkbenchState {
   lastError: { code: string; message: string; status?: number } | null;
 
   setTheme: (theme: "dark" | "light") => void;
+  setActiveNav: (nav: AppNavView) => void;
+  setWorkspaceTab: (tab: WorkspaceTab) => void;
   setLeftTab: (tab: LeftTabMode) => void;
   setCenterView: (view: CenterViewMode) => void;
   setRightTab: (tab: RightTabMode) => void;
@@ -126,7 +132,9 @@ function computeValidationErrorFlag(customers: CustomerWindow[]): boolean {
 }
 
 export const useWorkbenchStore = create<WorkbenchState>((set) => ({
-  theme: "dark",
+  theme: "light",
+  activeNav: "studio",
+  workspaceTab: "map",
   leftTab: "stops",
   centerView: "split",
   rightTab: "convergence",
@@ -155,6 +163,17 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   lastError: null,
 
   setTheme: (theme) => set({ theme }),
+  setActiveNav: (activeNav) =>
+    set(() => {
+      if (activeNav === "schedule") {
+        return { activeNav: "studio", workspaceTab: "schedule" };
+      }
+      if (activeNav === "analytics") {
+        return { activeNav: "studio", workspaceTab: "analytics" };
+      }
+      return { activeNav };
+    }),
+  setWorkspaceTab: (workspaceTab) => set({ activeNav: "studio", workspaceTab }),
   setLeftTab: (leftTab) => set({ leftTab }),
   setCenterView: (centerView) => set({ centerView }),
   setRightTab: (rightTab) => set({ rightTab }),
@@ -165,6 +184,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   setInstance: (instance, onboardingBanner) =>
     set((state) => ({
       instance,
+      workspaceTab: "map",
       hasValidationErrors: instance ? computeValidationErrorFlag(instance.customers) : false,
       activeJobId: null,
       status: "idle",

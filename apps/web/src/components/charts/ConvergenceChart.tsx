@@ -32,10 +32,10 @@ function getSourceMeta(source: string): SourceVisualMeta {
     return {
       label: source === "initial_heuristic_vnd" ? "Initial + VND" : "Initial",
       shortLabel: "Init",
-      colorDark: "#60A5FA",
-      colorLight: "#2563EB",
+      colorDark: "#67E8F9",
+      colorLight: "#155E75",
       badgeClass:
-        "border-sky-500/35 bg-sky-500/15 text-sky-400 [data-theme=light]_&:text-sky-700",
+        "border-[var(--diff-added)]/35 bg-[var(--diff-added-bg)] text-[var(--diff-added)]",
     };
   }
   if (source === "alns_destroy_repair") {
@@ -43,9 +43,9 @@ function getSourceMeta(source: string): SourceVisualMeta {
       label: "ALNS Destroy/Repair",
       shortLabel: "ALNS",
       colorDark: "#10B981",
-      colorLight: "#059669",
+      colorLight: "#047857",
       badgeClass:
-        "border-emerald-500/35 bg-emerald-500/15 text-emerald-400 [data-theme=light]_&:text-emerald-700",
+        "border-[var(--status-feasible)]/35 bg-[var(--status-feasible-bg)] text-[var(--status-feasible)]",
     };
   }
   if (source === "alns_tw_px" || source === "tw_px_restart") {
@@ -55,7 +55,7 @@ function getSourceMeta(source: string): SourceVisualMeta {
       colorDark: "#A855F7",
       colorLight: "#7C3AED",
       badgeClass:
-        "border-violet-500/35 bg-violet-500/15 text-violet-400 [data-theme=light]_&:text-violet-700",
+        "border-violet-600/35 bg-violet-50 text-violet-800 [data-theme=dark]_&:border-violet-400/35 [data-theme=dark]_&:bg-violet-950/60 [data-theme=dark]_&:text-violet-300",
     };
   }
   if (source === "perturbation_restart" || source === "feasibility_restoration") {
@@ -63,18 +63,18 @@ function getSourceMeta(source: string): SourceVisualMeta {
       label: source === "perturbation_restart" ? "Perturbation Restart" : "Feasibility Restore",
       shortLabel: "Restart",
       colorDark: "#F59E0B",
-      colorLight: "#D97706",
+      colorLight: "#92400E",
       badgeClass:
-        "border-amber-500/35 bg-amber-500/15 text-amber-400 [data-theme=light]_&:text-amber-700",
+        "border-[var(--status-tight)]/35 bg-[var(--status-tight-bg)] text-[var(--status-tight)]",
     };
   }
   return {
     label: source.replace(/_/g, " "),
     shortLabel: source.slice(0, 8),
-    colorDark: "#94A3B8",
-    colorLight: "#475569",
+    colorDark: "#A8A29E",
+    colorLight: "#57534E",
     badgeClass:
-      "border-slate-500/35 bg-slate-500/15 text-slate-400 [data-theme=light]_&:text-slate-700",
+      "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]",
   };
 }
 
@@ -257,10 +257,10 @@ export function ConvergenceChart() {
           color,
           borderColor: isSelected
             ? isDark
-              ? "#F8FAFC"
-              : "#0F172A"
+              ? "#FAFAF9"
+              : "#1C1917"
             : isDark
-              ? "#0F141E"
+              ? "#191817"
               : "#FFFFFF",
           borderWidth: isSelected ? 2.5 : 1.5,
           shadowBlur: isSelected ? 10 : 0,
@@ -325,15 +325,15 @@ export function ConvergenceChart() {
     if (!chart || !hasData) return;
 
     const isDark = theme === "dark";
-    const textMuted = isDark ? "#94A3B8" : "#64748B";
-    const textPrimary = isDark ? "#F1F5F9" : "#0F172A";
-    const gridColor = isDark ? "rgba(148, 163, 184, 0.12)" : "rgba(15, 23, 42, 0.08)";
-    const axisColor = isDark ? "#334155" : "#CBD5E1";
-    const bestLineColor = isDark ? "#38BDF8" : "#2563EB";
-    const currentLineColor = isDark ? "rgba(148, 163, 184, 0.32)" : "rgba(100, 116, 139, 0.32)";
-    const tempLineColor = isDark ? "rgba(251, 146, 60, 0.72)" : "rgba(234, 88, 12, 0.72)";
-    const tooltipBg = isDark ? "rgba(15, 20, 30, 0.96)" : "rgba(255, 255, 255, 0.96)";
-    const tooltipBorder = isDark ? "#334155" : "#CBD5E1";
+    const textMuted = isDark ? "#A8A29E" : "#57534E";
+    const textPrimary = isDark ? "#FAFAF9" : "#1C1917";
+    const gridColor = isDark ? "rgba(168, 162, 158, 0.12)" : "rgba(28, 25, 23, 0.08)";
+    const axisColor = isDark ? "#44403C" : "#D6D3D1";
+    const bestLineColor = isDark ? "#10B981" : "#047857";
+    const currentLineColor = isDark ? "rgba(168, 162, 158, 0.32)" : "rgba(120, 113, 108, 0.32)";
+    const tempLineColor = isDark ? "rgba(251, 146, 60, 0.72)" : "rgba(194, 65, 12, 0.72)";
+    const tooltipBg = isDark ? "rgba(25, 24, 23, 0.96)" : "rgba(255, 255, 255, 0.96)";
+    const tooltipBorder = isDark ? "#44403C" : "#D6D3D1";
 
     const series: echarts.SeriesOption[] = [
       {
@@ -456,7 +456,7 @@ export function ConvergenceChart() {
               deltaText,
               `<div style="color:${textMuted}">Iter ${formatInt(snap.iter)} · ${formatMs(snap.elapsedMs)}</div>`,
               opsLine,
-              `<div style="color:${bestLineColor};margin-top:3px;font-size:10px;">Click to jump replay</div>`,
+              `<div style="color:${bestLineColor};margin-top:3px;font-size:11px;">Click to jump replay</div>`,
               `</div>`,
             ].join("");
           }
@@ -478,13 +478,13 @@ export function ConvergenceChart() {
         nameGap: 4,
         nameTextStyle: {
           color: textMuted,
-          fontSize: 10,
+          fontSize: 11,
         },
         axisLine: { lineStyle: { color: axisColor } },
         axisTick: { lineStyle: { color: axisColor } },
         axisLabel: {
           color: textMuted,
-          fontSize: 10,
+          fontSize: 11,
           fontFamily: "var(--font-jetbrains-mono), ui-monospace, monospace",
           formatter: (val: number) =>
             xAxisMode === "time"
@@ -505,7 +505,7 @@ export function ConvergenceChart() {
           axisTick: { show: false },
           axisLabel: {
             color: textMuted,
-            fontSize: 10,
+            fontSize: 11,
             fontFamily: "var(--font-jetbrains-mono), ui-monospace, monospace",
             formatter: (val: number) =>
               Math.abs(val) >= 10000
@@ -524,7 +524,7 @@ export function ConvergenceChart() {
           splitLine: { show: false },
           axisLabel: {
             color: tempLineColor,
-            fontSize: 10,
+            fontSize: 11,
             fontFamily: "var(--font-jetbrains-mono), ui-monospace, monospace",
             formatter: (val: number) =>
               val >= 100 ? `${Math.round(val)}` : val.toFixed(1),
@@ -584,13 +584,13 @@ export function ConvergenceChart() {
     <div className="flex h-full min-h-0 flex-col">
       {/* Controls bar */}
       <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--border-subtle)] px-2.5 py-2">
-        <div className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-[11px]">
+        <div className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setXAxisMode("time")}
             className={`rounded px-2 py-0.5 font-medium transition-colors ${
               xAxisMode === "time"
-                ? "bg-[var(--accent-brand)] text-white"
+                ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
@@ -601,7 +601,7 @@ export function ConvergenceChart() {
             onClick={() => setXAxisMode("iter")}
             className={`rounded px-2 py-0.5 font-medium transition-colors ${
               xAxisMode === "iter"
-                ? "bg-[var(--accent-brand)] text-white"
+                ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
@@ -614,9 +614,9 @@ export function ConvergenceChart() {
             type="button"
             onClick={() => setLogScale((v) => !v)}
             aria-pressed={logScale}
-            className={`rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+            className={`rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
               logScale
-                ? "border-[var(--accent-brand)]/50 bg-[var(--accent-brand)]/15 text-[var(--accent-brand)]"
+                ? "border-[var(--accent-brand)]/50 bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
                 : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
@@ -626,9 +626,9 @@ export function ConvergenceChart() {
             type="button"
             onClick={() => setShowTemp((v) => !v)}
             aria-pressed={showTemp}
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
               showTemp
-                ? "border-orange-500/50 bg-orange-500/15 text-orange-400"
+                ? "border-[var(--status-tight)]/50 bg-[var(--status-tight-bg)] text-[var(--status-tight)]"
                 : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
@@ -644,21 +644,21 @@ export function ConvergenceChart() {
       </div>
 
       {/* Legend strip */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-2.5 py-1.5 text-[10px] text-[var(--text-muted)]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-2.5 py-1.5 text-xs text-[var(--text-muted)]">
         <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-sky-400" />
+          <span className="h-2 w-2 rounded-full bg-[#155E75]" />
           Initial
         </span>
         <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-emerald-500" />
+          <span className="h-2 w-2 rounded-full bg-[#047857]" />
           ALNS
         </span>
         <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-violet-500" />
+          <span className="h-2 w-2 rounded-full bg-violet-600" />
           TW-PX
         </span>
         <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-amber-500" />
+          <span className="h-2 w-2 rounded-full bg-amber-600" />
           Restart
         </span>
       </div>
@@ -666,12 +666,12 @@ export function ConvergenceChart() {
       {/* Scrollable Improvement Feed */}
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-2.5 py-1.5">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
             <Activity className="h-3.5 w-3.5 text-[var(--accent-brand)]" />
             Improvements ({snapshots.length})
           </span>
           {summary && (
-            <span className="font-mono-tabular text-[10px] text-[var(--text-muted)]">
+            <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
               TTB {formatMs(summary.timeToBestMs)}
             </span>
           )}
@@ -679,7 +679,7 @@ export function ConvergenceChart() {
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {feedRows.length === 0 ? (
-            <div className="px-3 py-6 text-center text-[11px] text-[var(--text-muted)]">
+            <div className="px-3 py-6 text-center text-xs text-[var(--text-muted)]">
               Waiting for first feasible solution...
             </div>
           ) : (
@@ -697,17 +697,17 @@ export function ConvergenceChart() {
                     onClick={() => setReplayIndex(idx)}
                     className={`flex w-full flex-col gap-1 px-2.5 py-2 text-left transition-colors ${
                       isActive
-                        ? "bg-[var(--accent-brand)]/15 ring-1 ring-inset ring-[var(--accent-brand)]/40"
+                        ? "bg-[var(--accent-soft-bg)] ring-1 ring-inset ring-[var(--accent-brand)]/40"
                         : "hover:bg-[var(--bg-hover)]/60"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono-tabular text-[11px] font-semibold text-[var(--text-primary)]">
+                        <span className="font-mono-tabular text-xs font-semibold text-[var(--text-primary)]">
                           #{snap.seq}
                         </span>
                         <span
-                          className={`rounded border px-1.5 py-0.5 text-[10px] font-medium leading-none ${meta.badgeClass}`}
+                          className={`rounded border px-1.5 py-0.5 text-[11px] font-medium leading-none ${meta.badgeClass}`}
                         >
                           {meta.shortLabel}
                         </span>
@@ -719,7 +719,7 @@ export function ConvergenceChart() {
                         </span>
                         {delta !== null && (
                           <span
-                            className={`text-[10px] font-medium ${
+                            className={`text-xs font-medium ${
                               delta < 0
                                 ? "text-[var(--status-feasible)]"
                                 : "text-[var(--text-muted)]"
@@ -731,7 +731,7 @@ export function ConvergenceChart() {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--text-muted)]">
+                    <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
                       <span className="truncate">
                         {destroyLabel || repairLabel
                           ? [destroyLabel, repairLabel].filter(Boolean).join(" → ")

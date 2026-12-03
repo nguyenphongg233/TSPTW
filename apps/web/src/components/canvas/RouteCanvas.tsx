@@ -72,7 +72,11 @@ interface CanvasPalette {
   haloGlow: string;
   edgeDefault: string;
   edgeAdded: string;
+  edgeAddedGlow: string;
   edgeRemoved: string;
+  edgeRemovedGlow: string;
+  dimNode: string;
+  denseFeasible: string;
   labelText: string;
   labelStroke: string;
 }
@@ -83,49 +87,57 @@ const SPATIAL_CELL_SIZE = 24;
 const DRAG_THRESHOLD_PX = 4;
 
 const DARK_PALETTE: CanvasPalette = {
-  bg: "#090D14",
-  gridDot: "rgba(148, 163, 184, 0.14)",
-  gridAxis: "rgba(148, 163, 184, 0.08)",
-  depotFill: "#F8FAFC",
-  depotRing: "#3B82F6",
-  depotText: "#0F172A",
-  unsolvedFill: "#475569",
-  unsolvedStroke: "#94A3B8",
+  bg: "#141413",
+  gridDot: "rgba(168, 162, 158, 0.11)",
+  gridAxis: "rgba(168, 162, 158, 0.06)",
+  depotFill: "#FAFAF9",
+  depotRing: "#34D399",
+  depotText: "#141413",
+  unsolvedFill: "#57534E",
+  unsolvedStroke: "#A8A29E",
   feasible: "#10B981",
+  denseFeasible: "#2D8A6B",
   tightFill: "rgba(245, 158, 11, 0.22)",
   tightStroke: "#F59E0B",
   violated: "#F43F5E",
   violatedStroke: "#FDA4AF",
-  halo: "#38BDF8",
-  haloGlow: "rgba(56, 189, 248, 0.24)",
-  edgeDefault: "#64748B",
-  edgeAdded: "#22D3EE",
+  halo: "#34D399",
+  haloGlow: "rgba(52, 211, 153, 0.24)",
+  edgeDefault: "#78716C",
+  edgeAdded: "#38BDF8",
+  edgeAddedGlow: "rgba(56, 189, 248, 0.30)",
   edgeRemoved: "#FB7185",
-  labelText: "#E2E8F0",
-  labelStroke: "rgba(9, 13, 20, 0.88)",
+  edgeRemovedGlow: "rgba(251, 113, 133, 0.22)",
+  dimNode: "#57534E",
+  labelText: "#FAFAF9",
+  labelStroke: "rgba(20, 20, 19, 0.92)",
 };
 
 const LIGHT_PALETTE: CanvasPalette = {
-  bg: "#F4F6F9",
-  gridDot: "rgba(15, 23, 42, 0.12)",
-  gridAxis: "rgba(15, 23, 42, 0.07)",
-  depotFill: "#0F172A",
-  depotRing: "#2563EB",
-  depotText: "#F8FAFC",
-  unsolvedFill: "#94A3B8",
-  unsolvedStroke: "#475569",
-  feasible: "#10B981",
-  tightFill: "rgba(245, 158, 11, 0.2)",
-  tightStroke: "#F59E0B",
-  violated: "#F43F5E",
+  bg: "#F1F2F4",
+  gridDot: "rgba(28, 25, 23, 0.09)",
+  gridAxis: "rgba(28, 25, 23, 0.05)",
+  depotFill: "#1C1917",
+  depotRing: "#047857",
+  depotText: "#FAFAF9",
+  unsolvedFill: "#78716C",
+  unsolvedStroke: "#44403C",
+  feasible: "#047857",
+  denseFeasible: "#3B7A65",
+  tightFill: "rgba(217, 119, 6, 0.16)",
+  tightStroke: "#D97706",
+  violated: "#E11D48",
   violatedStroke: "#9F1239",
-  halo: "#38BDF8",
-  haloGlow: "rgba(56, 189, 248, 0.28)",
-  edgeDefault: "#94A3B8",
-  edgeAdded: "#22D3EE",
-  edgeRemoved: "#FB7185",
-  labelText: "#0F172A",
-  labelStroke: "rgba(244, 246, 249, 0.92)",
+  halo: "#047857",
+  haloGlow: "rgba(4, 120, 87, 0.20)",
+  edgeDefault: "#78716C",
+  edgeAdded: "#2563EB",
+  edgeAddedGlow: "rgba(37, 99, 235, 0.22)",
+  edgeRemoved: "#DC2626",
+  edgeRemovedGlow: "rgba(220, 38, 38, 0.16)",
+  dimNode: "#A8A29E",
+  labelText: "#1C1917",
+  labelStroke: "rgba(241, 242, 244, 0.94)",
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -144,29 +156,51 @@ function formatNum(value: number): string {
     : value.toFixed(1);
 }
 
+function temporalColorForRatio(t: number): string {
+  const c = clamp(t, 0, 1);
+  const stops: Array<[number, [number, number, number]]> = [
+    [0.0, [4, 120, 87]],
+    [0.35, [37, 99, 235]],
+    [0.7, [124, 58, 237]],
+    [1.0, [194, 65, 12]],
+  ];
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [t0, rgb0] = stops[i]!;
+    const [t1, rgb1] = stops[i + 1]!;
+    if (c <= t1) {
+      const f = t1 > t0 ? (c - t0) / (t1 - t0) : 0;
+      const r = Math.round(rgb0[0] + (rgb1[0] - rgb0[0]) * f);
+      const g = Math.round(rgb0[1] + (rgb1[1] - rgb0[1]) * f);
+      const b = Math.round(rgb0[2] + (rgb1[2] - rgb0[2]) * f);
+      return `rgb(${r}, ${g}, ${b})`;
+    }
+  }
+  return "rgb(194, 65, 12)";
+}
+
 function computeLod(n: number, zoom: number, showLabels: boolean) {
   if (n <= 100) {
     return {
-      radius: 6,
-      arcWidth: 1.5,
-      arcAlpha: 0.88,
+      radius: 5.5,
+      arcWidth: 1.4,
+      arcAlpha: 0.72,
       showChevrons: true,
       showAllLabels: showLabels,
     };
   }
   if (n <= 300) {
     return {
-      radius: 4.5,
-      arcWidth: 1.1,
-      arcAlpha: 0.78,
+      radius: 3.6,
+      arcWidth: 1.0,
+      arcAlpha: 0.52,
       showChevrons: zoom >= 1.5,
       showAllLabels: showLabels && zoom >= 1.5,
     };
   }
   return {
-    radius: 3,
-    arcWidth: 0.85,
-    arcAlpha: 0.5,
+    radius: 2.3,
+    arcWidth: 0.8,
+    arcAlpha: 0.34,
     showChevrons: zoom >= 2.5,
     showAllLabels: showLabels && zoom >= 2.5,
   };
@@ -292,6 +326,24 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
     return map;
   }, [instance]);
 
+  const twRatioById = useMemo(() => {
+    const map = new Map<number, number>();
+    if (!instance || instance.customers.length === 0) return map;
+    let minMid = Infinity;
+    let maxMid = -Infinity;
+    for (const c of instance.customers) {
+      const mid = 0.5 * (c.e + c.l);
+      if (mid < minMid) minMid = mid;
+      if (mid > maxMid) maxMid = mid;
+    }
+    const span = Math.max(1, maxMid - minMid);
+    for (const c of instance.customers) {
+      const mid = 0.5 * (c.e + c.l);
+      map.set(c.id, (mid - minMid) / span);
+    }
+    return map;
+  }, [instance]);
+
   const ganttStopById = useMemo(() => {
     const map = new Map<number, GanttStop>();
     if (!instance || !activeSnapshot) return map;
@@ -312,6 +364,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
     showLabels,
     coordById,
     ganttStopById,
+    twRatioById,
   });
 
   latestPropsRef.current = {
@@ -324,6 +377,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
     showLabels,
     coordById,
     ganttStopById,
+    twRatioById,
   };
 
   const rebuildSpatialHash = useCallback(() => {
@@ -443,6 +497,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
       showLabels: curShowLabels,
       coordById: curCoordById,
       ganttStopById: curGanttById,
+      twRatioById: curTwRatioById,
     } = latestPropsRef.current;
 
     const palette = curTheme === "light" ? LIGHT_PALETTE : DARK_PALETTE;
@@ -502,22 +557,23 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
     const relZoom = cam.zoom / Math.max(1e-6, baseFitZoomRef.current);
     const lod = computeLod(curInstance.n, relZoom, curShowLabels);
 
-    if (curOverlay && curOverlay.removed.length > 0) {
-      ctx.save();
-      ctx.strokeStyle = palette.edgeRemoved;
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([5, 4]);
-      ctx.globalAlpha = 0.85;
-      ctx.beginPath();
+    const hasActiveDiff = Boolean(
+      curOverlay && (curOverlay.added.size > 0 || curOverlay.removed.length > 0),
+    );
+    const diffAddedNodes = new Set<number>();
+    const diffRemovedNodes = new Set<number>();
+    if (hasActiveDiff && curOverlay) {
       for (const [u, v] of curOverlay.removed) {
-        const pu = curCoordById.get(u);
-        const pv = curCoordById.get(v);
-        if (!pu || !pv) continue;
-        ctx.moveTo(pu.x * cam.zoom + cam.tx, pu.y * cam.zoom + cam.ty);
-        ctx.lineTo(pv.x * cam.zoom + cam.tx, pv.y * cam.zoom + cam.ty);
+        diffRemovedNodes.add(u);
+        diffRemovedNodes.add(v);
       }
-      ctx.stroke();
-      ctx.restore();
+      for (const key of curOverlay.added) {
+        const arrow = key.indexOf("->");
+        if (arrow > 0) {
+          diffAddedNodes.add(Number(key.slice(0, arrow)));
+          diffAddedNodes.add(Number(key.slice(arrow + 2)));
+        }
+      }
     }
 
     if (curSnapshot && curSnapshot.route.length > 0) {
@@ -546,8 +602,8 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
         ctx.save();
         ctx.strokeStyle = palette.edgeDefault;
         ctx.fillStyle = palette.edgeDefault;
-        ctx.lineWidth = lod.arcWidth;
-        ctx.globalAlpha = lod.arcAlpha;
+        ctx.lineWidth = hasActiveDiff ? Math.min(lod.arcWidth, 0.85) : lod.arcWidth;
+        ctx.globalAlpha = hasActiveDiff ? 0.13 : lod.arcAlpha;
         ctx.beginPath();
         for (const [pu, pv] of normalPairs) {
           ctx.moveTo(pu.x * cam.zoom + cam.tx, pu.y * cam.zoom + cam.ty);
@@ -555,7 +611,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
         }
         ctx.stroke();
 
-        if (lod.showChevrons) {
+        if (lod.showChevrons && !hasActiveDiff) {
           const chevronSize = Math.max(5, lod.arcWidth * 4.2);
           for (const [pu, pv] of normalPairs) {
             drawChevron(
@@ -571,12 +627,54 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
         ctx.restore();
       }
 
+      if (curOverlay && curOverlay.removed.length > 0) {
+        ctx.save();
+        ctx.strokeStyle = palette.edgeRemovedGlow;
+        ctx.lineWidth = 6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        for (const [u, v] of curOverlay.removed) {
+          const pu = curCoordById.get(u);
+          const pv = curCoordById.get(v);
+          if (!pu || !pv) continue;
+          ctx.moveTo(pu.x * cam.zoom + cam.tx, pu.y * cam.zoom + cam.ty);
+          ctx.lineTo(pv.x * cam.zoom + cam.tx, pv.y * cam.zoom + cam.ty);
+        }
+        ctx.stroke();
+
+        ctx.strokeStyle = palette.edgeRemoved;
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([7, 4]);
+        ctx.globalAlpha = 0.95;
+        ctx.beginPath();
+        for (const [u, v] of curOverlay.removed) {
+          const pu = curCoordById.get(u);
+          const pv = curCoordById.get(v);
+          if (!pu || !pv) continue;
+          ctx.moveTo(pu.x * cam.zoom + cam.tx, pu.y * cam.zoom + cam.ty);
+          ctx.lineTo(pv.x * cam.zoom + cam.tx, pv.y * cam.zoom + cam.ty);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
       if (addedPairs.length > 0) {
         ctx.save();
+        ctx.strokeStyle = palette.edgeAddedGlow;
+        ctx.lineWidth = 7;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        for (const [pu, pv] of addedPairs) {
+          ctx.moveTo(pu.x * cam.zoom + cam.tx, pu.y * cam.zoom + cam.ty);
+          ctx.lineTo(pv.x * cam.zoom + cam.tx, pv.y * cam.zoom + cam.ty);
+        }
+        ctx.stroke();
+
         ctx.strokeStyle = palette.edgeAdded;
         ctx.fillStyle = palette.edgeAdded;
-        ctx.lineWidth = 2.5;
-        ctx.globalAlpha = 0.96;
+        ctx.lineWidth = 2.8;
+        ctx.lineCap = "round";
+        ctx.globalAlpha = 1;
         ctx.beginPath();
         for (const [pu, pv] of addedPairs) {
           ctx.moveTo(pu.x * cam.zoom + cam.tx, pu.y * cam.zoom + cam.ty);
@@ -591,7 +689,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
             pu.y * cam.zoom + cam.ty,
             pv.x * cam.zoom + cam.tx,
             pv.y * cam.zoom + cam.ty,
-            7.5,
+            8.5,
           );
         }
         ctx.restore();
@@ -600,6 +698,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
 
     const labelQueue: Array<{ id: number; sx: number; sy: number; r: number }> = [];
     let depotCoord: Coordinate2D | null = null;
+    const isDense = curInstance.n > 150;
 
     for (const pt of curInstance.coords) {
       if (pt.id === 0) {
@@ -614,8 +713,18 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
       }
 
       const isHighlighted = pt.id === curHovered || pt.id === curSelected;
-      const r = isHighlighted ? lod.radius + 2.5 : lod.radius;
+      const inAdded = diffAddedNodes.has(pt.id);
+      const inRemoved = diffRemovedNodes.has(pt.id);
+      const isDiffEndpoint = inAdded || inRemoved;
       const stopInfo = curGanttById.get(pt.id);
+      const isDimmedByDiff =
+        hasActiveDiff && !isDiffEndpoint && !isHighlighted && stopInfo?.severity !== "violated";
+
+      const r = isHighlighted
+        ? lod.radius + 2.5
+        : isDiffEndpoint
+          ? Math.max(lod.radius + 1.4, 4.2)
+          : lod.radius;
 
       if (isHighlighted) {
         ctx.save();
@@ -629,7 +738,25 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
         ctx.restore();
       }
 
-      if (stopInfo?.severity === "violated") {
+      if (isDimmedByDiff) {
+        ctx.save();
+        ctx.globalAlpha = 0.22;
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.max(1.8, lod.radius * 0.85), 0, Math.PI * 2);
+        ctx.fillStyle = palette.dimNode;
+        ctx.fill();
+        ctx.restore();
+      } else if (isDiffEndpoint) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fillStyle = inAdded ? palette.edgeAdded : palette.edgeRemoved;
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = curTheme === "light" ? "#FFFFFF" : "#141413";
+        ctx.stroke();
+        ctx.restore();
+      } else if (stopInfo?.severity === "violated") {
         drawOctagonPath(ctx, sx, sy, r + 1.2);
         ctx.fillStyle = palette.violated;
         ctx.fill();
@@ -641,21 +768,25 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
         ctx.fillStyle = palette.tightFill;
         ctx.fill();
-        ctx.lineWidth = Math.max(2, r * 0.42);
+        ctx.lineWidth = Math.max(1.8, r * 0.42);
         ctx.strokeStyle = palette.tightStroke;
         ctx.stroke();
       } else if (stopInfo?.severity === "feasible") {
+        ctx.save();
+        ctx.globalAlpha = isDense && !isHighlighted ? 0.72 : 0.92;
         ctx.beginPath();
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
-        ctx.fillStyle = palette.feasible;
+        ctx.fillStyle = isDense ? palette.denseFeasible : palette.feasible;
         ctx.fill();
+        ctx.restore();
       } else {
+        const twRatio = curTwRatioById.get(pt.id);
         ctx.beginPath();
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
-        ctx.fillStyle = palette.unsolvedFill;
+        ctx.fillStyle = twRatio !== undefined ? temporalColorForRatio(twRatio) : palette.unsolvedFill;
         ctx.fill();
-        ctx.lineWidth = 1.1;
-        ctx.strokeStyle = palette.unsolvedStroke;
+        ctx.lineWidth = 0.9;
+        ctx.strokeStyle = curTheme === "light" ? "rgba(255, 255, 255, 0.78)" : "rgba(20, 20, 19, 0.7)";
         ctx.stroke();
       }
 
@@ -1027,6 +1158,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
         const wx = (mx - cam.tx) / cam.zoom;
         const wy = (my - cam.ty) / cam.zoom;
         addExplicitNode(wx, wy);
+        setToolMode("place");
         return;
       }
 
@@ -1223,7 +1355,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
             className="flex max-w-md flex-col items-center gap-3 rounded-xl border px-6 py-5 text-center shadow-lg backdrop-blur-md"
             style={{
               backgroundColor:
-                theme === "dark" ? "rgba(15, 20, 30, 0.82)" : "rgba(255, 255, 255, 0.86)",
+                theme === "dark" ? "rgba(25, 24, 23, 0.88)" : "rgba(255, 255, 255, 0.90)",
               borderColor: "var(--border-strong)",
             }}
           >
@@ -1231,9 +1363,8 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
               className="flex h-11 w-11 items-center justify-center rounded-full border"
               style={{
                 borderColor: "var(--accent-brand)",
-                backgroundColor:
-                  theme === "dark" ? "rgba(59, 130, 246, 0.14)" : "rgba(37, 99, 235, 0.1)",
-                color: "var(--accent-brand)",
+                backgroundColor: "var(--accent-soft-bg)",
+                color: "var(--accent-soft-text)",
               }}
             >
               <Crosshair className="h-5 w-5" />
@@ -1258,16 +1389,14 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
             className="flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium shadow-sm backdrop-blur-md"
             style={{
               backgroundColor:
-                theme === "dark" ? "rgba(22, 29, 43, 0.86)" : "rgba(255, 255, 255, 0.9)",
+                theme === "dark" ? "rgba(25, 24, 23, 0.88)" : "rgba(255, 255, 255, 0.92)",
               borderColor: "var(--border-strong)",
               color: "var(--text-secondary)",
             }}
           >
             <Info className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--accent-brand)" }} />
             <span>
-              {instance && instance.n <= 60
-                ? "Circular Graph Layout (Matrix-only)"
-                : "MDS 2D Projection (Server Cached)"}
+              {instance && instance.n <= 60 ? "Circular Layout" : "Auto 2D Layout"}
             </span>
           </div>
 
@@ -1276,14 +1405,14 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
               className="mt-1.5 w-64 rounded-lg border p-2.5 text-xs leading-relaxed shadow-xl backdrop-blur-md"
               style={{
                 backgroundColor:
-                  theme === "dark" ? "rgba(15, 20, 30, 0.95)" : "rgba(255, 255, 255, 0.96)",
+                  theme === "dark" ? "rgba(25, 24, 23, 0.96)" : "rgba(255, 255, 255, 0.96)",
                 borderColor: "var(--border-strong)",
                 color: "var(--text-secondary)",
               }}
             >
               {instance && instance.n <= 60
-                ? "Nodes are evenly spaced on a virtual circle for small matrix-only instances (N ≤ 60) so the solved route path stays crisp and readable. All travel costs use the exact matrix."
-                : "Coordinates are distance-preserving 2D approximations derived from the travel-time matrix via server-cached MDS. Node positions are read-only."}
+                ? "Circular Graph Layout (Matrix-only): Nodes are evenly spaced on a virtual circle for small matrix-only instances (N ≤ 60) so the solved route path stays crisp and readable. All travel costs use the exact matrix."
+                : "MDS 2D Projection (Server Cached): Coordinates are distance-preserving 2D approximations derived from the travel-time matrix via server-cached MDS. Node positions are read-only."}
             </div>
           )}
         </div>
@@ -1295,7 +1424,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
           style={{
             ...clampedTooltipStyle,
             backgroundColor:
-              theme === "dark" ? "rgba(15, 20, 30, 0.88)" : "rgba(255, 255, 255, 0.92)",
+              theme === "dark" ? "rgba(25, 24, 23, 0.92)" : "rgba(255, 255, 255, 0.94)",
             borderColor: "var(--border-strong)",
           }}
         >
@@ -1308,27 +1437,27 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
             </span>
             {hoveredGantt ? (
               <span
-                className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+                className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
                 style={{
                   backgroundColor:
                     hoveredGantt.severity === "violated"
-                      ? "rgba(244, 63, 94, 0.18)"
+                      ? "var(--status-violated-bg)"
                       : hoveredGantt.severity === "tight"
-                        ? "rgba(245, 158, 11, 0.18)"
-                        : "rgba(16, 185, 129, 0.18)",
+                        ? "var(--status-tight-bg)"
+                        : "var(--status-feasible-bg)",
                   color:
                     hoveredGantt.severity === "violated"
-                      ? "#F43F5E"
+                      ? "var(--status-violated)"
                       : hoveredGantt.severity === "tight"
-                        ? "#F59E0B"
-                        : "#10B981",
+                        ? "var(--status-tight)"
+                        : "var(--status-feasible)",
                 }}
               >
                 Pos #{hoveredGantt.order}
               </span>
             ) : (
               <span
-                className="font-mono-tabular text-[10px]"
+                className="font-mono-tabular text-[11px]"
                 style={{ color: "var(--text-muted)" }}
               >
                 ({formatNum(hoveredCoord.x)}, {formatNum(hoveredCoord.y)})
@@ -1337,7 +1466,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
           </div>
 
           {hoveredCustomer ? (
-            <div className="space-y-1 text-[11px]">
+            <div className="space-y-1 text-xs">
               <div className="flex items-center justify-between">
                 <span style={{ color: "var(--text-muted)" }}>Window [e, l]</span>
                 <span className="font-mono-tabular" style={{ color: "var(--text-primary)" }}>
@@ -1368,7 +1497,10 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
                     <span
                       className="font-mono-tabular"
                       style={{
-                        color: hoveredGantt.waitingTime > 0 ? "#F59E0B" : "var(--text-primary)",
+                        color:
+                          hoveredGantt.waitingTime > 0
+                            ? "var(--status-tight)"
+                            : "var(--text-primary)",
                       }}
                     >
                       {formatNum(hoveredGantt.waitingTime)}
@@ -1387,10 +1519,10 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
                       style={{
                         color:
                           hoveredGantt.severity === "violated"
-                            ? "#F43F5E"
+                            ? "var(--status-violated)"
                             : hoveredGantt.severity === "tight"
-                              ? "#F59E0B"
-                              : "#10B981",
+                              ? "var(--status-tight)"
+                              : "var(--status-feasible)",
                       }}
                     >
                       {hoveredGantt.slackToLatest >= 0 ? "+" : ""}
@@ -1401,9 +1533,70 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
               )}
             </div>
           ) : (
-            <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+            <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
               Origin depot at ({formatNum(hoveredCoord.x)}, {formatNum(hoveredCoord.y)})
             </div>
+          )}
+        </div>
+      )}
+
+      {instance && instance.n > 0 && (
+        <div
+          className="pointer-events-none absolute bottom-3 left-3 z-10 flex items-center gap-2.5 rounded-lg border px-2.5 py-1 text-xs shadow-sm backdrop-blur-md"
+          style={{
+            backgroundColor:
+              theme === "dark" ? "rgba(25, 24, 23, 0.90)" : "rgba(255, 255, 255, 0.92)",
+            borderColor: "var(--border-subtle)",
+            color: "var(--text-secondary)",
+          }}
+        >
+          {activeSnapshot ? (
+            <>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-[#3B7A65]" />
+                Feasible
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full border-2 border-[#D97706]" />
+                Tight
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-sm bg-[#E11D48]" />
+                Violated
+              </span>
+              {edgeOverlay && (edgeOverlay.added.size > 0 || edgeOverlay.removed.length > 0) && (
+                <>
+                  <span className="h-3 w-px bg-[var(--border-strong)]" />
+                  <span className="inline-flex items-center gap-1 font-medium text-[var(--diff-added)]">
+                    <span className="h-0.5 w-3 rounded-full bg-[#2563EB]" />
+                    Added
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-medium text-[var(--diff-removed)]">
+                    <span className="w-3 border-t-2 border-dashed border-[#DC2626]" />
+                    Removed
+                  </span>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-[#047857]" />
+                Early
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-[#2563EB]" />
+                Mid-Early
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-[#7C3AED]" />
+                Mid-Late
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-[#C2410C]" />
+                Late
+              </span>
+            </>
           )}
         </div>
       )}
@@ -1412,7 +1605,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
         className="absolute right-3 bottom-3 z-10 flex items-center gap-1 rounded-xl border p-1 shadow-lg backdrop-blur-md"
         style={{
           backgroundColor:
-            theme === "dark" ? "rgba(15, 20, 30, 0.88)" : "rgba(255, 255, 255, 0.92)",
+            theme === "dark" ? "rgba(25, 24, 23, 0.90)" : "rgba(255, 255, 255, 0.92)",
           borderColor: "var(--border-strong)",
         }}
       >
@@ -1425,8 +1618,8 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
               className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors"
               style={{
                 backgroundColor:
-                  toolMode === "select" ? "var(--accent-brand)" : "transparent",
-                color: toolMode === "select" ? "#FFFFFF" : "var(--text-secondary)",
+                  toolMode === "select" ? "var(--cta-primary)" : "transparent",
+                color: toolMode === "select" ? "var(--cta-primary-text)" : "var(--text-secondary)",
               }}
             >
               <MousePointer2 className="h-3.5 w-3.5" />
@@ -1444,9 +1637,11 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
               className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45"
               style={{
                 backgroundColor:
-                  toolMode === "place" && canEdit ? "var(--accent-brand)" : "transparent",
+                  toolMode === "place" && canEdit ? "var(--cta-primary)" : "transparent",
                 color:
-                  toolMode === "place" && canEdit ? "#FFFFFF" : "var(--text-secondary)",
+                  toolMode === "place" && canEdit
+                    ? "var(--cta-primary-text)"
+                    : "var(--text-secondary)",
               }}
             >
               <PlusCircle className="h-3.5 w-3.5" />

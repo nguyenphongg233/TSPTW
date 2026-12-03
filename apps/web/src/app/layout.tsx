@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
+const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  variable: "--font-inter",
+  variable: "--font-jakarta",
   display: "swap",
 });
 
@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "TSPTW Studio — Commercial Solver & Interactive Visualizer",
+  title: "TSPTW Studio — Route Optimization & Time-Window Visualizer",
   description:
-    "Precision Operations Research workbench for Open/Closed TSPTW: live ALNS-VND-TWPX solving, 2D Route Canvas, Time-Window Gantt, and Best Solution Time Machine.",
+    "Commercial TSPTW route optimization workbench featuring C++20 ALNS-VND-TWPX solving, 2D route visualization, Time-Window Gantt diagnostics, and Best Solution Time Machine.",
 };
 
 export default function RootLayout({
@@ -26,7 +26,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="dark" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+    <html lang="en" data-theme="light" className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}>
       <body className="overflow-hidden antialiased">{children}</body>
     </html>
   );

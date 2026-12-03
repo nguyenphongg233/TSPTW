@@ -222,19 +222,20 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
           : 0;
 
       const existingHeaders = reply.getHeaders();
-      const sseHeaders: Record<string, string | number | string[]> = {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        Connection: "keep-alive",
-        "X-Accel-Buffering": "no",
-        "Access-Control-Allow-Origin":
-          typeof req.headers.origin === "string" ? req.headers.origin : "*",
-      };
+      const sseHeaders: Record<string, string | number | string[]> = {};
       for (const [k, v] of Object.entries(existingHeaders)) {
         if (v !== undefined) {
-          sseHeaders[k] = v;
+          sseHeaders[k.toLowerCase()] = v;
         }
       }
+      if (!sseHeaders["access-control-allow-origin"]) {
+        sseHeaders["access-control-allow-origin"] =
+          typeof req.headers.origin === "string" ? req.headers.origin : "*";
+      }
+      sseHeaders["content-type"] = "text/event-stream; charset=utf-8";
+      sseHeaders["cache-control"] = "no-cache, no-transform";
+      sseHeaders["connection"] = "keep-alive";
+      sseHeaders["x-accel-buffering"] = "no";
 
       reply.hijack();
       const raw = reply.raw;

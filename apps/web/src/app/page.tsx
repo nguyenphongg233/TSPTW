@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef } from "react";
 import type { PresetCatalogResponse, SolveRequest, StructuredNode } from "@tsptw/shared";
-import { WorkbenchShell } from "@/components/layout/WorkbenchShell";
+import { AppShell } from "@/components/layout/AppShell";
 import {
   ApiError,
   cancelJob,
@@ -19,15 +19,12 @@ function pickDefaultPreset(
   for (const suiteGroup of catalog.suites) {
     if (suiteGroup.suite === "generated") {
       const exact = suiteGroup.instances.find(
-        (inst) => inst.name === "n20_01" || inst.name.startsWith("n20_01"),
+        (inst) => inst.name === "n200_med_01" || inst.name.startsWith("n200_med_01"),
       );
       if (exact) return { suite: exact.suite, name: exact.name };
+      const firstGenerated = suiteGroup.instances[0];
+      if (firstGenerated) return { suite: firstGenerated.suite, name: firstGenerated.name };
     }
-  }
-
-  for (const suiteGroup of catalog.suites) {
-    const small = suiteGroup.instances.find((inst) => inst.n <= 30);
-    if (small) return { suite: small.suite, name: small.name };
   }
 
   const first = catalog.suites[0]?.instances[0];
@@ -107,7 +104,7 @@ export default function WorkbenchPage() {
   }, []);
 
   const loadPresetById = useCallback(
-    async (suite: string, name: string, onboardingText?: string | null) => {
+    async (suite: string, name: string, onboardingText?: string | null): Promise<boolean> => {
       closeActiveStream();
       const store = useWorkbenchStore.getState();
       try {
@@ -125,6 +122,7 @@ export default function WorkbenchPage() {
           },
           onboardingText ?? null,
         );
+        return true;
       } catch (err) {
         if (err instanceof ApiError) {
           store.setLastError(err);
@@ -134,6 +132,7 @@ export default function WorkbenchPage() {
             message: err instanceof Error ? err.message : "Failed to load preset",
           });
         }
+        return false;
       }
     },
     [closeActiveStream],
@@ -218,7 +217,17 @@ export default function WorkbenchPage() {
     }
   }, []);
 
-  // Load preset catalog and curated small preset on mount
+  const handleLoadAndSolve = useCallback(
+    async (suite: string, name: string) => {
+      const loaded = await loadPresetById(suite, name, null);
+      if (!loaded) return;
+      useWorkbenchStore.getState().setActiveNav("studio");
+      await handleSolve();
+    },
+    [loadPresetById, handleSolve],
+  );
+
+  // Load preset catalog and curated default preset on mount
   useEffect(() => {
     let cancelled = false;
 
@@ -230,11 +239,7 @@ export default function WorkbenchPage() {
 
         const defaultPreset = pickDefaultPreset(catalog);
         if (defaultPreset && !cancelled) {
-          await loadPresetById(
-            defaultPreset.suite,
-            defaultPreset.name,
-            `Loaded ${defaultPreset.name}. Press Solve (⌘+Enter) or click New Canvas to build your own.`,
-          );
+          await loadPresetById(defaultPreset.suite, defaultPreset.name, null);
         }
       } catch (err) {
         if (cancelled) return;
@@ -258,8 +263,9 @@ export default function WorkbenchPage() {
   }, [loadPresetById, closeActiveStream]);
 
   return (
-    <WorkbenchShell
+    <AppShell
       onSelectPreset={handleSelectPreset}
+      onLoadAndSolve={handleLoadAndSolve}
       onSolve={handleSolve}
       onCancel={handleCancel}
     />

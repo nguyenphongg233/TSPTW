@@ -1,8 +1,10 @@
+import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { ApiConfig } from "../config.js";
 import { ValidationError } from "../services/inp-validator.js";
+import { loadBenchmarkLeaderboard } from "../services/leaderboard-loader.js";
 import type { MdsCache } from "../services/mds-projector.js";
 import type { PresetLoader } from "../services/preset-loader.js";
 
@@ -22,6 +24,10 @@ export function registerPresetsRoutes(app: FastifyInstance, deps: PresetsRouteDe
 
   typed.get("/api/v1/presets", async () => {
     return deps.presetLoader.getCatalog();
+  });
+
+  typed.get("/api/v1/benchmarks/leaderboard", async () => {
+    return loadBenchmarkLeaderboard(path.dirname(deps.config.dataRoot));
   });
 
   typed.get(

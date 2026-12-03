@@ -471,7 +471,7 @@ export function ImportPanel() {
         }}
         className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed px-3 py-5 text-center transition-colors ${
           isDragging
-            ? "border-[var(--accent-brand)] bg-[var(--accent-brand)]/10"
+            ? "border-[var(--accent-brand)] bg-[var(--accent-soft-bg)]"
             : "border-[var(--border-strong)] bg-[var(--bg-elevated)] hover:border-[var(--accent-brand)]/70 hover:bg-[var(--bg-hover)]"
         }`}
       >
@@ -532,10 +532,10 @@ export function ImportPanel() {
 
       {preview && (
         <div
-          className={`flex items-start gap-2 rounded-md border px-2.5 py-2 text-[11px] ${
+          className={`flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs ${
             preview.ok
-              ? "border-emerald-500/30 bg-emerald-500/10 text-[var(--status-feasible)]"
-              : "border-rose-500/30 bg-rose-500/10 text-[var(--status-violated)]"
+              ? "border-[var(--status-feasible)]/30 bg-[var(--status-feasible-bg)] text-[var(--status-feasible)]"
+              : "border-[var(--status-violated)]/30 bg-[var(--status-violated-bg)] text-[var(--status-violated)]"
           }`}
         >
           {preview.ok ? (
@@ -560,7 +560,7 @@ export function ImportPanel() {
         type="button"
         disabled={!preview?.ok || isLocked}
         onClick={handleLoad}
-        className="w-full rounded-md bg-[var(--accent-brand)] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-brand-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+        className="w-full rounded-md bg-[var(--cta-primary)] px-3 py-2 text-xs font-medium text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--cta-primary-hover)] disabled:cursor-not-allowed disabled:opacity-45"
       >
         Load Instance
       </button>

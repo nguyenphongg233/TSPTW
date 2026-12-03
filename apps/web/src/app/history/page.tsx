@@ -22,7 +22,7 @@ export default function HistoryPage() {
             <h1 className="text-sm font-semibold tracking-tight">Run History &amp; Comparison</h1>
           </div>
         </div>
-        <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
+        <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
           TSPTW Studio · SQLite Run Store
         </span>
       </header>

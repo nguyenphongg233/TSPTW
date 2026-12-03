@@ -115,7 +115,7 @@ export function SolverConfigPanel() {
                   onClick={() => updateConfig({ solver: mode })}
                   className={`rounded py-1.5 text-xs font-medium transition-colors ${
                     active
-                      ? "bg-[var(--accent-brand)] text-white shadow-sm"
+                      ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)] shadow-sm"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
@@ -168,9 +168,9 @@ export function SolverConfigPanel() {
                   key={sec}
                   type="button"
                   onClick={() => setTimeLimit(sec)}
-                  className={`font-mono-tabular flex-1 rounded border py-1 text-[11px] transition-colors ${
+                  className={`font-mono-tabular flex-1 rounded border py-1 text-xs transition-colors ${
                     active
-                      ? "border-[var(--accent-brand)] bg-[var(--accent-brand)]/15 font-medium text-[var(--accent-brand)]"
+                      ? "border-[var(--accent-brand)] bg-[var(--accent-soft-bg)] font-medium text-[var(--accent-soft-text)]"
                       : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                   }`}
                 >
@@ -217,7 +217,7 @@ export function SolverConfigPanel() {
               ALNS Core Modules
             </span>
             {isHeuristic && (
-              <span className="text-[10px] text-[var(--text-muted)]">ALNS only</span>
+              <span className="text-xs text-[var(--text-muted)]">ALNS only</span>
             )}
           </div>
           <div className="space-y-1.5">

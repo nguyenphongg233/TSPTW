@@ -220,11 +220,11 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
                   setFilterMode(pill.id);
                   setTightOrWaitingOnly(false);
                 }}
-                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition-colors ${
                   active
                     ? isViolatedPill
-                      ? "bg-[var(--status-violated)] text-white"
-                      : "bg-[var(--accent-brand)] text-white"
+                      ? "bg-[#9F1239] text-white"
+                      : "bg-[var(--cta-primary)] text-[var(--cta-primary-text)]"
                     : "border border-[var(--border-subtle)] bg-[var(--bg-workbench)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -240,9 +240,9 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
           <button
             type="button"
             onClick={() => setTightOrWaitingOnly((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-medium transition-colors ${
               tightOrWaitingOnly
-                ? "border-[var(--status-tight)] bg-[var(--status-tight)]/20 text-[var(--status-tight)]"
+                ? "border-[var(--status-tight)] bg-[var(--status-tight-bg)] text-[var(--status-tight)]"
                 : "border-[var(--border-strong)] bg-[var(--bg-workbench)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
             }`}
           >
@@ -297,7 +297,7 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
                 setZoomEndPct(100);
               }}
               title="Reset time-axis zoom"
-              className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             >
               <RotateCcw className="h-2.5 w-2.5" />
               Reset
@@ -310,7 +310,7 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
       {counts.violated > 0 && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--status-violated)]/40 bg-[var(--status-violated)]/15 px-3 py-1.5 text-xs text-[var(--status-violated)]"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--status-violated)]/40 bg-[var(--status-violated-bg)] px-3 py-1.5 text-xs text-[var(--status-violated)]"
         >
           <div className="flex items-center gap-2 font-medium">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -326,7 +326,7 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
                 setFilterMode("violated");
                 setTightOrWaitingOnly(false);
               }}
-              className="rounded bg-[var(--status-violated)] px-2 py-0.5 text-[11px] font-medium text-white hover:opacity-90"
+              className="rounded bg-[#9F1239] px-2 py-0.5 text-xs font-medium text-white hover:opacity-90"
             >
               Filter Violated Stops
             </button>
@@ -337,7 +337,7 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
                 setTightOrWaitingOnly(false);
                 setSortMode("slack");
               }}
-              className="rounded border border-[var(--status-violated)]/50 bg-[var(--bg-workbench)]/70 px-2 py-0.5 text-[11px] font-medium text-[var(--status-violated)] hover:bg-[var(--bg-hover)]"
+              className="rounded border border-[var(--status-violated)]/50 bg-[var(--bg-workbench)]/80 px-2 py-0.5 text-xs font-medium text-[var(--status-violated)] hover:bg-[var(--bg-hover)]"
             >
               Show Tightest Bottlenecks
             </button>
@@ -346,7 +346,7 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
       )}
 
       {/* Time-axis header row */}
-      <div className="flex items-center border-b border-[var(--border-subtle)] bg-[var(--bg-workbench)] px-2 py-1 text-[10px] text-[var(--text-muted)]">
+      <div className="flex items-center border-b border-[var(--border-subtle)] bg-[var(--bg-workbench)] px-2 py-1 text-xs text-[var(--text-muted)]">
         <div className="w-[86px] shrink-0 font-medium uppercase tracking-wider">Stop / Ord</div>
         <div className="relative mx-2 h-3.5 flex-1 overflow-hidden">
           {axisTicks.map((tick, idx) => (
@@ -469,7 +469,7 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
                     <span className="font-mono-tabular w-10 truncate font-medium text-[var(--text-primary)]">
                       #{stop.customerId}
                     </span>
-                    <span className="font-mono-tabular rounded bg-[var(--bg-elevated)] px-1 py-0.2 text-[10px] text-[var(--text-muted)]">
+                    <span className="font-mono-tabular rounded bg-[var(--bg-elevated)] px-1 py-0.2 text-[11px] text-[var(--text-muted)]">
                       {stop.order}
                     </span>
                   </div>

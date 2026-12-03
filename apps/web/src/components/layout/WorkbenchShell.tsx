@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -28,8 +28,12 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { RouteCanvas } from "@/components/canvas/RouteCanvas";
+import { ReplayScrubber } from "@/components/canvas/ReplayScrubber";
+import { RouteCanvas, type EdgeOverlayData } from "@/components/canvas/RouteCanvas";
+import { ConvergenceChart } from "@/components/charts/ConvergenceChart";
+import { OperatorWeightsChart } from "@/components/charts/OperatorWeightsChart";
 import { TimeWindowGantt, type GanttFilterRequest } from "@/components/charts/TimeWindowGantt";
+import { computeEdgeDiff } from "@/lib/edge-diff";
 import { ImportPanel } from "@/components/controls/ImportPanel";
 import { PresetPicker } from "@/components/controls/PresetPicker";
 import { SolverConfigPanel } from "@/components/controls/SolverConfigPanel";
@@ -129,6 +133,8 @@ export function WorkbenchShell({
   const snapshots = useWorkbenchStore((s) => s.snapshots);
   const telemetry = useWorkbenchStore((s) => s.telemetry);
   const summary = useWorkbenchStore((s) => s.summary);
+  const replayIndex = useWorkbenchStore((s) => s.replayIndex);
+  const showEdgeDiff = useWorkbenchStore((s) => s.showEdgeDiff);
   const connectionState = useWorkbenchStore((s) => s.connectionState);
   const lastError = useWorkbenchStore((s) => s.lastError);
   const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
@@ -137,6 +143,7 @@ export function WorkbenchShell({
   const setLeftTab = useWorkbenchStore((s) => s.setLeftTab);
   const setCenterView = useWorkbenchStore((s) => s.setCenterView);
   const setRightTab = useWorkbenchStore((s) => s.setRightTab);
+  const setReplayIndex = useWorkbenchStore((s) => s.setReplayIndex);
   const dismissOnboardingBanner = useWorkbenchStore((s) => s.dismissOnboardingBanner);
   const setToast = useWorkbenchStore((s) => s.setToast);
   const setLastError = useWorkbenchStore((s) => s.setLastError);
@@ -155,6 +162,25 @@ export function WorkbenchShell({
 
   const isSolving = status === "queued" || status === "running";
   const canSolve = Boolean(instance && instance.n >= 1 && !hasValidationErrors && !isSolving);
+  const isHistoricalSnapshot =
+    snapshots.length > 1 && replayIndex >= 0 && replayIndex < snapshots.length - 1;
+
+  const edgeOverlay = useMemo<EdgeOverlayData | null>(() => {
+    if (!showEdgeDiff || !instance || snapshots.length < 2) return null;
+    const resolvedIdx =
+      replayIndex < 0 || replayIndex >= snapshots.length
+        ? snapshots.length - 1
+        : replayIndex;
+    if (resolvedIdx <= 0) return null;
+    const prev = snapshots[resolvedIdx - 1];
+    const curr = snapshots[resolvedIdx];
+    if (!prev || !curr) return null;
+    const diff = computeEdgeDiff(prev.route, curr.route, instance.n);
+    return {
+      added: diff.addedSet,
+      removed: diff.removedPairs,
+    };
+  }, [showEdgeDiff, instance, snapshots, replayIndex]);
 
   // Sync theme with localStorage and document dataset
   useEffect(() => {
@@ -495,7 +521,29 @@ export function WorkbenchShell({
         )}
       </section>
 
-      {/* 3. Contextual Banners: Onboarding / Toast / Error / Infeasibility */}
+      {/* 3. Contextual Banners: Historical Snapshot / Onboarding / Toast / Error / Infeasibility */}
+      {isHistoricalSnapshot && activeSnapshot && (
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--status-tight)]/40 bg-[var(--status-tight)]/15 px-3 py-1 text-xs text-[var(--status-tight)]">
+          <div className="flex items-center gap-2">
+            <span className="rounded bg-[var(--status-tight)] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-black">
+              Historical Snapshot
+            </span>
+            <span className="font-mono-tabular">
+              Inspecting #{activeSnapshot.seq} / {snapshots.length} (iter{" "}
+              {activeSnapshot.iter.toLocaleString()}, cost{" "}
+              {activeSnapshot.travelCost.toLocaleString()})
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setReplayIndex(isSolving ? -1 : snapshots.length - 1)}
+            className="rounded bg-[var(--status-tight)] px-2 py-0.5 text-[11px] font-semibold text-black hover:opacity-90"
+          >
+            {isSolving ? "Return to Live" : "Return to Best"}
+          </button>
+        </div>
+      )}
+
       {onboardingBanner && (
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--accent-brand)]/30 bg-[var(--accent-brand)]/10 px-3 py-1.5 text-xs text-[var(--text-primary)]">
           <div className="flex items-center gap-2">
@@ -775,7 +823,7 @@ export function WorkbenchShell({
           <div ref={centerContainerRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {centerView === "canvas" && (
               <div className="min-h-0 flex-1 overflow-hidden">
-                <RouteCanvas fitTrigger={fitTrigger} />
+                <RouteCanvas edgeOverlay={edgeOverlay} fitTrigger={fitTrigger} />
               </div>
             )}
 
@@ -788,7 +836,7 @@ export function WorkbenchShell({
             {centerView === "split" && (
               <>
                 <div style={{ height: `${splitTopPct}%` }} className="min-h-0 w-full overflow-hidden">
-                  <RouteCanvas fitTrigger={fitTrigger} />
+                  <RouteCanvas edgeOverlay={edgeOverlay} fitTrigger={fitTrigger} />
                 </div>
                 <div
                   role="separator"
@@ -807,24 +855,7 @@ export function WorkbenchShell({
             )}
           </div>
 
-          {/* Reserved Bottom Dock: E04 Time Machine Slot */}
-          <footer className="flex h-7 shrink-0 items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-workbench)] px-3 text-[11px] text-[var(--text-secondary)]">
-            <div className="flex items-center gap-2">
-              <Layers className="h-3.5 w-3.5 text-[var(--accent-brand)]" />
-              <span className="font-medium text-[var(--text-primary)]">Time Machine</span>
-              <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.2 text-[9px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                E04
-              </span>
-            </div>
-            <div className="font-mono-tabular flex items-center gap-3 text-[var(--text-muted)]">
-              <span>Snapshots: {snapshots.length}</span>
-              {activeSnapshot && (
-                <span>
-                  Seq #{activeSnapshot.seq} · {activeSnapshot.source}
-                </span>
-              )}
-            </div>
-          </footer>
+          <ReplayScrubber />
         </main>
 
         {/* Right Pane */}
@@ -883,57 +914,28 @@ export function WorkbenchShell({
                 role="tabpanel"
                 id={`right-panel-${rightTab}`}
                 aria-labelledby={`right-tab-${rightTab}`}
-                className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
               >
-                {rightTab === "convergence" && (
-                  <PlaceholderAnalyticsCard
-                    epic="E04"
-                    title="Live Convergence & Temperature"
-                    description="Dual-series best/current travel cost curve, SA temperature decay, and TW-PX improvement markers."
-                    metrics={[
-                      { label: "Telemetry Points", value: telemetry.length.toLocaleString() },
-                      { label: "Best Snapshots", value: snapshots.length.toLocaleString() },
-                      {
-                        label: "Current Temp",
-                        value: latestTelemetry ? latestTelemetry.temp.toFixed(2) : "—",
-                      },
-                    ]}
-                  />
-                )}
+                {rightTab === "convergence" && <ConvergenceChart />}
 
-                {rightTab === "ops" && (
-                  <PlaceholderAnalyticsCard
-                    epic="E04"
-                    title="ALNS Operator Diagnostics"
-                    description="Live destroy/repair adaptive weight evolution and per-operator improvement attribution."
-                    metrics={[
-                      { label: "Active Operators", value: operatorCount > 0 ? String(operatorCount) : "—" },
-                      {
-                        label: "Destroy Ops",
-                        value: initEvent ? String(initEvent.destroyOperators.length) : "—",
-                      },
-                      {
-                        label: "Repair Ops",
-                        value: initEvent ? String(initEvent.repairOperators.length) : "—",
-                      },
-                    ]}
-                  />
-                )}
+                {rightTab === "ops" && <OperatorWeightsChart />}
 
                 {rightTab === "runs" && (
-                  <PlaceholderAnalyticsCard
-                    epic="E05"
-                    title="Run History & Comparison"
-                    description="Persistent SQLite job archive with side-by-side seed/ablation comparison and BKS gap tracking."
-                    metrics={[
-                      { label: "Telemetry Buffered", value: telemetry.length.toLocaleString() },
-                      { label: "Session Status", value: badge.label },
-                      {
-                        label: "Instance Size",
-                        value: instance ? `N = ${instance.n}` : "—",
-                      },
-                    ]}
-                  />
+                  <div className="p-3">
+                    <PlaceholderAnalyticsCard
+                      epic="E05"
+                      title="Run History & Comparison"
+                      description="Persistent SQLite job archive with side-by-side seed/ablation comparison and BKS gap tracking."
+                      metrics={[
+                        { label: "Telemetry Buffered", value: telemetry.length.toLocaleString() },
+                        { label: "Session Status", value: badge.label },
+                        {
+                          label: "Instance Size",
+                          value: instance ? `N = ${instance.n}` : "—",
+                        },
+                      ]}
+                    />
+                  </div>
                 )}
               </div>
             </aside>

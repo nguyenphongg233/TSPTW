@@ -20,6 +20,8 @@ export type CenterViewMode = "canvas" | "gantt" | "split";
 export type LeftTabMode = "stops" | "import" | "config";
 export type RightTabMode = "convergence" | "ops" | "runs";
 export type WorkspaceTab = "map" | "schedule" | "analytics";
+export type StopsFilterMode = "all" | "tight" | "violated";
+export type UiMode = "simple" | "advanced";
 export type AppNavView = "studio" | "schedule" | "analytics" | "benchmarks" | "history" | "api";
 
 export interface LoadedInstance {
@@ -46,9 +48,12 @@ export interface StreamBatchPayload {
 
 export interface WorkbenchState {
   theme: "dark" | "light";
+  uiMode: UiMode;
   activeNav: AppNavView;
   workspaceTab: WorkspaceTab;
+  stopsFilter: StopsFilterMode;
   leftTab: LeftTabMode;
+  onboardingDismissed: boolean;
   centerView: CenterViewMode;
   rightTab: RightTabMode;
   presetCatalog: PresetCatalogResponse | null;
@@ -76,9 +81,12 @@ export interface WorkbenchState {
   lastError: { code: string; message: string; status?: number } | null;
 
   setTheme: (theme: "dark" | "light") => void;
+  setUiMode: (mode: UiMode) => void;
   setActiveNav: (nav: AppNavView) => void;
   setWorkspaceTab: (tab: WorkspaceTab) => void;
+  setStopsFilter: (filter: StopsFilterMode) => void;
   setLeftTab: (tab: LeftTabMode) => void;
+  dismissOnboarding: () => void;
   setCenterView: (view: CenterViewMode) => void;
   setRightTab: (tab: RightTabMode) => void;
   setPresetCatalog: (catalog: PresetCatalogResponse) => void;
@@ -133,9 +141,12 @@ function computeValidationErrorFlag(customers: CustomerWindow[]): boolean {
 
 export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   theme: "light",
+  uiMode: "simple",
   activeNav: "studio",
   workspaceTab: "map",
+  stopsFilter: "all",
   leftTab: "stops",
+  onboardingDismissed: false,
   centerView: "split",
   rightTab: "convergence",
   presetCatalog: null,
@@ -163,6 +174,14 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   lastError: null,
 
   setTheme: (theme) => set({ theme }),
+  setUiMode: (uiMode) => {
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("tsptw_ui_mode", uiMode);
+      } catch {}
+    }
+    set({ uiMode });
+  },
   setActiveNav: (activeNav) =>
     set(() => {
       if (activeNav === "schedule") {
@@ -174,7 +193,16 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
       return { activeNav };
     }),
   setWorkspaceTab: (workspaceTab) => set({ activeNav: "studio", workspaceTab }),
+  setStopsFilter: (stopsFilter) => set({ stopsFilter }),
   setLeftTab: (leftTab) => set({ leftTab }),
+  dismissOnboarding: () => {
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("tsptw_onboarding_dismissed", "1");
+      } catch {}
+    }
+    set({ onboardingDismissed: true });
+  },
   setCenterView: (centerView) => set({ centerView }),
   setRightTab: (rightTab) => set({ rightTab }),
   setPresetCatalog: (presetCatalog) => set({ presetCatalog }),

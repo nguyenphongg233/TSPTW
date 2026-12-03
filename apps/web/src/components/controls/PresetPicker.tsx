@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Database, Loader2, Search, X } from "lucide-react";
 import type { PresetSummary } from "@tsptw/shared";
+import { getReferenceLabel, getReferenceTooltip } from "@/lib/ui-labels";
 import { useWorkbenchStore } from "../../store/workbench-store";
 
 type ScaleFilter = "all" | "small" | "medium" | "large";
@@ -110,27 +111,31 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
         aria-expanded={open}
         aria-haspopup="listbox"
         title={isLocked ? "Wait for active solve to finish before switching instances" : "Select benchmark instance"}
-        className="flex items-center gap-2 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+        className="group flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <Database className="h-3.5 w-3.5 shrink-0 text-[var(--accent-brand)]" />
+        <Database strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]" />
         <span className="max-w-[180px] truncate font-medium">
           {instance ? instance.label : "Select Preset"}
         </span>
         {instance && (
-          <span className="font-mono-tabular rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 text-xs text-[var(--text-secondary)]">
+          <span className="font-mono-tabular rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">
             N={instance.n}
           </span>
         )}
         {instance && instance.bks !== null && instance.bks !== undefined && (
-          <span className="font-mono-tabular rounded border border-[var(--status-feasible)]/30 bg-[var(--status-feasible-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--status-feasible)]">
-            BKS {instance.bks}
+          <span
+            title={getReferenceTooltip(instance)}
+            className="font-mono-tabular rounded-full bg-[var(--accent-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]"
+          >
+            {getReferenceLabel(instance)} {instance.bks}
           </span>
         )}
         {loadingKey ? (
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-brand)]" />
+          <Loader2 strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent)]" />
         ) : (
           <ChevronDown
-            className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform ${open ? "rotate-180" : ""}`}
+            strokeWidth={1.5}
+            className={`h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)] transition-transform group-hover:text-[var(--text-primary)] ${open ? "rotate-180" : ""}`}
           />
         )}
       </button>
@@ -139,36 +144,36 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
         <div
           role="dialog"
           aria-label="Preset benchmark picker"
-          className="absolute left-0 top-full z-50 mt-1.5 w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-lg border border-[var(--border-strong)] bg-[var(--bg-workbench)] shadow-2xl"
+          className="absolute left-0 top-full z-50 mt-1.5 w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)]"
         >
           <div className="border-b border-[var(--border-subtle)] p-2.5">
             <div className="relative flex items-center">
-              <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--text-muted)]" />
+              <Search strokeWidth={1.5} className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--text-secondary)]" />
               <input
                 ref={searchInputRef}
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search suite, instance, or N..."
-                className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-1.5 pl-8 pr-16 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-brand)] focus:outline-none focus-visible:outline-none"
+                className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-app)] py-1.5 pl-8 pr-16 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none focus-visible:outline-none"
               />
               {query.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => setQuery("")}
                   aria-label="Clear search"
-                  className="absolute right-2 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  className="absolute right-2 rounded p-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X strokeWidth={1.5} className="h-3.5 w-3.5" />
                 </button>
               ) : (
-                <span className="font-mono-tabular pointer-events-none absolute right-2.5 text-xs text-[var(--text-muted)]">
+                <span className="font-mono-tabular pointer-events-none absolute right-2.5 text-xs text-[var(--text-secondary)]">
                   {totalVisible}
                 </span>
               )}
             </div>
 
-            <div className="mt-2 flex flex-wrap items-center gap-1">
+            <div className="mt-2 inline-flex flex-wrap items-center gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5">
               {SCALE_FILTERS.map((pill) => {
                 const active = scale === pill.id;
                 return (
@@ -176,10 +181,10 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
                     key={pill.id}
                     type="button"
                     onClick={() => setScale(pill.id)}
-                    className={`rounded-full px-2 py-0.5 text-xs font-medium transition-colors ${
+                    className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
                       active
-                        ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)]"
-                        : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                        ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                        : "bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     {pill.label}
@@ -191,18 +196,18 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
 
           <div className="max-h-[340px] overflow-y-auto px-1.5 pb-1.5 pt-0">
             {!presetCatalog ? (
-              <div className="flex items-center justify-center gap-2 py-8 text-xs text-[var(--text-muted)]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <div className="flex items-center justify-center gap-2 py-8 text-xs text-[var(--text-secondary)]">
+                <Loader2 strokeWidth={1.5} className="h-3.5 w-3.5 animate-spin" />
                 Loading preset catalog...
               </div>
             ) : filteredSuites.length === 0 ? (
-              <div className="py-8 text-center text-xs text-[var(--text-muted)]">
+              <div className="py-8 text-center text-xs text-[var(--text-secondary)]">
                 No benchmark instances match your filter.
               </div>
             ) : (
               filteredSuites.map((group) => (
                 <div key={group.suite} className="mb-2 last:mb-0">
-                  <div className="sticky top-0 z-10 -mx-1.5 flex items-center justify-between border-b border-[var(--border-subtle)]/70 bg-[var(--bg-workbench)] px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  <div className="sticky top-0 z-10 -mx-1.5 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                     <span>{group.suite}</span>
                     <span className="font-mono-tabular">{group.instances.length}</span>
                   </div>
@@ -223,14 +228,14 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
                           className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
                             isActive
                               ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                              : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                              : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
                           } disabled:opacity-60`}
                         >
                           <div className="flex min-w-0 items-center gap-1.5">
                             {isLoading ? (
-                              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-brand)]" />
+                              <Loader2 strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent)]" />
                             ) : isActive ? (
-                              <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-soft-text)]" />
+                              <Check strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0 text-[var(--accent-soft-text)]" />
                             ) : (
                               <span className="h-3.5 w-3.5 shrink-0" />
                             )}
@@ -238,16 +243,19 @@ export function PresetPicker({ onSelectPreset }: PresetPickerProps) {
                               {item.name}
                             </span>
                             {item.tightness && (
-                              <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-xs text-[var(--text-secondary)]">
+                              <span className="rounded-full bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-secondary)]">
                                 {item.tightness}
                               </span>
                             )}
                           </div>
-                          <div className="font-mono-tabular flex shrink-0 items-center gap-1.5 text-xs">
+                          <div className="font-mono-tabular flex shrink-0 items-center justify-end gap-1.5 text-right text-xs">
                             <span className="text-[var(--text-secondary)]">N={item.n}</span>
                             {item.bks !== null && (
-                              <span className="rounded bg-[var(--status-feasible-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--status-feasible)]">
-                                BKS {item.bks}
+                              <span
+                                title={getReferenceTooltip(item.suite)}
+                                className="rounded-full bg-[var(--accent-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]"
+                              >
+                                {getReferenceLabel(item.suite)} {item.bks}
                               </span>
                             )}
                           </div>

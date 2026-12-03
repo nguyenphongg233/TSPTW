@@ -8,28 +8,34 @@ import {
   ArrowUpDown,
   Info,
   Layers,
-  RefreshCw,
   SlidersHorizontal,
   Sparkles,
+  Trophy,
   Zap,
 } from "lucide-react";
 import type { OperatorStat, TelemetryEvent } from "@tsptw/shared";
 import { useWorkbenchStore } from "@/store/workbench-store";
 
 type OperatorFilter = "destroy" | "repair" | "all";
-type SortColumn = "name" | "uses" | "bestFound" | "finalWeight" | "totalScore";
+type SortColumn = "name" | "kind" | "uses" | "bestFound" | "finalWeight" | "totalScore";
 type SortDirection = "asc" | "desc";
 
 const MAX_TELEMETRY_POINTS = 1000;
+const MOVING_AVG_WINDOW = 5;
+const SANS_FONT = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
 
 const DEFAULT_DESTROY_OPS = ["Random", "Segment", "Related", "Elite Edge"] as const;
 const DEFAULT_REPAIR_OPS = ["Greedy", "Two Regret", "Three Regret"] as const;
 
-const DESTROY_PALETTE_DARK = ["#38BDF8", "#F59E0B", "#A855F7", "#FB7185"] as const;
-const DESTROY_PALETTE_LIGHT = ["#0284C7", "#D97706", "#7C3AED", "#E11D48"] as const;
-
-const REPAIR_PALETTE_DARK = ["#10B981", "#22D3EE", "#F97316"] as const;
-const REPAIR_PALETTE_LIGHT = ["#059669", "#0891B2", "#EA580C"] as const;
+const OPERATOR_PALETTE = [
+  "#10B981",
+  "#3B82F6",
+  "#F59E0B",
+  "#8B5CF6",
+  "#EC4899",
+  "#14B8A6",
+  "#F97316",
+] as const;
 
 interface OperatorRow {
   id: string;
@@ -85,6 +91,26 @@ function decimateTelemetry(items: readonly TelemetryEvent[], maxPoints: number):
   return out;
 }
 
+function applyMovingAverage(
+  points: readonly [number, number][],
+  windowSize: number,
+): [number, number][] {
+  if (points.length <= 1 || windowSize <= 1) {
+    return points.slice();
+  }
+  const smoothed: [number, number][] = [];
+  let rollingSum = 0;
+  for (let i = 0; i < points.length; i += 1) {
+    rollingSum += points[i][1];
+    if (i >= windowSize) {
+      rollingSum -= points[i - windowSize][1];
+    }
+    const count = Math.min(i + 1, windowSize);
+    smoothed.push([points[i][0], rollingSum / count]);
+  }
+  return smoothed;
+}
+
 function formatMs(ms: number): string {
   if (!Number.isFinite(ms)) return "0ms";
   if (ms < 1000) return `${Math.round(ms)}ms`;
@@ -93,7 +119,11 @@ function formatMs(ms: number): string {
 
 function formatInt(val: number): string {
   if (!Number.isFinite(val)) return "0";
-  return Math.round(val).toLocaleString();
+  return Math.round(val).toLocaleString("en-US");
+}
+
+function pluralize(count: number, singular: string, plural: string): string {
+  return `${formatInt(count)} ${count === 1 ? singular : plural}`;
 }
 
 export function OperatorWeightsChart() {
@@ -103,10 +133,13 @@ export function OperatorWeightsChart() {
   const snapshots = useWorkbenchStore((s) => s.snapshots);
   const config = useWorkbenchStore((s) => s.config);
   const theme = useWorkbenchStore((s) => s.theme);
+  const uiMode = useWorkbenchStore((s) => s.uiMode);
 
   const [filter, setFilter] = useState<OperatorFilter>("all");
   const [sortCol, setSortCol] = useState<SortColumn>("bestFound");
   const [sortDir, setSortDir] = useState<SortDirection>("desc");
+  const [pinnedSeries, setPinnedSeries] = useState<string | null>(null);
+  const [hoveredSeries, setHoveredSeries] = useState<string | null>(null);
 
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const chartInstanceRef = useRef<echarts.ECharts | null>(null);
@@ -163,15 +196,6 @@ export function OperatorWeightsChart() {
       twpxSnapshotWins,
     );
 
-    const restarts =
-      summary?.restarts ??
-      snapshots.filter(
-        (s) => s.source === "perturbation_restart" || s.source === "tw_px_restart",
-      ).length;
-    const eliteRestarts =
-      summary?.eliteRestarts ??
-      snapshots.filter((s) => s.source === "tw_px_restart").length;
-
     const elitePoolEnabled = initEvent ? initEvent.config.useElitePool : config.useElitePool;
     const elitePoolSize = summary?.elitePoolSize ?? latestTelemetry?.elitePoolSize ?? 0;
 
@@ -180,8 +204,6 @@ export function OperatorWeightsChart() {
       vndCount,
       twpxAttempts,
       twpxImprovements,
-      restarts,
-      eliteRestarts,
       elitePoolEnabled,
       elitePoolSize,
     };
@@ -193,10 +215,6 @@ export function OperatorWeightsChart() {
   );
 
   const operatorRows = useMemo((): OperatorRow[] => {
-    const isDark = theme === "dark";
-    const destroyColors = isDark ? DESTROY_PALETTE_DARK : DESTROY_PALETTE_LIGHT;
-    const repairColors = isDark ? REPAIR_PALETTE_DARK : REPAIR_PALETTE_LIGHT;
-
     const snapshotDestroyWins = new Map<string, number>();
     const snapshotRepairWins = new Map<string, number>();
     for (const snap of snapshots) {
@@ -220,19 +238,22 @@ export function OperatorWeightsChart() {
     }
 
     const rows: OperatorRow[] = [];
+    let paletteIndex = 0;
 
     destroyOpNames.forEach((rawName, idx) => {
       const key = normalizeOpKey(rawName);
       const stat = summaryDestroyMap.get(key);
       const liveWeight = latestTelemetry?.destroyWeights[idx] ?? 1;
       const liveBest = snapshotDestroyWins.get(key) ?? 0;
+      const color = OPERATOR_PALETTE[paletteIndex % OPERATOR_PALETTE.length];
+      paletteIndex += 1;
 
       rows.push({
         id: `destroy-${idx}-${key}`,
         rawName,
         label: formatOpName(rawName),
         kind: "destroy",
-        color: destroyColors[idx % destroyColors.length],
+        color,
         uses: stat ? stat.uses : 0,
         bestFound: stat ? stat.bestFound : liveBest,
         finalWeight: stat ? stat.finalWeight : liveWeight,
@@ -246,13 +267,15 @@ export function OperatorWeightsChart() {
       const stat = summaryRepairMap.get(key);
       const liveWeight = latestTelemetry?.repairWeights[idx] ?? 1;
       const liveBest = snapshotRepairWins.get(key) ?? 0;
+      const color = OPERATOR_PALETTE[paletteIndex % OPERATOR_PALETTE.length];
+      paletteIndex += 1;
 
       rows.push({
         id: `repair-${idx}-${key}`,
         rawName,
         label: formatOpName(rawName),
         kind: "repair",
-        color: repairColors[idx % repairColors.length],
+        color,
         uses: stat ? stat.uses : 0,
         bestFound: stat ? stat.bestFound : liveBest,
         finalWeight: stat ? stat.finalWeight : liveWeight,
@@ -262,7 +285,30 @@ export function OperatorWeightsChart() {
     });
 
     return rows;
-  }, [theme, destroyOpNames, repairOpNames, snapshots, summary, latestTelemetry]);
+  }, [destroyOpNames, repairOpNames, snapshots, summary, latestTelemetry]);
+
+  const topOperator = useMemo(() => {
+    if (operatorRows.length === 0) return null;
+    return operatorRows.reduce<OperatorRow>((best, row) => {
+      if (row.bestFound !== best.bestFound) {
+        return row.bestFound > best.bestFound ? row : best;
+      }
+      return row.finalWeight > best.finalWeight ? row : best;
+    }, operatorRows[0]);
+  }, [operatorRows]);
+
+  const visibleLegendRows = useMemo(
+    () => operatorRows.filter((row) => filter === "all" || row.kind === filter),
+    [operatorRows, filter],
+  );
+
+  const top3VisibleLabels = useMemo(() => {
+    const ranked = visibleLegendRows
+      .slice()
+      .sort((a, b) => b.finalWeight - a.finalWeight)
+      .slice(0, 3);
+    return new Set(ranked.map((r) => r.label));
+  }, [visibleLegendRows]);
 
   const sortedRows = useMemo(() => {
     const list = operatorRows.slice();
@@ -271,6 +317,9 @@ export function OperatorWeightsChart() {
       switch (sortCol) {
         case "name":
           cmp = a.label.localeCompare(b.label);
+          break;
+        case "kind":
+          cmp = a.kind.localeCompare(b.kind);
           break;
         case "uses":
           cmp = a.uses - b.uses;
@@ -290,12 +339,8 @@ export function OperatorWeightsChart() {
     return list;
   }, [operatorRows, sortCol, sortDir]);
 
-  const maxBestFound = useMemo(
-    () => Math.max(1, ...operatorRows.map((r) => r.bestFound)),
-    [operatorRows],
-  );
-  const maxUses = useMemo(
-    () => Math.max(1, ...operatorRows.map((r) => r.uses)),
+  const maxScore = useMemo(
+    () => Math.max(1, ...operatorRows.map((r) => r.totalScore)),
     [operatorRows],
   );
 
@@ -304,7 +349,7 @@ export function OperatorWeightsChart() {
       setSortDir((prev) => (prev === "desc" ? "asc" : "desc"));
     } else {
       setSortCol(col);
-      setSortDir(col === "name" ? "asc" : "desc");
+      setSortDir(col === "name" || col === "kind" ? "asc" : "desc");
     }
   };
 
@@ -350,30 +395,50 @@ export function OperatorWeightsChart() {
     if (!chart || !hasChartTelemetry) return;
 
     const isDark = theme === "dark";
-    const textMuted = isDark ? "#A8A29E" : "#57534E";
-    const textPrimary = isDark ? "#FAFAF9" : "#1C1917";
-    const gridColor = isDark ? "rgba(168, 162, 158, 0.12)" : "rgba(28, 25, 23, 0.08)";
-    const axisColor = isDark ? "#44403C" : "#D6D3D1";
-    const tooltipBg = isDark ? "rgba(25, 24, 23, 0.96)" : "rgba(255, 255, 255, 0.96)";
-    const tooltipBorder = isDark ? "#44403C" : "#D6D3D1";
-    const destroyColors = isDark ? DESTROY_PALETTE_DARK : DESTROY_PALETTE_LIGHT;
-    const repairColors = isDark ? REPAIR_PALETTE_DARK : REPAIR_PALETTE_LIGHT;
+    const textSecondary = isDark ? "#94A3B8" : "#5B6B82";
+    const textPrimary = isDark ? "#E2E8F0" : "#1E293B";
+    const gridColor = "rgba(148,163,184,0.15)";
+    const axisColor = isDark ? "rgba(255,255,255,0.14)" : "#CBD5E1";
+    const tooltipBg = isDark ? "rgba(17, 24, 39, 0.96)" : "rgba(255, 255, 255, 0.96)";
+    const tooltipBorder = isDark ? "rgba(255,255,255,0.14)" : "#CBD5E1";
+
+    const activeFocus = hoveredSeries ?? pinnedSeries;
+
+    const getOpacity = (label: string): number => {
+      if (activeFocus !== null) {
+        return label === activeFocus ? 1 : 0.2;
+      }
+      return top3VisibleLabels.has(label) ? 1 : 0.2;
+    };
 
     const series: echarts.SeriesOption[] = [];
 
     if (filter === "destroy" || filter === "all") {
       destroyOpNames.forEach((rawName, idx) => {
-        const color = destroyColors[idx % destroyColors.length];
+        const row = operatorRows.find((r) => r.kind === "destroy" && r.rawName === rawName);
+        const label = row ? row.label : formatOpName(rawName);
+        const color = row ? row.color : OPERATOR_PALETTE[idx % OPERATOR_PALETTE.length];
+        const rawPoints: [number, number][] = decimatedPoints
+          .filter((pt) => idx < pt.destroyWeights.length)
+          .map((pt) => [pt.elapsedMs, pt.destroyWeights[idx]]);
+        const smoothed = applyMovingAverage(rawPoints, MOVING_AVG_WINDOW);
+        const opacity = getOpacity(label);
+
         series.push({
-          name: formatOpName(rawName),
+          name: label,
           type: "line",
           showSymbol: false,
           smooth: false,
-          lineStyle: { width: 1.8, color },
-          itemStyle: { color },
-          data: decimatedPoints
-            .filter((pt) => idx < pt.destroyWeights.length)
-            .map((pt) => [pt.elapsedMs, pt.destroyWeights[idx]]),
+          lineStyle: { width: 1.5, color, opacity },
+          itemStyle: { color, opacity },
+          emphasis: {
+            focus: "series",
+            lineStyle: { width: 2.25, opacity: 1 },
+          },
+          blur: {
+            lineStyle: { opacity: 0.15 },
+          },
+          data: smoothed,
           animation: false,
         });
       });
@@ -381,21 +446,36 @@ export function OperatorWeightsChart() {
 
     if (filter === "repair" || filter === "all") {
       repairOpNames.forEach((rawName, idx) => {
-        const color = repairColors[idx % repairColors.length];
+        const row = operatorRows.find((r) => r.kind === "repair" && r.rawName === rawName);
+        const label = row ? row.label : formatOpName(rawName);
+        const color =
+          row ? row.color : OPERATOR_PALETTE[(destroyOpNames.length + idx) % OPERATOR_PALETTE.length];
+        const rawPoints: [number, number][] = decimatedPoints
+          .filter((pt) => idx < pt.repairWeights.length)
+          .map((pt) => [pt.elapsedMs, pt.repairWeights[idx]]);
+        const smoothed = applyMovingAverage(rawPoints, MOVING_AVG_WINDOW);
+        const opacity = getOpacity(label);
+
         series.push({
-          name: formatOpName(rawName),
+          name: label,
           type: "line",
           showSymbol: false,
           smooth: false,
           lineStyle: {
-            width: 1.8,
+            width: 1.5,
             type: filter === "all" ? "dashed" : "solid",
             color,
+            opacity,
           },
-          itemStyle: { color },
-          data: decimatedPoints
-            .filter((pt) => idx < pt.repairWeights.length)
-            .map((pt) => [pt.elapsedMs, pt.repairWeights[idx]]),
+          itemStyle: { color, opacity },
+          emphasis: {
+            focus: "series",
+            lineStyle: { width: 2.25, opacity: 1 },
+          },
+          blur: {
+            lineStyle: { opacity: 0.15 },
+          },
+          data: smoothed,
           animation: false,
         });
       });
@@ -406,9 +486,10 @@ export function OperatorWeightsChart() {
       animation: false,
       grid: {
         top: 12,
-        left: 38,
+        left: 12,
         right: 12,
-        bottom: 26,
+        bottom: 24,
+        containLabel: true,
       },
       tooltip: {
         trigger: "axis",
@@ -418,8 +499,8 @@ export function OperatorWeightsChart() {
         borderWidth: 1,
         textStyle: {
           color: textPrimary,
-          fontSize: 11,
-          fontFamily: "var(--font-jetbrains-mono), ui-monospace, monospace",
+          fontSize: 12,
+          fontFamily: SANS_FONT,
         },
         formatter: (params: unknown) => {
           const list = Array.isArray(params) ? params : [];
@@ -428,7 +509,7 @@ export function OperatorWeightsChart() {
           const ms = Array.isArray(first.value) ? first.value[0] : 0;
           const lines = [
             `<div style="font-variant-numeric:tabular-nums;line-height:1.45;">`,
-            `<div style="color:${textMuted};margin-bottom:2px;">t = ${formatMs(ms)}</div>`,
+            `<div style="color:${textSecondary};margin-bottom:2px;">t = ${formatMs(ms)}</div>`,
           ];
           for (const item of list) {
             const p = item as {
@@ -450,13 +531,13 @@ export function OperatorWeightsChart() {
         axisLine: { lineStyle: { color: axisColor } },
         axisTick: { lineStyle: { color: axisColor } },
         axisLabel: {
-          color: textMuted,
-          fontSize: 11,
-          fontFamily: "var(--font-jetbrains-mono), ui-monospace, monospace",
+          color: textSecondary,
+          fontSize: 12,
+          fontFamily: SANS_FONT,
           formatter: (val: number) =>
             val >= 1000 ? `${(val / 1000).toFixed(1)}s` : `${Math.round(val)}ms`,
         },
-        splitLine: { lineStyle: { color: gridColor } },
+        splitLine: { show: false },
       },
       yAxis: {
         type: "value",
@@ -464,30 +545,48 @@ export function OperatorWeightsChart() {
         axisLine: { show: false },
         axisTick: { show: false },
         axisLabel: {
-          color: textMuted,
-          fontSize: 11,
-          fontFamily: "var(--font-jetbrains-mono), ui-monospace, monospace",
+          color: textSecondary,
+          fontSize: 12,
+          fontFamily: SANS_FONT,
           formatter: (val: number) => val.toFixed(1),
         },
-        splitLine: { lineStyle: { color: gridColor } },
+        splitLine: {
+          show: true,
+          lineStyle: { color: gridColor },
+        },
       },
       series,
     };
 
     chart.setOption(option, true);
-  }, [hasChartTelemetry, theme, filter, destroyOpNames, repairOpNames, decimatedPoints]);
+  }, [
+    hasChartTelemetry,
+    theme,
+    filter,
+    destroyOpNames,
+    repairOpNames,
+    operatorRows,
+    decimatedPoints,
+    top3VisibleLabels,
+    pinnedSeries,
+    hoveredSeries,
+  ]);
 
   if (isHeuristicOnly) {
     return (
-      <div className="flex h-full flex-col items-center justify-center px-5 py-10 text-center">
-        <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
+      <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 py-12 text-center shadow-[var(--shadow-xs)]">
+        <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-muted)]">
           <SlidersHorizontal className="h-5 w-5" />
         </div>
-        <p className="text-xs font-medium text-[var(--text-primary)]">
-          Operator telemetry is available for ALNS runs
+        <p className="text-[15px] font-semibold text-[var(--text-primary)]">
+          {uiMode === "simple"
+            ? "Strategy insights require Full Optimization"
+            : "Operator telemetry is available for ALNS runs"}
         </p>
-        <p className="mt-1 max-w-[240px] text-[11px] leading-relaxed text-[var(--text-muted)]">
-          Switch the solver mode to ALNS to inspect adaptive destroy/repair weights, TW-PX intensification, and operator scorecards.
+        <p className="mt-1 max-w-[300px] text-[13px] leading-relaxed text-[var(--text-secondary)]">
+          {uiMode === "simple"
+            ? "Switch the solver mode from Fast Heuristic to Full Optimization to inspect which route-editing strategies found the best improvements."
+            : "Switch the solver mode to ALNS to inspect adaptive destroy/repair weights, TW-PX intensification, and operator scorecards."}
         </p>
       </div>
     );
@@ -495,15 +594,17 @@ export function OperatorWeightsChart() {
 
   if (!hasAlnsData) {
     return (
-      <div className="flex h-full flex-col items-center justify-center px-5 py-10 text-center">
-        <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
+      <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 py-12 text-center shadow-[var(--shadow-xs)]">
+        <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-muted)]">
           <SlidersHorizontal className="h-5 w-5" />
         </div>
-        <p className="text-xs font-medium text-[var(--text-primary)]">
-          No operator telemetry yet
+        <p className="text-[15px] font-semibold text-[var(--text-primary)]">
+          {uiMode === "simple" ? "No strategy insights yet" : "No operator telemetry yet"}
         </p>
-        <p className="mt-1 max-w-[240px] text-[11px] leading-relaxed text-[var(--text-muted)]">
-          Start an ALNS solve to track live adaptive weights, elite pool restarts, and operator contributions.
+        <p className="mt-1 max-w-[300px] text-[13px] leading-relaxed text-[var(--text-secondary)]">
+          {uiMode === "simple"
+            ? "Run the solver to see which route-editing strategies discovered the biggest travel cost savings."
+            : "Start an ALNS solve to track live adaptive weights, elite pool restarts, and operator contributions."}
         </p>
       </div>
     );
@@ -511,90 +612,114 @@ export function OperatorWeightsChart() {
 
   const renderSortIcon = (col: SortColumn) => {
     if (sortCol !== col) {
-      return <ArrowUpDown className="h-2.5 w-2.5 opacity-40" />;
+      return <ArrowUpDown className="h-3 w-3 opacity-40" />;
     }
     return sortDir === "desc" ? (
-      <ArrowDown className="h-2.5 w-2.5 text-[var(--accent-brand)]" />
+      <ArrowDown className="h-3 w-3 text-[var(--accent)]" />
     ) : (
-      <ArrowUp className="h-2.5 w-2.5 text-[var(--accent-brand)]" />
+      <ArrowUp className="h-3 w-3 text-[var(--accent)]" />
     );
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto">
+    <div className="flex flex-col gap-4">
       {/* Adaptive weights disabled inline note */}
       {adaptiveWeightsDisabled && (
-        <div className="flex items-center gap-1.5 border-b border-[var(--status-tight)]/35 bg-[var(--status-tight-bg)] px-2.5 py-1.5 text-xs text-[var(--status-tight)]">
+        <div className="flex items-center gap-2 rounded-lg bg-[var(--warning-soft-bg)] px-3 py-2 text-xs text-[var(--warning-soft-text)]">
           <Info className="h-3.5 w-3.5 shrink-0" />
-          <span>Adaptive weights disabled — uniform weights active</span>
+          <span>
+            {uiMode === "simple"
+              ? "Auto-balancing disabled — all strategies weighted equally."
+              : "Adaptive weights disabled — uniform weights active."}
+          </span>
         </div>
       )}
 
-      {/* Intensification & ElitePool Summary Strip */}
-      <div className="grid grid-cols-2 gap-1.5 border-b border-[var(--border-subtle)] p-2.5">
-        <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5">
-          <div className="flex items-center gap-1 text-xs text-[var(--text-muted)]">
-            <Zap className="h-3 w-3 text-[var(--diff-added)]" />
-            <span>4-VND</span>
+      {/* Section 1: 4 Summary Tiles in one row */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-xs)]">
+          <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+            <Zap className="h-3.5 w-3.5 text-[var(--info-soft-text)]" />
+            <span>{uiMode === "simple" ? "Local Polish" : "4-VND"}</span>
           </div>
-          <div className="mt-0.5 font-mono-tabular text-xs font-semibold text-[var(--text-primary)]">
-            {stripMetrics.vndEnabled ? `${formatInt(stripMetrics.vndCount)} wins` : "Off"}
+          <div className="mt-1.5 text-base font-semibold tabular-nums text-[var(--text-primary)]">
+            {stripMetrics.vndEnabled ? pluralize(stripMetrics.vndCount, "win", "wins") : "Off"}
           </div>
         </div>
 
-        <div className="rounded-md border border-violet-600/35 bg-violet-50 px-2 py-1.5 [data-theme=dark]_&:border-violet-400/35 [data-theme=dark]_&:bg-violet-950/50">
-          <div className="flex items-center gap-1 text-xs text-violet-800 [data-theme=dark]_&:text-violet-300">
-            <Sparkles className="h-3 w-3" />
-            <span>TW-PX</span>
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-xs)]">
+          <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+            <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <span>{uiMode === "simple" ? "Route Combine" : "TW-PX"}</span>
           </div>
-          <div className="mt-0.5 font-mono-tabular text-xs font-semibold text-violet-900 [data-theme=dark]_&:text-violet-200">
+          <div className="mt-1.5 text-base font-semibold tabular-nums text-[var(--text-primary)]">
             {formatInt(stripMetrics.twpxImprovements)} / {formatInt(stripMetrics.twpxAttempts)}
           </div>
         </div>
 
-        <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5">
-          <div className="flex items-center gap-1 text-xs text-[var(--text-muted)]">
-            <RefreshCw className="h-3 w-3 text-[var(--status-tight)]" />
-            <span>Restarts</span>
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-xs)]">
+          <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+            <Layers className="h-3.5 w-3.5 text-[var(--success-soft-text)]" />
+            <span>{uiMode === "simple" ? "Saved Routes" : "Elite Pool"}</span>
           </div>
-          <div className="mt-0.5 font-mono-tabular text-xs font-semibold text-[var(--text-primary)]">
-            {formatInt(stripMetrics.eliteRestarts)} / {formatInt(stripMetrics.restarts)}
-            <span className="ml-1 text-xs font-normal text-[var(--text-muted)]">elite</span>
+          <div className="mt-1.5 text-base font-semibold tabular-nums text-[var(--text-primary)]">
+            {stripMetrics.elitePoolEnabled ? formatInt(stripMetrics.elitePoolSize) : "Off"}
           </div>
         </div>
 
-        <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5">
-          <div className="flex items-center gap-1 text-xs text-[var(--text-muted)]">
-            <Layers className="h-3 w-3 text-[var(--status-feasible)]" />
-            <span>Elite Pool</span>
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-xs)]">
+          <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+            <Trophy className="h-3.5 w-3.5 text-[var(--warning-soft-text)]" />
+            <span>{uiMode === "simple" ? "Top Strategy" : "Top Operator"}</span>
           </div>
-          <div className="mt-0.5 font-mono-tabular text-xs font-semibold text-[var(--text-primary)]">
-            {stripMetrics.elitePoolEnabled ? formatInt(stripMetrics.elitePoolSize) : "Off"}
+          <div className="mt-1.5 flex items-baseline gap-1.5 truncate text-base font-semibold tabular-nums text-[var(--text-primary)]">
+            <span className="truncate">{topOperator ? topOperator.label : "—"}</span>
+            {topOperator && (
+              <span className="shrink-0 text-xs font-medium text-[var(--text-secondary)]">
+                ({pluralize(topOperator.bestFound, "win", "wins")})
+              </span>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Adaptive Weight Time-Series Section */}
-      <div className="border-b border-[var(--border-subtle)]">
-        <div className="flex items-center justify-between gap-2 px-2.5 py-2">
-          <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
-            Weight Evolution
-          </span>
-          <div className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
+      {/* Section 2: Weight Evolution Card */}
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-xs)]">
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
+              {uiMode === "simple" ? "Strategy Priority" : "Weight Evolution"}
+            </h3>
+            <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
+              5-point moving average; top 3 by final weight highlighted. Click any legend item to
+              focus.
+            </p>
+          </div>
+
+          <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-0.5 text-xs">
             {(
               [
-                { id: "destroy", label: `Destroy (${destroyOpNames.length})` },
-                { id: "repair", label: `Repair (${repairOpNames.length})` },
+                {
+                  id: "destroy",
+                  label: `${uiMode === "simple" ? "Remove" : "Destroy"} (${destroyOpNames.length})`,
+                },
+                {
+                  id: "repair",
+                  label: `${uiMode === "simple" ? "Re-insert" : "Repair"} (${repairOpNames.length})`,
+                },
                 { id: "all", label: `All (${destroyOpNames.length + repairOpNames.length})` },
               ] as const
             ).map((opt) => (
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setFilter(opt.id)}
-                className={`rounded px-1.5 py-0.5 font-medium transition-colors ${
+                onClick={() => {
+                  setFilter(opt.id);
+                  setPinnedSeries(null);
+                }}
+                className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                   filter === opt.id
-                    ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)]"
+                    ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -605,191 +730,199 @@ export function OperatorWeightsChart() {
         </div>
 
         {hasChartTelemetry ? (
-          <div className="h-[185px] w-full px-1 pb-1">
+          <div className="h-[240px] w-full">
             <div ref={chartContainerRef} className="h-full w-full" />
           </div>
         ) : (
-          <div className="flex h-[120px] items-center justify-center px-3 text-center text-xs text-[var(--text-muted)]">
+          <div className="flex h-[240px] items-center justify-center text-center text-xs text-[var(--text-secondary)]">
             Waiting for telemetry ticks...
           </div>
         )}
 
-        {/* Compact color legend */}
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 bg-[var(--bg-elevated)]/50 px-2.5 py-1.5 text-xs text-[var(--text-muted)]">
-          {operatorRows
-            .filter((row) => filter === "all" || row.kind === filter)
-            .map((row) => (
-              <span key={row.id} className="inline-flex items-center gap-1">
+        {/* Interactive Legend */}
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+          {visibleLegendRows.map((row) => {
+            const isPinned = pinnedSeries === row.label;
+            const isHighlighted =
+              hoveredSeries !== null
+                ? hoveredSeries === row.label
+                : pinnedSeries !== null
+                  ? isPinned
+                  : top3VisibleLabels.has(row.label);
+
+            return (
+              <button
+                key={row.id}
+                type="button"
+                onClick={() =>
+                  setPinnedSeries((prev) => (prev === row.label ? null : row.label))
+                }
+                onMouseEnter={() => setHoveredSeries(row.label)}
+                onMouseLeave={() => setHoveredSeries(null)}
+                aria-pressed={isPinned}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-all ${
+                  isPinned
+                    ? "border-[var(--border-strong)] bg-[var(--bg-surface-muted)] font-medium text-[var(--text-primary)]"
+                    : "border-transparent hover:bg-[var(--bg-hover)]"
+                } ${isHighlighted ? "opacity-100 text-[var(--text-primary)]" : "opacity-45 text-[var(--text-secondary)]"}`}
+              >
                 <span
-                  className="h-2 w-2 rounded-full"
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: row.color }}
                 />
                 <span>{row.label}</span>
-              </span>
-            ))}
-        </div>
-      </div>
-
-      {/* Contribution Bars + Sortable Scorecard */}
-      <div className="flex flex-col">
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-2.5 py-1.5">
-          <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
-            Operator Scorecard
-          </span>
-          <span className="text-xs text-[var(--text-muted)]">
-            {summary ? "Final" : "Live est."}
-          </span>
-        </div>
-
-        {/* Compact Horizontal Contribution Indicators */}
-        <div className="space-y-1.5 border-b border-[var(--border-subtle)] px-2.5 py-2">
-          {operatorRows.map((row) => {
-            const bestPct = Math.min(100, (row.bestFound / maxBestFound) * 100);
-            const usesPct = Math.min(100, (row.uses / maxUses) * 100);
-            const isDisabled = summary !== null && row.uses === 0;
-
-            return (
-              <div key={`bar-${row.id}`} className="space-y-0.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="inline-flex items-center gap-1.5 truncate text-[var(--text-primary)]">
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: row.color }}
-                    />
-                    <span className="truncate font-medium">{row.label}</span>
-                    <span className="text-[11px] uppercase text-[var(--text-muted)]">
-                      {row.kind === "destroy" ? "D" : "R"}
-                    </span>
-                  </span>
-                  <span className="shrink-0 font-mono-tabular text-[var(--text-muted)]">
-                    {isDisabled
-                      ? "Disabled"
-                      : `${formatInt(row.bestFound)} best · ${formatInt(row.uses)} uses`}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-1">
-                  <div className="h-1.5 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
-                    <div
-                      className="h-full rounded-full transition-all"
-                      style={{
-                        width: `${isDisabled ? 0 : bestPct}%`,
-                        backgroundColor: row.color,
-                      }}
-                    />
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
-                    <div
-                      className="h-full rounded-full opacity-55 transition-all"
-                      style={{
-                        width: `${isDisabled ? 0 : usesPct}%`,
-                        backgroundColor: row.color,
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
+              </button>
             );
           })}
         </div>
+      </div>
 
-        {/* Sortable Table */}
-        <div className="overflow-x-auto">
+      {/* Section 3: ONE Merged Operators Table Card */}
+      <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-xs)]">
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
+          <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
+            {uiMode === "simple" ? "Strategy Scorecard" : "Operators"}
+          </h3>
+          <span className="text-xs text-[var(--text-secondary)]">
+            {summary ? "Final" : "Live estimate"}
+          </span>
+        </div>
+
+        <div className="max-h-[340px] overflow-auto pb-12">
           <table className="w-full border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 text-xs font-medium text-[var(--text-muted)]">
-                <th className="px-2 py-1.5">
+            <thead className="sticky top-0 z-10 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-xs font-medium text-[var(--text-secondary)]">
+              <tr>
+                <th className="px-5 py-2.5 font-medium">
                   <button
                     type="button"
                     onClick={() => handleSort("name")}
-                    className="inline-flex items-center gap-1 hover:text-[var(--text-primary)]"
+                    className="inline-flex cursor-pointer items-center gap-1 hover:text-[var(--text-primary)]"
                   >
-                    Operator {renderSortIcon("name")}
+                    {uiMode === "simple" ? "Strategy" : "Operator"} {renderSortIcon("name")}
                   </button>
                 </th>
-                <th className="px-1.5 py-1.5 text-right">
+                <th className="px-3 py-2.5 font-medium">
+                  <button
+                    type="button"
+                    onClick={() => handleSort("kind")}
+                    className="inline-flex cursor-pointer items-center gap-1 hover:text-[var(--text-primary)]"
+                  >
+                    Type {renderSortIcon("kind")}
+                  </button>
+                </th>
+                <th className="px-3 py-2.5 text-right font-medium">
                   <button
                     type="button"
                     onClick={() => handleSort("uses")}
-                    className="inline-flex items-center justify-end gap-0.5 hover:text-[var(--text-primary)]"
+                    className="inline-flex cursor-pointer items-center justify-end gap-1 hover:text-[var(--text-primary)]"
                   >
                     Uses {renderSortIcon("uses")}
                   </button>
                 </th>
-                <th className="px-1.5 py-1.5 text-right">
+                <th className="px-3 py-2.5 text-right font-medium">
                   <button
                     type="button"
                     onClick={() => handleSort("bestFound")}
-                    className="inline-flex items-center justify-end gap-0.5 hover:text-[var(--text-primary)]"
+                    className="inline-flex cursor-pointer items-center justify-end gap-1 hover:text-[var(--text-primary)]"
                   >
                     Best {renderSortIcon("bestFound")}
                   </button>
                 </th>
-                <th className="px-1.5 py-1.5 text-right">
+                <th className="px-3 py-2.5 text-right font-medium">
                   <button
                     type="button"
                     onClick={() => handleSort("finalWeight")}
-                    className="inline-flex items-center justify-end gap-0.5 hover:text-[var(--text-primary)]"
+                    className="inline-flex cursor-pointer items-center justify-end gap-1 hover:text-[var(--text-primary)]"
                   >
                     Weight {renderSortIcon("finalWeight")}
                   </button>
                 </th>
-                <th className="px-2 py-1.5 text-right">
+                <th className="px-5 py-2.5 text-right font-medium">
                   <button
                     type="button"
                     onClick={() => handleSort("totalScore")}
-                    className="inline-flex items-center justify-end gap-0.5 hover:text-[var(--text-primary)]"
+                    className="inline-flex cursor-pointer items-center justify-end gap-1 hover:text-[var(--text-primary)]"
                   >
                     Score {renderSortIcon("totalScore")}
                   </button>
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)]/60 font-mono-tabular">
+            <tbody className="divide-y divide-[var(--border-row)]">
               {sortedRows.map((row) => {
                 const isDisabled = summary !== null && row.uses === 0;
                 const avgScore = row.uses > 0 ? row.totalScore / row.uses : 0;
+                const scorePct = isDisabled
+                  ? 0
+                  : Math.min(100, (row.totalScore / maxScore) * 100);
 
                 return (
                   <tr
                     key={row.id}
-                    className={`transition-colors hover:bg-[var(--bg-hover)]/40 ${
+                    onMouseEnter={() => setHoveredSeries(row.label)}
+                    onMouseLeave={() => setHoveredSeries(null)}
+                    className={`transition-colors hover:bg-[var(--bg-hover)] ${
                       isDisabled ? "opacity-60" : ""
                     }`}
                   >
-                    <td className="px-2 py-1.5 font-sans">
-                      <div className="flex items-center gap-1.5">
+                    <td className="px-5 py-2.5">
+                      <div className="flex items-center gap-2">
                         <span
-                          className="h-2 w-2 shrink-0 rounded-full"
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
                           style={{ backgroundColor: row.color }}
                         />
                         <span className="truncate font-medium text-[var(--text-primary)]">
                           {row.label}
                         </span>
                         {isDisabled && (
-                          <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
+                          <span className="rounded-md bg-[var(--neutral-soft-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--neutral-soft-text)]">
                             Disabled
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="px-1.5 py-1.5 text-right text-[var(--text-secondary)]">
+                    <td className="px-3 py-2.5">
+                      <span
+                        className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${
+                          row.kind === "destroy"
+                            ? "bg-[var(--warning-soft-bg)] text-[var(--warning-soft-text)]"
+                            : "bg-[var(--info-soft-bg)] text-[var(--info-soft-text)]"
+                        }`}
+                      >
+                        {row.kind === "destroy" ? "Destroy" : "Repair"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-[var(--text-secondary)]">
                       {row.hasLiveUses ? formatInt(row.uses) : "—"}
                     </td>
-                    <td className="px-1.5 py-1.5 text-right font-semibold text-[var(--text-primary)]">
+                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-[var(--text-primary)]">
                       {formatInt(row.bestFound)}
                     </td>
-                    <td className="px-1.5 py-1.5 text-right text-[var(--text-secondary)]">
+                    <td className="px-3 py-2.5 text-right tabular-nums text-[var(--text-secondary)]">
                       {row.finalWeight.toFixed(2)}
                     </td>
                     <td
-                      className="px-2 py-1.5 text-right text-[var(--text-secondary)]"
+                      className="px-5 py-2.5 text-right tabular-nums text-[var(--text-secondary)]"
                       title={
                         row.uses > 0
                           ? `Avg score/use: ${avgScore.toFixed(2)}`
                           : "No uses recorded"
                       }
                     >
-                      {row.hasLiveUses ? formatInt(row.totalScore) : "—"}
+                      <div className="inline-flex items-center justify-end gap-2.5">
+                        <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-[var(--bg-surface-muted)] sm:block">
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{
+                              width: `${scorePct}%`,
+                              backgroundColor: row.color,
+                            }}
+                          />
+                        </div>
+                        <span className="min-w-[36px] text-right font-medium text-[var(--text-primary)]">
+                          {row.hasLiveUses ? formatInt(row.totalScore) : "—"}
+                        </span>
+                      </div>
                     </td>
                   </tr>
                 );

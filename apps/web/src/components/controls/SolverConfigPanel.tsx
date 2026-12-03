@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Dices, RotateCcw, Sliders } from "lucide-react";
 import type { SolverConfig } from "@tsptw/shared";
+import { Checkbox } from "@/components/ui/primitives";
 import { useWorkbenchStore } from "../../store/workbench-store";
 
 const TIME_CHIPS = [2, 5, 10, 20] as const;
@@ -94,18 +95,18 @@ export function SolverConfigPanel() {
   };
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto p-3 text-xs text-[var(--text-primary)]">
+    <div className="flex h-full flex-col overflow-y-auto p-3 pb-12 text-xs text-[var(--text-primary)]">
       <div className="space-y-4">
         <section>
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <span className="text-xs font-medium text-[var(--text-secondary)]">
               Solver Engine
             </span>
-            <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
+            <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
               {config.solver === "alns" ? "ALNS v2" : "Constructive"}
             </span>
           </div>
-          <div className="grid grid-cols-2 rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-0.5">
+          <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5">
             {(["alns", "heuristic"] as const).map((mode) => {
               const active = config.solver === mode;
               return (
@@ -113,13 +114,16 @@ export function SolverConfigPanel() {
                   key={mode}
                   type="button"
                   onClick={() => updateConfig({ solver: mode })}
-                  className={`rounded py-1.5 text-xs font-medium transition-colors ${
+                  className={`flex items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs font-medium transition-colors ${
                     active
-                      ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)] shadow-sm"
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                      : "border-transparent bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
-                  {mode === "alns" ? "ALNS" : "Heuristic"}
+                  {active && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                  )}
+                  <span>{mode === "alns" ? "ALNS" : "Heuristic"}</span>
                 </button>
               );
             })}
@@ -130,7 +134,7 @@ export function SolverConfigPanel() {
           <div className="mb-1.5 flex items-center justify-between">
             <label
               htmlFor="tsptw-time-limit"
-              className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+              className="text-xs font-medium text-[var(--text-secondary)]"
             >
               Time Limit (sec)
             </label>
@@ -143,9 +147,9 @@ export function SolverConfigPanel() {
                 step={1}
                 value={config.timeLimitSec}
                 onChange={(e) => setTimeLimit(Number(e.target.value))}
-                className="font-mono-tabular w-14 rounded border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-right text-xs text-[var(--text-primary)] focus:border-[var(--accent-brand)] focus:outline-none"
+                className="font-mono-tabular w-14 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-1 text-right text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
               />
-              <span className="text-[11px] text-[var(--text-muted)]">s</span>
+              <span className="text-xs text-[var(--text-secondary)]">s</span>
             </div>
           </div>
 
@@ -157,10 +161,10 @@ export function SolverConfigPanel() {
             value={Math.min(60, Math.max(1, config.timeLimitSec))}
             onChange={(e) => setTimeLimit(Number(e.target.value))}
             aria-label="Time limit in seconds"
-            className="w-full accent-[var(--accent-brand)]"
+            className="w-full accent-[var(--accent)]"
           />
 
-          <div className="mt-1.5 flex items-center gap-1.5">
+          <div className="mt-2 grid grid-cols-4 gap-1.5">
             {TIME_CHIPS.map((sec) => {
               const active = config.timeLimitSec === sec;
               return (
@@ -168,10 +172,10 @@ export function SolverConfigPanel() {
                   key={sec}
                   type="button"
                   onClick={() => setTimeLimit(sec)}
-                  className={`font-mono-tabular flex-1 rounded border py-1 text-xs transition-colors ${
+                  className={`font-mono-tabular flex h-8 items-center justify-center rounded-lg border text-xs transition-colors ${
                     active
-                      ? "border-[var(--accent-brand)] bg-[var(--accent-soft-bg)] font-medium text-[var(--accent-soft-text)]"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                      ? "border-[var(--border-accent)] bg-[var(--accent-soft-bg)] font-medium text-[var(--accent-soft-text)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   {sec}s
@@ -184,7 +188,7 @@ export function SolverConfigPanel() {
         <section>
           <label
             htmlFor="tsptw-seed"
-            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+            className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
           >
             Random Seed
           </label>
@@ -197,15 +201,15 @@ export function SolverConfigPanel() {
               step={1}
               value={config.seed}
               onChange={(e) => setSeed(Number(e.target.value))}
-              className="font-mono-tabular flex-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-brand)] focus:outline-none"
+              className="font-mono-tabular h-8 flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
             />
             <button
               type="button"
               onClick={randomizeSeed}
               title="Randomize seed"
-              className="flex items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              className="flex h-8 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
             >
-              <Dices className="h-3.5 w-3.5" />
+              <Dices className="h-3.5 w-3.5" strokeWidth={1.5} />
               <span>Roll</span>
             </button>
           </div>
@@ -213,55 +217,73 @@ export function SolverConfigPanel() {
 
         <section className={isHeuristic ? "opacity-55" : ""}>
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <span className="text-xs font-medium text-[var(--text-secondary)]">
               ALNS Core Modules
             </span>
             {isHeuristic && (
-              <span className="text-xs text-[var(--text-muted)]">ALNS only</span>
+              <span className="text-xs text-[var(--text-secondary)]">ALNS only</span>
             )}
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             {CORE_TOGGLES.map((item) => {
               const checked = Boolean(config[item.key]);
               return (
-                <label
+                <div
                   key={item.key}
-                  className="flex cursor-pointer items-start justify-between gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 transition-colors hover:border-[var(--border-strong)]"
+                  onClick={() => {
+                    if (!isHeuristic) toggleFlag(item.key, !checked);
+                  }}
+                  role="switch"
+                  aria-checked={checked}
+                  aria-disabled={isHeuristic}
+                  tabIndex={isHeuristic ? -1 : 0}
+                  onKeyDown={(e) => {
+                    if ((e.key === "Enter" || e.key === " ") && !isHeuristic) {
+                      e.preventDefault();
+                      toggleFlag(item.key, !checked);
+                    }
+                  }}
+                  className="flex cursor-pointer items-start justify-between gap-2.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 transition-colors hover:border-[var(--border-strong)]"
                 >
                   <div className="min-w-0">
                     <div className="font-medium text-[var(--text-primary)]">{item.label}</div>
-                    <div className="mt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">
+                    <div className="mt-0.5 text-xs leading-snug text-[var(--text-secondary)]">
                       {item.description}
                     </div>
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={isHeuristic}
-                    onChange={(e) => toggleFlag(item.key, e.target.checked)}
-                    className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded accent-[var(--accent-brand)] disabled:cursor-not-allowed"
-                  />
-                </label>
+                  <span
+                    aria-hidden="true"
+                    className={`relative mt-0.5 inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                      checked ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3 w-3 rounded-full bg-white shadow-xs transition-transform ${
+                        checked ? "translate-x-3.5" : "translate-x-0.5"
+                      }`}
+                    />
+                  </span>
+                </div>
               );
             })}
           </div>
         </section>
 
-        <section className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+        <section className="overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <button
             type="button"
             onClick={() => setAdvancedOpen((prev) => !prev)}
             aria-expanded={advancedOpen}
-            className="flex w-full items-center justify-between px-2.5 py-2 text-left text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
+            className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
           >
             <span className="flex items-center gap-1.5">
-              <Sliders className="h-3.5 w-3.5 text-[var(--accent-brand)]" />
+              <Sliders className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.5} />
               <span>Advanced Params (7-Operator Portfolio)</span>
             </span>
             {advancedOpen ? (
-              <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+              <ChevronDown className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
             ) : (
-              <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+              <ChevronRight className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
             )}
           </button>
 
@@ -272,7 +294,7 @@ export function SolverConfigPanel() {
               }`}
             >
               <div>
-                <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <div className="mb-1.5 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   <span>Destroy Operators</span>
                   <span className="font-mono-tabular">
                     {enabledDestroyCount}/{DESTROY_OPERATORS.length}
@@ -283,43 +305,46 @@ export function SolverConfigPanel() {
                     const checked = Boolean(config[op.key]);
                     const isLastEnabled = checked && enabledDestroyCount <= 1;
                     return (
-                      <label
+                      <div
                         key={op.key}
                         title={
                           isLastEnabled
                             ? "At least one operator must remain enabled"
                             : undefined
                         }
+                        onClick={() => {
+                          if (isHeuristic || isLastEnabled) return;
+                          toggleFlag(op.key, !checked);
+                        }}
                         className={`flex items-center justify-between rounded px-2 py-1 text-xs ${
-                          isLastEnabled
+                          isHeuristic || isLastEnabled
                             ? "cursor-not-allowed text-[var(--text-secondary)]"
                             : "cursor-pointer text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                         }`}
                       >
                         <span>{op.label}</span>
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={checked}
                           disabled={isHeuristic || isLastEnabled}
+                          ariaLabel={op.label}
                           title={
                             isLastEnabled
                               ? "At least one operator must remain enabled"
                               : undefined
                           }
-                          onChange={(e) => {
-                            if (!e.target.checked && enabledDestroyCount <= 1) return;
-                            toggleFlag(op.key, e.target.checked);
+                          onChange={(nextChecked) => {
+                            if (!nextChecked && enabledDestroyCount <= 1) return;
+                            toggleFlag(op.key, nextChecked);
                           }}
-                          className="h-3.5 w-3.5 rounded accent-[var(--accent-brand)] disabled:cursor-not-allowed"
                         />
-                      </label>
+                      </div>
                     );
                   })}
                 </div>
               </div>
 
               <div>
-                <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <div className="mb-1.5 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   <span>Repair Operators</span>
                   <span className="font-mono-tabular">
                     {enabledRepairCount}/{REPAIR_OPERATORS.length}
@@ -330,36 +355,39 @@ export function SolverConfigPanel() {
                     const checked = Boolean(config[op.key]);
                     const isLastEnabled = checked && enabledRepairCount <= 1;
                     return (
-                      <label
+                      <div
                         key={op.key}
                         title={
                           isLastEnabled
                             ? "At least one operator must remain enabled"
                             : undefined
                         }
+                        onClick={() => {
+                          if (isHeuristic || isLastEnabled) return;
+                          toggleFlag(op.key, !checked);
+                        }}
                         className={`flex items-center justify-between rounded px-2 py-1 text-xs ${
-                          isLastEnabled
+                          isHeuristic || isLastEnabled
                             ? "cursor-not-allowed text-[var(--text-secondary)]"
                             : "cursor-pointer text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                         }`}
                       >
                         <span>{op.label}</span>
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={checked}
                           disabled={isHeuristic || isLastEnabled}
+                          ariaLabel={op.label}
                           title={
                             isLastEnabled
                               ? "At least one operator must remain enabled"
                               : undefined
                           }
-                          onChange={(e) => {
-                            if (!e.target.checked && enabledRepairCount <= 1) return;
-                            toggleFlag(op.key, e.target.checked);
+                          onChange={(nextChecked) => {
+                            if (!nextChecked && enabledRepairCount <= 1) return;
+                            toggleFlag(op.key, nextChecked);
                           }}
-                          className="h-3.5 w-3.5 rounded accent-[var(--accent-brand)] disabled:cursor-not-allowed"
                         />
-                      </label>
+                      </div>
                     );
                   })}
                 </div>
@@ -373,10 +401,10 @@ export function SolverConfigPanel() {
         <button
           type="button"
           onClick={resetConfig}
-          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-transparent px-3 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
-          <span>Reset to ALNS v2 Defaults</span>
+          <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
+          <span>Reset to Defaults</span>
         </button>
       </div>
     </div>

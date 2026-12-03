@@ -4,22 +4,33 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation";
 import * as echarts from "echarts";
 import {
+  AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
   ExternalLink,
   GitCompare,
+  Layers,
   Loader2,
   RefreshCw,
   RotateCcw,
+  Search,
   SlidersHorizontal,
   X,
   XCircle,
-  AlertTriangle,
 } from "lucide-react";
 import type { BestSolutionEvent, JobDetail, JobListItem, JobStatus, SolverConfig } from "@tsptw/shared";
+import {
+  Checkbox,
+  PageHeader,
+  PageShell,
+  SelectListbox,
+  ToggleSwitch,
+} from "@/components/ui/primitives";
 import { ApiError, getJob, listJobs } from "../../lib/api-client";
+import { formatReferenceGap, getReferenceTooltip } from "../../lib/ui-labels";
 import { useWorkbenchStore, type LoadedInstance } from "../../store/workbench-store";
 
 export interface RunHistoryPanelProps {
@@ -72,20 +83,81 @@ const CONFIG_DIFF_PARAMS: ConfigDiffParam[] = [
   { key: "useElitePool", label: "Elite Pool", format: (c) => (c.useElitePool ? "ON" : "OFF") },
 ];
 
-function statusBadgeStyle(status: JobStatus): string {
+function parseInstanceDisplay(item: JobListItem): {
+  shortName: string;
+  suiteTag: string | null;
+  groupKey: string;
+} {
+  const rawLabel = item.instanceLabel.trim();
+  const explicitSuite = item.suite?.trim() || null;
+
+  if (explicitSuite && rawLabel.startsWith(`${explicitSuite}/`)) {
+    const shortName = rawLabel.slice(explicitSuite.length + 1);
+    return {
+      shortName: shortName || rawLabel,
+      suiteTag: explicitSuite,
+      groupKey: `${explicitSuite}/${shortName || rawLabel}`,
+    };
+  }
+
+  const slashIdx = rawLabel.indexOf("/");
+  if (slashIdx > 0 && slashIdx < rawLabel.length - 1) {
+    const prefix = rawLabel.slice(0, slashIdx);
+    const shortName = rawLabel.slice(slashIdx + 1);
+    const suiteTag = explicitSuite ?? prefix;
+    return {
+      shortName,
+      suiteTag,
+      groupKey: `${suiteTag}/${shortName}`,
+    };
+  }
+
+  return {
+    shortName: rawLabel,
+    suiteTag: explicitSuite,
+    groupKey: explicitSuite ? `${explicitSuite}/${rawLabel}` : rawLabel,
+  };
+}
+
+function renderStatusDot(status: JobStatus): React.ReactNode {
   switch (status) {
     case "completed":
-      return "bg-[var(--status-feasible-bg)] text-[var(--status-feasible)] border-[var(--status-feasible)]/35";
-    case "infeasible":
-      return "bg-[var(--status-tight-bg)] text-[var(--status-tight)] border-[var(--status-tight)]/35";
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--success)]" />
+          <span>Completed</span>
+        </span>
+      );
+    case "cancelled":
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--warning)]" />
+          <span>Cancelled</span>
+        </span>
+      );
     case "running":
     case "queued":
-      return "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)] border-[var(--accent-brand)]/35";
-    case "cancelled":
-      return "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-strong)]";
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+          <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--accent)]" />
+          <span className="capitalize">{status}</span>
+        </span>
+      );
+    case "infeasible":
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--danger)]" />
+          <span>Infeasible</span>
+        </span>
+      );
     case "failed":
     case "timed_out":
-      return "bg-[var(--status-violated-bg)] text-[var(--status-violated)] border-[var(--status-violated)]/35";
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--danger)]" />
+          <span>{status === "timed_out" ? "Timed out" : "Failed"}</span>
+        </span>
+      );
   }
 }
 
@@ -100,16 +172,59 @@ function formatNumber(val: number | null | undefined): string {
   return val.toLocaleString();
 }
 
-function formatCreatedAt(iso: string): string {
+function formatCreatedAt(iso: string): { label: string; full: string } {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, {
+  if (Number.isNaN(d.getTime())) return { label: iso, full: iso };
+  const full = d.toLocaleString(undefined, {
+    year: "numeric",
     month: "short",
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
   });
+  const diffMs = Date.now() - d.getTime();
+  if (diffMs >= 0 && diffMs < 24 * 60 * 60 * 1000) {
+    const mins = Math.floor(diffMs / 60_000);
+    if (mins < 1) return { label: "Just now", full };
+    if (mins < 60) return { label: `${mins}m ago`, full };
+    const hours = Math.floor(mins / 60);
+    return { label: `${hours}h ago`, full };
+  }
+  const shortDate = d.toLocaleString(undefined, {
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return { label: shortDate, full };
+}
+
+function getGapBadge(gap: ReturnType<typeof formatReferenceGap>): {
+  text: string;
+  className: string;
+} | null {
+  if (!gap) return null;
+  if (Math.abs(gap.gapPct) < 0.05) {
+    return {
+      text: "≈ 0%",
+      className: "bg-[var(--neutral-soft-bg)] text-[var(--neutral-soft-text)]",
+    };
+  }
+  if (gap.tone === "better") {
+    return {
+      text: gap.shortText,
+      className: "bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]",
+    };
+  }
+  return {
+    text: gap.shortText,
+    className: "bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]",
+  };
+}
+
+function pluralizeRuns(count: number): string {
+  return `${count.toLocaleString()} ${count === 1 ? "run" : "runs"}`;
 }
 
 function buildLoadedInstanceFromJob(job: JobDetail): LoadedInstance {
@@ -197,10 +312,10 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
     if (!chart) return;
 
     const isDark = theme === "dark";
-    const textColor = isDark ? "#A8A29E" : "#57534E";
-    const gridBorder = isDark ? "#2E2D2B" : "#E7E5E4";
-    const tooltipBg = isDark ? "#191817" : "#FFFFFF";
-    const tooltipBorder = isDark ? "#44403C" : "#D6D3D1";
+    const textColor = isDark ? "#94A3B8" : "#475569";
+    const gridBorder = isDark ? "#1E293B" : "#E2E8F0";
+    const tooltipBg = isDark ? "#111827" : "#FFFFFF";
+    const tooltipBorder = isDark ? "#475569" : "#CBD5E1";
 
     let hasNonPositiveCost = false;
 
@@ -245,7 +360,8 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
       };
     });
 
-    const effectiveYAxisType = yAxisScale === "log" && !hasNonPositiveCost ? "log" : yAxisScale === "log" ? "log" : "value";
+    const effectiveYAxisType =
+      yAxisScale === "log" && !hasNonPositiveCost ? "log" : yAxisScale === "log" ? "log" : "value";
 
     const option: echarts.EChartsOption = {
       animation: false,
@@ -254,12 +370,12 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
         trigger: "axis",
         backgroundColor: tooltipBg,
         borderColor: tooltipBorder,
-        textStyle: { color: isDark ? "#FAFAF9" : "#1C1917", fontSize: 12 },
+        textStyle: { color: isDark ? "#F8FAFC" : "#0F172A", fontSize: 12 },
       },
       legend: {
         top: 0,
         left: 0,
-        textStyle: { color: textColor, fontSize: 11 },
+        textStyle: { color: textColor, fontSize: 12 },
       },
       grid: {
         top: 38,
@@ -272,8 +388,8 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
         name: "Elapsed (ms)",
         nameLocation: "middle",
         nameGap: 22,
-        nameTextStyle: { color: textColor, fontSize: 11 },
-        axisLabel: { color: textColor, fontSize: 11 },
+        nameTextStyle: { color: textColor, fontSize: 12 },
+        axisLabel: { color: textColor, fontSize: 12 },
         axisLine: { lineStyle: { color: gridBorder } },
         splitLine: { lineStyle: { color: gridBorder, type: "dashed" } },
       },
@@ -281,8 +397,8 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
         type: effectiveYAxisType,
         scale: true,
         name: "Best Cost",
-        nameTextStyle: { color: textColor, fontSize: 11 },
-        axisLabel: { color: textColor, fontSize: 11 },
+        nameTextStyle: { color: textColor, fontSize: 12 },
+        axisLabel: { color: textColor, fontSize: 12 },
         axisLine: { lineStyle: { color: gridBorder } },
         splitLine: { lineStyle: { color: gridBorder, type: "dashed" } },
       },
@@ -299,13 +415,13 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
       aria-modal="true"
       aria-label="Multi-Run Comparison View"
     >
-      <div className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-workbench)] shadow-2xl">
+      <div className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <GitCompare className="h-4 w-4 text-[var(--accent-brand)]" />
+            <GitCompare className="h-4 w-4 text-[var(--accent)]" />
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              Multi-Run Comparison ({jobs.length} runs)
+              Multi-Run Comparison ({pluralizeRuns(jobs.length)})
             </h2>
           </div>
           <button
@@ -321,15 +437,15 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
           {/* SolverConfig Diff Strip */}
-          <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
+          <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3.5">
             <div className="mb-2.5 flex items-center gap-2">
-              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-brand)]" />
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent)]" />
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                 SolverConfig Diff Strip
               </h3>
             </div>
             {differingConfigParams.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)]">
+              <p className="text-xs text-[var(--text-tertiary)]">
                 All selected runs share identical solver configuration parameters.
               </p>
             ) : (
@@ -339,18 +455,20 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                     key={param.key}
                     className="rounded-md border border-[var(--status-tight)]/35 bg-[var(--status-tight-bg)] px-3 py-2"
                   >
-                    <div className="text-xs font-medium text-[var(--status-tight)]">{param.label}</div>
+                    <div className="text-xs font-medium text-[var(--status-tight)]">
+                      {param.label}
+                    </div>
                     <div className="mt-1 flex flex-wrap items-center gap-2 font-mono-tabular text-xs">
                       {jobs.map((job, idx) => (
                         <span
                           key={job.id}
-                          className="inline-flex items-center gap-1 rounded bg-[var(--bg-workbench)] px-1.5 py-0.5 text-[var(--text-primary)]"
+                          className="inline-flex items-center gap-1 rounded bg-[var(--bg-surface)] px-1.5 py-0.5 text-[var(--text-primary)]"
                         >
                           <span
                             className="h-2 w-2 rounded-full"
                             style={{ backgroundColor: SERIES_COLORS[idx % SERIES_COLORS.length] }}
                           />
-                          <span className="text-xs text-[var(--text-muted)]">
+                          <span className="text-xs text-[var(--text-tertiary)]">
                             {RUN_LABELS[idx]?.replace("Run ", "")}:
                           </span>
                           <span>{param.format(job.config)}</span>
@@ -364,10 +482,10 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
           </section>
 
           {/* KPI Delta Table */}
-          <section className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+          <section className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-workbench)] text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-xs font-semibold text-[var(--text-secondary)]">
                   <th className="px-3.5 py-2.5 font-semibold">Metric</th>
                   {jobs.map((job, idx) => (
                     <th key={job.id} className="px-3.5 py-2.5 font-semibold">
@@ -379,9 +497,9 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                         <div className="min-w-0">
                           <div className="truncate text-[var(--text-primary)]">
                             {RUN_LABELS[idx] ?? `Run ${idx + 1}`}
-                            {idx === 0 ? " (Baseline)" : ""}
+                            {idx === 0 ? " (Reference)" : ""}
                           </div>
-                          <div className="truncate text-xs font-normal normal-case text-[var(--text-muted)]">
+                          <div className="truncate text-xs font-normal text-[var(--text-tertiary)]">
                             {job.instanceLabel} · N={job.n}
                           </div>
                         </div>
@@ -391,7 +509,6 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)] font-mono-tabular">
-                {/* Travel Cost + Delta */}
                 <tr>
                   <td className="px-3.5 py-2.5 font-sans font-medium text-[var(--text-secondary)]">
                     Travel Cost
@@ -408,9 +525,9 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                           ? "text-[var(--status-feasible)]"
                           : diff > 0
                             ? "text-[var(--status-violated)]"
-                            : "text-[var(--text-muted)]";
+                            : "text-[var(--text-tertiary)]";
                       deltaEl = (
-                        <span className={`ml-2 text-[11px] ${colorClass}`}>
+                        <span className={`ml-2 text-xs ${colorClass}`}>
                           ({sign}
                           {diff.toLocaleString()} / {sign}
                           {pct.toFixed(2)}%)
@@ -426,7 +543,6 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                   })}
                 </tr>
 
-                {/* Completion */}
                 <tr>
                   <td className="px-3.5 py-2.5 font-sans font-medium text-[var(--text-secondary)]">
                     Completion
@@ -438,7 +554,6 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                   ))}
                 </tr>
 
-                {/* Waiting */}
                 <tr>
                   <td className="px-3.5 py-2.5 font-sans font-medium text-[var(--text-secondary)]">
                     Waiting
@@ -450,7 +565,6 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                   ))}
                 </tr>
 
-                {/* Time-to-Best */}
                 <tr>
                   <td className="px-3.5 py-2.5 font-sans font-medium text-[var(--text-secondary)]">
                     Time-to-Best
@@ -462,7 +576,6 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                   ))}
                 </tr>
 
-                {/* Iterations */}
                 <tr>
                   <td className="px-3.5 py-2.5 font-sans font-medium text-[var(--text-secondary)]">
                     Iterations
@@ -474,7 +587,6 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                   ))}
                 </tr>
 
-                {/* Runtime */}
                 <tr>
                   <td className="px-3.5 py-2.5 font-sans font-medium text-[var(--text-secondary)]">
                     Runtime
@@ -486,7 +598,6 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                   ))}
                 </tr>
 
-                {/* Feasible */}
                 <tr>
                   <td className="px-3.5 py-2.5 font-sans font-medium text-[var(--text-secondary)]">
                     Feasible
@@ -506,7 +617,7 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                             No
                           </span>
                         ) : (
-                          <span className="text-[var(--text-muted)]">—</span>
+                          <span className="text-[var(--text-tertiary)]">—</span>
                         )}
                       </td>
                     );
@@ -517,18 +628,18 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
           </section>
 
           {/* Overlaid Convergence Curves */}
-          <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
+          <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3.5">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                 Overlaid Convergence Curves (bestCost vs elapsedMs)
               </h3>
-              <div className="inline-flex overflow-hidden rounded-md border border-[var(--border-strong)] bg-[var(--bg-workbench)] text-xs">
+              <div className="inline-flex overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-xs">
                 <button
                   type="button"
                   onClick={() => setYAxisScale("value")}
-                  className={`px-2.5 py-1 font-medium transition-colors ${
+                  className={`rounded px-2.5 py-1 font-medium transition-colors ${
                     yAxisScale === "value"
-                      ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)]"
+                      ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
@@ -537,9 +648,9 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
                 <button
                   type="button"
                   onClick={() => setYAxisScale("log")}
-                  className={`px-2.5 py-1 font-medium transition-colors ${
+                  className={`rounded px-2.5 py-1 font-medium transition-colors ${
                     yAxisScale === "log"
-                      ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)]"
+                      ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
@@ -555,8 +666,21 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
   );
 }
 
+interface InstanceRunGroup {
+  groupKey: string;
+  shortName: string;
+  suiteTag: string | null;
+  n: number;
+  bestCost: number | null;
+  refCost: number | null;
+  latestCreatedAt: string;
+  runs: JobListItem[];
+}
+
 export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHistoryPanelProps) {
   const router = useRouter();
+  const presetCatalog = useWorkbenchStore((s) => s.presetCatalog);
+  const uiMode = useWorkbenchStore((s) => s.uiMode);
   const setInstance = useWorkbenchStore((s) => s.setInstance);
   const updateConfig = useWorkbenchStore((s) => s.updateConfig);
   const startJobSession = useWorkbenchStore((s) => s.startJobSession);
@@ -566,6 +690,9 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
   const pageSize = fullPage ? 20 : 10;
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [suiteFilter, setSuiteFilter] = useState<string>("");
+  const [showCancelled, setShowCancelled] = useState<boolean>(false);
+  const [groupByInstance, setGroupByInstance] = useState<boolean>(false);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [offset, setOffset] = useState<number>(0);
 
   const [items, setItems] = useState<JobListItem[]>([]);
@@ -577,6 +704,36 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
   const [busyJobId, setBusyJobId] = useState<string | null>(null);
   const [comparingLoading, setComparingLoading] = useState<boolean>(false);
   const [comparedJobs, setComparedJobs] = useState<JobDetail[] | null>(null);
+
+  const refCostLookup = useMemo(() => {
+    const byKey = new Map<string, number>();
+    const byName = new Map<string, number>();
+    if (!presetCatalog) return { byKey, byName };
+    for (const suiteGroup of presetCatalog.suites) {
+      for (const inst of suiteGroup.instances) {
+        if (inst.bks !== null) {
+          byKey.set(`${inst.suite}/${inst.name}`, inst.bks);
+          if (!byName.has(inst.name)) {
+            byName.set(inst.name, inst.bks);
+          }
+        }
+      }
+    }
+    return { byKey, byName };
+  }, [presetCatalog]);
+
+  const lookupRefCost = useCallback(
+    (item: JobListItem): number | null => {
+      const { shortName, suiteTag } = parseInstanceDisplay(item);
+      if (suiteTag) {
+        const exact = refCostLookup.byKey.get(`${suiteTag}/${shortName}`);
+        if (exact !== undefined) return exact;
+      }
+      const fallback = refCostLookup.byName.get(shortName);
+      return fallback !== undefined ? fallback : null;
+    },
+    [refCostLookup],
+  );
 
   const fetchRuns = useCallback(async () => {
     setLoading(true);
@@ -607,8 +764,76 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
     void fetchRuns();
   }, [fetchRuns]);
 
+  const hiddenCancelledCount = useMemo(() => {
+    if (statusFilter === "cancelled" || showCancelled) return 0;
+    return items.filter((item) => item.status === "cancelled").length;
+  }, [items, statusFilter, showCancelled]);
+
+  const visibleItems = useMemo(() => {
+    if (statusFilter === "cancelled" || showCancelled) return items;
+    return items.filter((item) => item.status !== "cancelled");
+  }, [items, statusFilter, showCancelled]);
+
+  const prevCostByJobId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (let i = 0; i < visibleItems.length; i++) {
+      const current = visibleItems[i];
+      if (!current || current.bestCost === null) continue;
+      const currentKey = parseInstanceDisplay(current).groupKey;
+      for (let j = i + 1; j < visibleItems.length; j++) {
+        const older = visibleItems[j];
+        if (!older || older.bestCost === null) continue;
+        if (parseInstanceDisplay(older).groupKey === currentKey) {
+          map.set(current.id, older.bestCost);
+          break;
+        }
+      }
+    }
+    return map;
+  }, [visibleItems]);
+
+  const groupedRuns = useMemo<InstanceRunGroup[]>(() => {
+    if (!groupByInstance) return [];
+    const groups = new Map<string, InstanceRunGroup>();
+    for (const item of visibleItems) {
+      const { shortName, suiteTag, groupKey } = parseInstanceDisplay(item);
+      const existing = groups.get(groupKey);
+      if (!existing) {
+        groups.set(groupKey, {
+          groupKey,
+          shortName,
+          suiteTag,
+          n: item.n,
+          bestCost: item.bestCost,
+          refCost: lookupRefCost(item),
+          latestCreatedAt: item.createdAt,
+          runs: [item],
+        });
+      } else {
+        existing.runs.push(item);
+        if (
+          item.bestCost !== null &&
+          (existing.bestCost === null || item.bestCost < existing.bestCost)
+        ) {
+          existing.bestCost = item.bestCost;
+        }
+      }
+    }
+    return Array.from(groups.values());
+  }, [groupByInstance, visibleItems, lookupRefCost]);
+
+  const toggleGroup = (groupKey: string) => {
+    setExpandedGroups((prev) => ({
+      ...prev,
+      [groupKey]: !(prev[groupKey] ?? false),
+    }));
+  };
+
   const handleStatusChange = (nextStatus: string) => {
     setStatusFilter(nextStatus);
+    if (nextStatus === "cancelled") {
+      setShowCancelled(true);
+    }
     setOffset(0);
   };
 
@@ -713,32 +938,157 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
     }
   };
 
+  const renderCostCell = (item: JobListItem) => {
+    const { suiteTag } = parseInstanceDisplay(item);
+    const refCost = lookupRefCost(item);
+    const gap = formatReferenceGap(item.bestCost, refCost, suiteTag ?? "generated");
+    const badge = getGapBadge(gap);
+
+    return (
+      <div className="inline-flex items-center justify-end gap-1.5">
+        <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
+          {formatNumber(item.bestCost)}
+        </span>
+        {badge && (
+          <span
+            className={`font-mono-tabular rounded-full px-1.5 py-0.5 text-xs font-medium ${badge.className}`}
+            title={getReferenceTooltip(suiteTag ?? "generated")}
+          >
+            {badge.text}
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  const renderDeltaPrevCell = (item: JobListItem) => {
+    const prevCost = prevCostByJobId.get(item.id);
+    const deltaPrev =
+      item.bestCost !== null && prevCost !== undefined ? item.bestCost - prevCost : null;
+
+    if (deltaPrev === null || deltaPrev === 0) {
+      return <span className="font-mono-tabular text-xs text-[var(--text-tertiary)]">&mdash;</span>;
+    }
+
+    const isBetter = deltaPrev < 0;
+    return (
+      <span
+        title={`Cost change vs previous run (${prevCost?.toLocaleString()})`}
+        className={`font-mono-tabular text-xs font-medium ${
+          isBetter ? "text-[var(--success-soft-text)]" : "text-[var(--danger-soft-text)]"
+        }`}
+      >
+        {isBetter
+          ? `−${Math.abs(deltaPrev).toLocaleString()}`
+          : `+${deltaPrev.toLocaleString()}`}
+      </span>
+    );
+  };
+
+  const renderTableRow = (item: JobListItem, indented = false) => {
+    const checked = selectedIds.includes(item.id);
+    const disableCheckbox = !checked && selectedIds.length >= 4;
+    const isBusy = busyJobId === item.id;
+    const { shortName, suiteTag } = parseInstanceDisplay(item);
+    const created = formatCreatedAt(item.createdAt);
+
+    return (
+      <tr
+        key={item.id}
+        className={`group h-11 transition-colors hover:bg-[var(--bg-hover)] ${
+          checked ? "bg-[var(--accent-soft-bg)]/50" : ""
+        }`}
+      >
+        <td className="px-3 py-2 text-center">
+          <div className="flex items-center justify-center">
+            <Checkbox
+              checked={checked}
+              disabled={disableCheckbox}
+              ariaLabel={`Select ${shortName} for comparison`}
+              title={disableCheckbox ? "Compare up to 4 runs" : "Select run for comparison"}
+              onChange={() => toggleSelect(item.id)}
+            />
+          </div>
+        </td>
+        <td className={`px-3 py-2 ${indented ? "pl-8" : ""}`}>
+          <div
+            className="font-mono-tabular max-w-[220px] truncate font-medium text-[var(--text-primary)]"
+            title={item.instanceLabel}
+          >
+            {shortName}
+          </div>
+          {suiteTag && <div className="text-xs text-[var(--text-secondary)]">{suiteTag}</div>}
+        </td>
+        <td className="font-mono-tabular px-3 py-2 text-right text-[var(--text-secondary)]">
+          {item.n}
+        </td>
+        <td className="px-3 py-2 uppercase text-[var(--text-secondary)]">{item.solver}</td>
+        <td className="whitespace-nowrap px-3 py-2">{renderStatusDot(item.status)}</td>
+        <td className="whitespace-nowrap px-3 py-2 text-right">{renderCostCell(item)}</td>
+        <td className="whitespace-nowrap px-3 py-2 text-right">{renderDeltaPrevCell(item)}</td>
+        <td className="font-mono-tabular whitespace-nowrap px-3 py-2 text-right text-[var(--text-secondary)]">
+          {formatMs(item.totalMs)}
+        </td>
+        <td className="font-mono-tabular whitespace-nowrap px-3 py-2 text-right text-xs text-[var(--text-secondary)]">
+          #{item.seed} · {item.timeLimitSec}s
+        </td>
+        <td className="whitespace-nowrap px-3 py-2 text-xs text-[var(--text-secondary)]">
+          <span title={created.full}>{created.label}</span>
+        </td>
+        <td className="px-3 py-2 text-right">
+          <div className="inline-flex items-center justify-end gap-1.5">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => void handleOpenInStudio(item.id)}
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)] group-hover:border-[var(--border-accent)] group-hover:bg-[var(--accent-soft-bg)] group-hover:text-[var(--accent-soft-text)] disabled:opacity-50"
+            >
+              {isBusy ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <ExternalLink className="h-3 w-3" />
+              )}
+              <span>Open</span>
+            </button>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => void handleRerunConfig(item.id)}
+              aria-label="Re-run with this config"
+              title="Re-run with this config"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
   const canPrev = offset > 0;
   const canNext = offset + pageSize < total;
   const pageStart = total === 0 ? 0 : offset + 1;
   const pageEnd = Math.min(offset + items.length, total);
+  const canCompare = selectedIds.length >= 2 && selectedIds.length <= 4;
 
-  return (
-    <div className={`flex h-full flex-col ${fullPage ? "gap-4" : "gap-2.5"}`}>
-      {/* Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Filter runs by status"
-            value={statusFilter}
-            onChange={(e) => handleStatusChange(e.target.value)}
-            className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-brand)] focus:outline-none"
-          >
-            {STATUS_OPTIONS.map((opt) => (
-              <option key={opt.value || "all"} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+  const toolbarRow = (
+    <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <SelectListbox
+          value={statusFilter}
+          options={STATUS_OPTIONS}
+          onChange={handleStatusChange}
+          ariaLabel="Filter runs by status"
+          className="w-36"
+        />
 
-          {fullPage && (
+        {fullPage && (
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-tertiary)]" />
             <input
               type="text"
+              data-shortcut-search="true"
               value={suiteFilter}
               onChange={(e) => {
                 setSuiteFilter(e.target.value);
@@ -746,242 +1096,383 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
               }}
               placeholder="Filter suite..."
               aria-label="Filter runs by suite"
-              className="w-36 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-brand)] focus:outline-none"
+              className="h-8 w-44 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] pl-8 pr-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none"
             />
-          )}
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => void fetchRuns()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
+        <div className="inline-flex h-8 items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-secondary)] select-none">
+          <ToggleSwitch
+            id={fullPage ? "runs-show-cancelled-full" : "runs-show-cancelled-compact"}
+            checked={showCancelled}
+            onChange={setShowCancelled}
+            ariaLabel="Show cancelled runs"
+          />
+          <label
+            htmlFor={fullPage ? "runs-show-cancelled-full" : "runs-show-cancelled-compact"}
+            className="cursor-pointer hover:text-[var(--text-primary)]"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {selectedIds.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setSelectedIds([])}
-              className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            >
-              Clear ({selectedIds.length})
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => void handleCompareSelected()}
-            disabled={selectedIds.length < 2 || selectedIds.length > 4 || comparingLoading}
-            title={
-              selectedIds.length < 2
-                ? "Select 2 to 4 runs to compare"
-                : `Compare ${selectedIds.length} selected runs`
-            }
-            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--cta-primary)] px-3 py-1.5 text-xs font-medium text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--cta-primary-hover)] disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            {comparingLoading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <GitCompare className="h-3.5 w-3.5" />
+            Show cancelled
+            {hiddenCancelledCount > 0 && (
+              <span className="font-mono-tabular ml-1 text-[var(--text-tertiary)]">
+                ({hiddenCancelledCount})
+              </span>
             )}
-            Compare Selected ({selectedIds.length})
-          </button>
+          </label>
         </div>
+
+        {fullPage && (
+          <button
+            type="button"
+            onClick={() => setGroupByInstance((v) => !v)}
+            aria-pressed={groupByInstance}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+              groupByInstance
+                ? "border-[var(--border-accent)] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
+                : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>Group by instance</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => void fetchRuns()}
+          disabled={loading}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <span>Refresh</span>
+        </button>
       </div>
 
-      {/* Error Banner */}
-      {error && (
-        <div className="flex items-center gap-2 rounded-md border border-[var(--status-violated)]/35 bg-[var(--status-violated-bg)] px-3 py-2 text-xs text-[var(--status-violated)]">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
-          <span className="flex-1">{error}</span>
-        </div>
-      )}
+      <div className="flex items-center gap-2">
+        {selectedIds.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setSelectedIds([])}
+            className="text-xs font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+          >
+            Clear ({selectedIds.length})
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => void handleCompareSelected()}
+          disabled={!canCompare || comparingLoading}
+          title={
+            selectedIds.length < 2
+              ? "Select 2 or more runs to compare"
+              : `Compare ${pluralizeRuns(selectedIds.length)}`
+          }
+          className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed ${
+            canCompare
+              ? "border-[var(--border-accent)] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)] hover:border-[var(--accent)]"
+              : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] disabled:opacity-65"
+          }`}
+        >
+          {comparingLoading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <GitCompare className="h-3.5 w-3.5" />
+          )}
+          <span>
+            Compare selected{selectedIds.length > 0 ? ` (${selectedIds.length})` : ""}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
 
-      {/* Runs List */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+  const errorBanner = error ? (
+    <div className="flex items-center gap-2 rounded-lg border border-[var(--status-violated)]/35 bg-[var(--status-violated-bg)] px-3 py-2 text-xs text-[var(--status-violated)]">
+      <AlertTriangle className="h-4 w-4 shrink-0" />
+      <span className="flex-1">{error}</span>
+    </div>
+  ) : null;
+
+  const paginationFooter = (
+    <div className="flex items-center justify-between border-t border-[var(--border-subtle)] px-4 py-2.5 text-xs text-[var(--text-secondary)]">
+      <span className="font-mono-tabular">
+        {total === 0 ? "0 runs" : `${pageStart.toLocaleString()}–${pageEnd.toLocaleString()} of ${total.toLocaleString()}`}
+      </span>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          disabled={!canPrev || loading}
+          onClick={() => setOffset((prev) => Math.max(0, prev - pageSize))}
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+          Prev
+        </button>
+        <button
+          type="button"
+          disabled={!canNext || loading}
+          onClick={() => setOffset((prev) => prev + pageSize)}
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Next
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+
+  if (fullPage) {
+    return (
+      <PageShell>
+        <PageHeader
+          title={uiMode === "advanced" ? "History" : "Runs"}
+          description="Inspect past optimization runs, compare convergence curves, and replay saved configurations."
+        />
+
+        <div className="space-y-4">
+          {toolbarRow}
+          {errorBanner}
+
+          {loading && items.length === 0 ? (
+            <div className="flex h-44 items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--text-tertiary)] shadow-[var(--shadow-xs)]">
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
+              Loading run history...
+            </div>
+          ) : visibleItems.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center shadow-[var(--shadow-xs)]">
+              <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-surface-muted)] text-[var(--text-tertiary)]">
+                <Clock className="h-5 w-5" />
+              </div>
+              <p className="text-sm font-semibold text-[var(--text-primary)]">
+                {items.length === 0 ? "No solver runs yet" : "No visible runs"}
+              </p>
+              <p className="mt-1 max-w-sm text-xs text-[var(--text-secondary)]">
+                {items.length === 0
+                  ? "Run a solve from the Workspace to record solutions, compare convergence curves, and inspect history."
+                  : 'All runs on this page are cancelled. Enable "Show cancelled" above to view them.'}
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-xs)]">
+              <div className="max-h-[68vh] overflow-auto">
+                <table className="w-full border-collapse text-left">
+                  <thead className="sticky top-0 z-10 bg-[var(--bg-surface)]">
+                    <tr className="border-b border-[var(--border-subtle)] bg-transparent text-xs font-medium text-[var(--text-secondary)]">
+                      <th className="w-10 px-3 py-2.5 text-center font-medium">Cmp</th>
+                      <th className="px-3 py-2.5 font-medium">Instance</th>
+                      <th className="px-3 py-2.5 text-right font-medium">N</th>
+                      <th className="px-3 py-2.5 font-medium">Solver</th>
+                      <th className="px-3 py-2.5 font-medium">Status</th>
+                      <th className="px-3 py-2.5 text-right font-medium">Best Cost</th>
+                      <th
+                        className="whitespace-nowrap px-3 py-2.5 text-right font-medium"
+                        title="Cost change compared to the previous run on the same instance"
+                      >
+                        Δ vs prev
+                      </th>
+                      <th className="px-3 py-2.5 text-right font-medium">Runtime</th>
+                      <th className="px-3 py-2.5 text-right font-medium">Seed / Limit</th>
+                      <th className="px-3 py-2.5 font-medium">Created</th>
+                      <th className="px-3 py-2.5 text-right font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-row)] text-[13px]">
+                    {groupByInstance
+                      ? groupedRuns.map((group) => {
+                          const isExpanded = expandedGroups[group.groupKey] ?? false;
+                          const groupGap = formatReferenceGap(
+                            group.bestCost,
+                            group.refCost,
+                            group.suiteTag ?? "generated",
+                          );
+                          const groupBadge = getGapBadge(groupGap);
+                          const groupCreated = formatCreatedAt(group.latestCreatedAt);
+                          return (
+                            <React.Fragment key={group.groupKey}>
+                              <tr
+                                onClick={() => toggleGroup(group.groupKey)}
+                                className="h-11 cursor-pointer bg-[var(--bg-subtle)]/50 transition-colors hover:bg-[var(--bg-hover)]"
+                              >
+                                <td className="px-3 py-2 text-center text-[var(--text-tertiary)]">
+                                  {isExpanded ? (
+                                    <ChevronDown className="mx-auto h-4 w-4" />
+                                  ) : (
+                                    <ChevronRight className="mx-auto h-4 w-4" />
+                                  )}
+                                </td>
+                                <td className="px-3 py-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
+                                      {group.shortName}
+                                    </span>
+                                    <span className="rounded-full bg-[var(--neutral-soft-bg)] px-2 py-0.5 text-xs text-[var(--neutral-soft-text)]">
+                                      {pluralizeRuns(group.runs.length)}
+                                    </span>
+                                  </div>
+                                  {group.suiteTag && (
+                                    <div className="text-xs text-[var(--text-secondary)]">
+                                      {group.suiteTag}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="font-mono-tabular px-3 py-2 text-right text-[var(--text-secondary)]">
+                                  {group.n}
+                                </td>
+                                <td className="px-3 py-2 text-[var(--text-tertiary)]">&mdash;</td>
+                                <td className="px-3 py-2 text-xs text-[var(--text-secondary)]">
+                                  Best of {group.runs.length}
+                                </td>
+                                <td className="whitespace-nowrap px-3 py-2 text-right">
+                                  <div className="inline-flex items-center justify-end gap-1.5">
+                                    <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
+                                      {formatNumber(group.bestCost)}
+                                    </span>
+                                    {groupBadge && (
+                                      <span
+                                        className={`font-mono-tabular rounded-full px-1.5 py-0.5 text-xs font-medium ${groupBadge.className}`}
+                                      >
+                                        {groupBadge.text}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="font-mono-tabular px-3 py-2 text-right text-xs text-[var(--text-tertiary)]">
+                                  &mdash;
+                                </td>
+                                <td className="px-3 py-2 text-right text-[var(--text-tertiary)]">
+                                  &mdash;
+                                </td>
+                                <td className="px-3 py-2 text-right text-[var(--text-tertiary)]">
+                                  &mdash;
+                                </td>
+                                <td className="whitespace-nowrap px-3 py-2 text-xs text-[var(--text-secondary)]">
+                                  <span title={groupCreated.full}>{groupCreated.label}</span>
+                                </td>
+                                <td className="px-3 py-2 text-right text-xs text-[var(--text-secondary)]">
+                                  {isExpanded ? "Hide" : "Expand"}
+                                </td>
+                              </tr>
+                              {isExpanded && group.runs.map((run) => renderTableRow(run, true))}
+                            </React.Fragment>
+                          );
+                        })
+                      : visibleItems.map((item) => renderTableRow(item, false))}
+                  </tbody>
+                </table>
+              </div>
+
+              {paginationFooter}
+            </div>
+          )}
+        </div>
+
+        {/* Multi-Run Comparison Modal */}
+        {comparedJobs && (
+          <MultiRunCompareView jobs={comparedJobs} onClose={() => setComparedJobs(null)} />
+        )}
+      </PageShell>
+    );
+  }
+
+  return (
+    <div className="flex h-full flex-col gap-2.5 bg-[var(--bg-app)]">
+      {toolbarRow}
+      {errorBanner}
+
+      {/* Runs List (Compact Mode) */}
+      <div className="min-h-0 flex-1 overflow-y-auto pb-12">
         {loading && items.length === 0 ? (
-          <div className="flex h-40 items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
-            <Loader2 className="h-4 w-4 animate-spin" />
+          <div className="flex h-44 items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--text-tertiary)]">
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
             Loading run history...
           </div>
-        ) : items.length === 0 ? (
-          <div className="flex h-40 flex-col items-center justify-center rounded-lg border border-dashed border-[var(--border-subtle)] p-6 text-center">
-            <Clock className="mb-2 h-5 w-5 text-[var(--text-muted)]" />
-            <p className="text-xs font-medium text-[var(--text-secondary)]">No solver runs found</p>
-            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-              Run an instance in the Studio or adjust your status filter.
+        ) : visibleItems.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center">
+            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-surface-muted)] text-[var(--text-tertiary)]">
+              <Clock className="h-5 w-5" />
+            </div>
+            <p className="text-sm font-semibold text-[var(--text-primary)]">
+              {items.length === 0 ? "No solver runs yet" : "No visible runs"}
             </p>
-          </div>
-        ) : fullPage ? (
-          <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-workbench)]">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
-                  <th className="w-10 px-3 py-2.5 text-center">Cmp</th>
-                  <th className="px-3 py-2.5">Instance</th>
-                  <th className="px-3 py-2.5">N</th>
-                  <th className="px-3 py-2.5">Solver</th>
-                  <th className="px-3 py-2.5">Status</th>
-                  <th className="px-3 py-2.5 text-right">Best Cost</th>
-                  <th className="px-3 py-2.5 text-right">Runtime</th>
-                  <th className="px-3 py-2.5 text-right">Seed / Limit</th>
-                  <th className="px-3 py-2.5">Created</th>
-                  <th className="px-3 py-2.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)]">
-                {items.map((item) => {
-                  const checked = selectedIds.includes(item.id);
-                  const disableCheckbox = !checked && selectedIds.length >= 4;
-                  const isBusy = busyJobId === item.id;
-                  return (
-                    <tr
-                      key={item.id}
-                      className={`transition-colors hover:bg-[var(--bg-hover)]/50 ${
-                        checked ? "bg-[var(--accent-brand)]/8" : ""
-                      }`}
-                    >
-                      <td className="px-3 py-2.5 text-center">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={disableCheckbox}
-                          title={disableCheckbox ? "Compare up to 4 runs" : "Select run for comparison"}
-                          onChange={() => toggleSelect(item.id)}
-                          className="h-3.5 w-3.5 cursor-pointer accent-[var(--accent-brand)] disabled:cursor-not-allowed disabled:opacity-40"
-                        />
-                      </td>
-                      <td className="px-3 py-2.5 font-medium text-[var(--text-primary)]">
-                        <div className="max-w-[220px] truncate" title={item.instanceLabel}>
-                          {item.instanceLabel}
-                        </div>
-                        {item.suite && (
-                          <div className="text-xs text-[var(--text-muted)]">{item.suite}</div>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 font-mono-tabular text-[var(--text-secondary)]">
-                        {item.n}
-                      </td>
-                      <td className="px-3 py-2.5 font-mono-tabular uppercase text-[var(--text-secondary)]">
-                        {item.solver}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span
-                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium capitalize ${statusBadgeStyle(
-                            item.status,
-                          )}`}
-                        >
-                          {item.status.replace("_", " ")}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono-tabular font-semibold text-[var(--text-primary)]">
-                        {formatNumber(item.bestCost)}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono-tabular text-[var(--text-secondary)]">
-                        {formatMs(item.totalMs)}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono-tabular text-[var(--text-muted)]">
-                        #{item.seed} · {item.timeLimitSec}s
-                      </td>
-                      <td className="px-3 py-2.5 font-mono-tabular text-[11px] text-[var(--text-muted)]">
-                        {formatCreatedAt(item.createdAt)}
-                      </td>
-                      <td className="px-3 py-2.5 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleOpenInStudio(item.id)}
-                            className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-50"
-                          >
-                            {isBusy ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              <ExternalLink className="h-3 w-3" />
-                            )}
-                            Open in Studio
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleRerunConfig(item.id)}
-                            className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-transparent px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
-                          >
-                            <RotateCcw className="h-3 w-3" />
-                            Re-run Config
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <p className="mt-1 max-w-sm text-xs text-[var(--text-secondary)]">
+              {items.length === 0
+                ? "Run a solve from the Workspace to record solutions, compare convergence curves, and inspect history."
+                : 'All runs on this page are cancelled. Enable "Show cancelled" above to view them.'}
+            </p>
           </div>
         ) : (
           <div className="space-y-2">
-            {items.map((item) => {
+            {visibleItems.map((item) => {
               const checked = selectedIds.includes(item.id);
               const disableCheckbox = !checked && selectedIds.length >= 4;
               const isBusy = busyJobId === item.id;
+              const { shortName, suiteTag } = parseInstanceDisplay(item);
+              const refCost = lookupRefCost(item);
+              const gap = formatReferenceGap(item.bestCost, refCost, suiteTag ?? "generated");
+              const badge = getGapBadge(gap);
+              const created = formatCreatedAt(item.createdAt);
+
               return (
                 <div
                   key={item.id}
-                  className={`rounded-lg border p-2.5 transition-colors ${
+                  className={`group rounded-xl border bg-[var(--bg-surface)] p-3 shadow-[var(--shadow-xs)] transition-colors ${
                     checked
-                      ? "border-[var(--accent-brand)]/60 bg-[var(--accent-brand)]/8"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-elevated)]"
+                      ? "border-[var(--border-accent)]"
+                      : "border-[var(--border-subtle)] hover:border-[var(--border-strong)]"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <label
+                    <div
+                      onClick={() => {
+                        if (!disableCheckbox) toggleSelect(item.id);
+                      }}
                       className="flex min-w-0 cursor-pointer items-start gap-2"
                       title={disableCheckbox ? "Compare up to 4 runs" : undefined}
                     >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={disableCheckbox}
-                        title={disableCheckbox ? "Compare up to 4 runs" : "Select run for comparison"}
-                        onChange={() => toggleSelect(item.id)}
-                        className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer accent-[var(--accent-brand)] disabled:cursor-not-allowed disabled:opacity-40"
-                      />
+                      <div className="mt-0.5">
+                        <Checkbox
+                          checked={checked}
+                          disabled={disableCheckbox}
+                          ariaLabel={`Select ${shortName} for comparison`}
+                          title={
+                            disableCheckbox ? "Compare up to 4 runs" : "Select run for comparison"
+                          }
+                          onChange={() => toggleSelect(item.id)}
+                        />
+                      </div>
                       <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                          {item.instanceLabel}
+                        <div className="font-mono-tabular truncate text-xs font-semibold text-[var(--text-primary)]">
+                          {shortName}
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-tabular text-[11px] text-[var(--text-muted)]">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-tabular text-xs text-[var(--text-tertiary)]">
+                          {suiteTag && <span>{suiteTag}</span>}
                           <span>N={item.n}</span>
                           <span className="uppercase">{item.solver}</span>
-                          <span>seed={item.seed}</span>
-                          <span>{item.timeLimitSec}s</span>
+                          <span>
+                            #{item.seed} · {item.timeLimitSec}s
+                          </span>
                         </div>
                       </div>
-                    </label>
-                    <span
-                      className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium capitalize ${statusBadgeStyle(
-                        item.status,
-                      )}`}
-                    >
-                      {item.status.replace("_", " ")}
-                    </span>
+                    </div>
+                    <div className="shrink-0">{renderStatusDot(item.status)}</div>
                   </div>
 
-                  <div className="mt-2 flex items-center justify-between border-t border-[var(--border-subtle)] pt-2 font-mono-tabular text-xs">
-                    <div className="flex items-center gap-3">
-                      <span className="text-[var(--text-secondary)]">
-                        Cost:{" "}
-                        <strong className="text-[var(--text-primary)]">
-                          {formatNumber(item.bestCost)}
-                        </strong>
+                  <div className="mt-2 flex items-center justify-between border-t border-[var(--border-row)] pt-2 font-mono-tabular text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        {formatNumber(item.bestCost)}
                       </span>
-                      <span className="text-[var(--text-muted)]">{formatMs(item.totalMs)}</span>
+                      {badge && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-xs font-medium ${badge.className}`}
+                        >
+                          {badge.text}
+                        </span>
+                      )}
+                      <span className="text-[var(--text-tertiary)]">{formatMs(item.totalMs)}</span>
                     </div>
-                    <span className="text-xs text-[var(--text-muted)]">
-                      {formatCreatedAt(item.createdAt)}
+                    <span className="text-xs text-[var(--text-tertiary)]" title={created.full}>
+                      {created.label}
                     </span>
                   </div>
 
@@ -990,23 +1481,24 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
                       type="button"
                       disabled={isBusy}
                       onClick={() => void handleOpenInStudio(item.id)}
-                      className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--bg-workbench)] px-2 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                      className="inline-flex h-7 flex-1 items-center justify-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)] disabled:opacity-50"
                     >
                       {isBusy ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
                       ) : (
                         <ExternalLink className="h-3 w-3" />
                       )}
-                      Open in Studio
+                      <span>Open</span>
                     </button>
                     <button
                       type="button"
                       disabled={isBusy}
                       onClick={() => void handleRerunConfig(item.id)}
-                      className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-[var(--border-subtle)] bg-transparent px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+                      aria-label="Re-run with this config"
+                      title="Re-run with this config"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-strong)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)] disabled:opacity-50"
                     >
-                      <RotateCcw className="h-3 w-3" />
-                      Re-run Config
+                      <RotateCcw className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
@@ -1016,31 +1508,9 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
         )}
       </div>
 
-      {/* Pagination Footer */}
-      <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2 text-xs text-[var(--text-secondary)]">
-        <span className="font-mono-tabular text-[11px]">
-          {total === 0 ? "0 runs" : `${pageStart}–${pageEnd} of ${total}`}
-        </span>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            disabled={!canPrev || loading}
-            onClick={() => setOffset((prev) => Math.max(0, prev - pageSize))}
-            className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-            Prev
-          </button>
-          <button
-            type="button"
-            disabled={!canNext || loading}
-            onClick={() => setOffset((prev) => prev + pageSize)}
-            className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Next
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
+      {/* Pagination Footer (Compact Mode) */}
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        {paginationFooter}
       </div>
 
       {/* Multi-Run Comparison Modal */}

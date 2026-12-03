@@ -18,6 +18,8 @@ import {
   type GanttSortMode,
   type GanttStop,
 } from "@/lib/gantt-schedule";
+import { SelectListbox } from "@/components/ui/primitives";
+import { getTerminology } from "@/lib/ui-labels";
 import { selectActiveSnapshot, useWorkbenchStore } from "@/store/workbench-store";
 
 export interface GanttFilterRequest {
@@ -39,17 +41,27 @@ function formatTime(val: number): string {
 
 function formatSlack(stop: GanttStop): string {
   const rounded = Math.round(stop.slackToLatest);
-  if (rounded < 0) return `${rounded}!`;
-  return `+${rounded}`;
+  if (rounded < 0) return `−${Math.abs(rounded)}`;
+  if (rounded > 0) return `+${rounded}`;
+  return "0";
+}
+
+function getSeverityIcon(severity: GanttStop["severity"]): string {
+  if (severity === "violated") return "✕";
+  if (severity === "tight") return "⚠";
+  return "✓";
 }
 
 export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
   const instance = useWorkbenchStore((s) => s.instance);
+  const uiMode = useWorkbenchStore((s) => s.uiMode);
   const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
   const hoveredCustomerId = useWorkbenchStore((s) => s.hoveredCustomerId);
   const selectedCustomerId = useWorkbenchStore((s) => s.selectedCustomerId);
   const setHoveredCustomerId = useWorkbenchStore((s) => s.setHoveredCustomerId);
   const setSelectedCustomerId = useWorkbenchStore((s) => s.setSelectedCustomerId);
+
+  const terms = useMemo(() => getTerminology(uiMode), [uiMode]);
 
   const [sortMode, setSortMode] = useState<GanttSortMode>("route");
   const [filterMode, setFilterMode] = useState<GanttFilterMode>("all");
@@ -134,6 +146,7 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
     getScrollElement: () => scrollParentRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 15,
+    paddingEnd: 48,
   });
 
   useEffect(() => {
@@ -164,72 +177,77 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
 
   if (!activeSnapshot || !instance) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[var(--bg-canvas)] px-6 text-center">
-        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
+      <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[var(--bg-surface)] px-6 text-center">
+        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-muted)]">
           <Clock className="h-5 w-5" />
         </div>
         <p className="text-sm font-medium text-[var(--text-primary)]">
-          Run Solve to inspect the Time-Window Schedule
+          Run Solver to inspect the Time-Window Schedule
         </p>
         <p className="max-w-sm text-xs text-[var(--text-muted)]">
-          Each stop&apos;s feasible window <span className="font-mono-tabular">[e, l]</span>,
-          arrival waiting hatch, service duration, and slack margin will appear here.
+          Each stop&apos;s {terms.earliest.toLowerCase()}–{terms.latest.toLowerCase()} window,{" "}
+          {terms.waiting.toLowerCase()}, {terms.service.toLowerCase()}, and{" "}
+          {terms.slack.toLowerCase()} will appear here.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-workbench)] text-[var(--text-primary)]">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-surface)] text-[var(--text-primary)]">
       {/* Header Controls */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 px-3 py-1.5 text-xs">
         {/* Sort selector */}
-        <label className="flex items-center gap-1.5 text-[var(--text-secondary)]">
-          <ArrowUpDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-          <span className="sr-only">Sort stops</span>
-          <select
-            aria-label="Sort stops"
+        <div className="flex items-center gap-1.5 text-[var(--text-secondary)]">
+          <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+          <SelectListbox
+            ariaLabel="Sort stops"
             value={sortMode}
-            onChange={(e) => setSortMode(e.target.value as GanttSortMode)}
-            className="rounded border border-[var(--border-subtle)] bg-[var(--bg-workbench)] px-2 py-1 text-xs text-[var(--text-primary)] focus:border-[var(--accent-brand)] focus:outline-none"
-          >
-            <option value="route">Route Order</option>
-            <option value="slack">Tightest Slack First</option>
-            <option value="wait">Longest Wait First</option>
-            <option value="id">Customer ID</option>
-          </select>
-        </label>
+            onChange={(val) => setSortMode(val as GanttSortMode)}
+            className="w-44"
+            options={[
+              { value: "route", label: "Route order" },
+              { value: "slack", label: `Tightest ${terms.slack.toLowerCase()} first` },
+              { value: "wait", label: `Longest ${terms.waiting.toLowerCase()} first` },
+              { value: "id", label: "Stop ID" },
+            ]}
+          />
+        </div>
 
         {/* Filter pills */}
         <div className="flex items-center gap-1" role="group" aria-label="Filter Gantt stops">
           {(
             [
               { id: "all", label: "All", count: counts.total },
-              { id: "waiting", label: "Waiting > 0", count: counts.waiting },
-              { id: "tight", label: "Tight <=15%", count: counts.tight },
+              { id: "waiting", label: `${terms.waiting} > 0`, count: counts.waiting },
+              { id: "tight", label: "Tight", count: counts.tight },
               { id: "violated", label: "Violated", count: counts.violated },
             ] as const
           ).map((pill) => {
             const active = filterMode === pill.id && !tightOrWaitingOnly;
-            const isViolatedPill = pill.id === "violated" && pill.count > 0;
+            const activeClass =
+              pill.id === "violated" && pill.count > 0
+                ? "border-[var(--status-violated)]/40 bg-[var(--status-violated-bg)] text-[var(--status-violated)]"
+                : pill.id === "tight"
+                  ? "border-[var(--status-tight)]/40 bg-[var(--status-tight-bg)] text-[var(--status-tight)]"
+                  : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs";
             return (
               <button
                 key={pill.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => {
                   setFilterMode(pill.id);
                   setTightOrWaitingOnly(false);
                 }}
-                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
                   active
-                    ? isViolatedPill
-                      ? "bg-[#9F1239] text-white"
-                      : "bg-[var(--cta-primary)] text-[var(--cta-primary-text)]"
-                    : "border border-[var(--border-subtle)] bg-[var(--bg-workbench)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                    ? activeClass
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 <span>{pill.label}</span>
-                <span className="font-mono-tabular opacity-80">{pill.count}</span>
+                <span className="tabular-nums opacity-80">{pill.count}</span>
               </button>
             );
           })}
@@ -240,20 +258,20 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
           <button
             type="button"
             onClick={() => setTightOrWaitingOnly((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-medium transition-colors ${
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
               tightOrWaitingOnly
-                ? "border-[var(--status-tight)] bg-[var(--status-tight-bg)] text-[var(--status-tight)]"
-                : "border-[var(--border-strong)] bg-[var(--bg-workbench)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                ? "border-[var(--status-tight)]/50 bg-[var(--status-tight-bg)] text-[var(--status-tight)]"
+                : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
             }`}
           >
-            <Filter className="h-3 w-3" />
-            Filter Tight/Waiting Only
+            <Filter className="h-3.5 w-3.5" />
+            Tight / {terms.waiting} Only
           </button>
         )}
 
         {/* Jump to Stop # */}
         <div className="relative ml-auto flex items-center">
-          <Search className="pointer-events-none absolute left-2 h-3 w-3 text-[var(--text-muted)]" />
+          <Search className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-[var(--text-muted)]" />
           <input
             type="text"
             value={jumpQuery}
@@ -261,13 +279,13 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
             onKeyDown={handleJumpKeyDown}
             placeholder="Jump to Stop #"
             aria-label="Jump to Stop #"
-            className="font-mono-tabular w-28 rounded border border-[var(--border-subtle)] bg-[var(--bg-workbench)] py-0.5 pl-6 pr-2 text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-brand)] focus:outline-none"
+            className="w-32 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-0.5 pl-7 pr-2 text-xs tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-brand)] focus:outline-none"
           />
         </div>
 
         {/* Time-axis range zoom slider */}
-        <div className="flex items-center gap-1.5 border-l border-[var(--border-subtle)] pl-2 text-[11px] text-[var(--text-secondary)]">
-          <SlidersHorizontal className="h-3 w-3 text-[var(--text-muted)]" />
+        <div className="flex items-center gap-1.5 border-l border-[var(--border-subtle)] pl-2 text-xs text-[var(--text-secondary)]">
+          <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--text-muted)]" />
           <span className="hidden xl:inline">Zoom</span>
           <input
             type="range"
@@ -297,26 +315,27 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
                 setZoomEndPct(100);
               }}
               title="Reset time-axis zoom"
-              className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              className="inline-flex cursor-pointer items-center gap-0.5 rounded px-1.5 py-0.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             >
-              <RotateCcw className="h-2.5 w-2.5" />
+              <RotateCcw className="h-3 w-3" />
               Reset
             </button>
           )}
         </div>
       </div>
 
-      {/* Crimson Infeasibility Banner */}
+      {/* Infeasibility Banner */}
       {counts.violated > 0 && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--status-violated)]/40 bg-[var(--status-violated-bg)] px-3 py-1.5 text-xs text-[var(--status-violated)]"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--status-violated)]/30 bg-[var(--status-violated-bg)] px-3 py-1.5 text-xs text-[var(--status-violated)]"
         >
           <div className="flex items-center gap-2 font-medium">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
             <span>
-              <span className="font-mono-tabular font-semibold">{counts.violated}</span>{" "}
-              {counts.violated === 1 ? "stop misses its" : "stops miss their"} latest deadline [l].
+              <span className="font-semibold tabular-nums">{counts.violated}</span>{" "}
+              {counts.violated === 1 ? "stop misses its" : "stops miss their"}{" "}
+              {uiMode === "advanced" ? "latest deadline [l]" : `${terms.latest.toLowerCase()} deadline`}.
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -326,7 +345,7 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
                 setFilterMode("violated");
                 setTightOrWaitingOnly(false);
               }}
-              className="rounded bg-[#9F1239] px-2 py-0.5 text-xs font-medium text-white hover:opacity-90"
+              className="cursor-pointer rounded-md border border-[var(--status-violated)]/50 bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--status-violated)] hover:bg-[var(--bg-hover)]"
             >
               Filter Violated Stops
             </button>
@@ -337,7 +356,7 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
                 setTightOrWaitingOnly(false);
                 setSortMode("slack");
               }}
-              className="rounded border border-[var(--status-violated)]/50 bg-[var(--bg-workbench)]/80 px-2 py-0.5 text-xs font-medium text-[var(--status-violated)] hover:bg-[var(--bg-hover)]"
+              className="cursor-pointer rounded-md border border-[var(--status-violated)]/40 bg-transparent px-2 py-0.5 text-xs font-medium text-[var(--status-violated)] hover:bg-[var(--bg-surface)]/70"
             >
               Show Tightest Bottlenecks
             </button>
@@ -346,9 +365,9 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
       )}
 
       {/* Time-axis header row */}
-      <div className="flex items-center border-b border-[var(--border-subtle)] bg-[var(--bg-workbench)] px-2 py-1 text-xs text-[var(--text-muted)]">
-        <div className="w-[86px] shrink-0 font-medium uppercase tracking-wider">Stop / Ord</div>
-        <div className="relative mx-2 h-3.5 flex-1 overflow-hidden">
+      <div className="flex items-center border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)]">
+        <div className="w-[92px] shrink-0 font-medium">Stop / order</div>
+        <div className="relative mx-2 h-4 flex-1 overflow-hidden">
           {axisTicks.map((tick, idx) => (
             <span
               key={idx}
@@ -361,19 +380,17 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
                       ? "translateX(-100%)"
                       : "translateX(-50%)",
               }}
-              className="font-mono-tabular absolute top-0 whitespace-nowrap"
+              className="absolute top-0 whitespace-nowrap text-xs font-normal tabular-nums text-[var(--text-muted)]"
             >
               {tick.label}
             </span>
           ))}
         </div>
-        <div className="w-[62px] shrink-0 text-right font-medium uppercase tracking-wider">
-          Slack
-        </div>
+        <div className="w-[82px] shrink-0 text-right font-medium">{terms.slack}</div>
       </div>
 
       {/* Virtualized Gantt Rows */}
-      <div ref={scrollParentRef} className="relative flex-1 overflow-y-auto overflow-x-hidden">
+      <div ref={scrollParentRef} className="relative flex-1 overflow-y-auto overflow-x-hidden pb-12">
         {visibleStops.length === 0 ? (
           <div className="flex h-full items-center justify-center px-4 text-xs text-[var(--text-muted)]">
             No stops match the active filter.
@@ -453,23 +470,23 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
                     height: `${ROW_HEIGHT}px`,
                     transform: `translateY(${virtualRow.start}px)`,
                   }}
-                  title={`Stop #${stop.customerId} (Order ${stop.order}) | Window [${stop.earliest}, ${stop.latest}] | Arrival ${stop.arrivalTime} | Wait ${stop.waitingTime} | Service ${stop.service} | Finish ${stop.finishTime} | Slack ${formatSlack(stop)}`}
-                  className={`flex cursor-pointer items-center border-b border-[var(--border-subtle)]/40 px-2 text-xs transition-colors ${
+                  title={`Stop #${stop.customerId} (Order ${stop.order}) | ${terms.earliest}–${terms.latest} [${stop.earliest}, ${stop.latest}] | Arrival ${stop.arrivalTime} | ${terms.waiting} ${stop.waitingTime} | ${terms.service} ${stop.service} | Finish ${stop.finishTime} | ${terms.slack} ${formatSlack(stop)}`}
+                  className={`flex cursor-pointer items-center border-b border-[var(--border-subtle)]/40 px-2.5 text-xs transition-colors ${
                     isSelected
-                      ? "bg-[var(--accent-brand)]/20 ring-1 ring-inset ring-[var(--accent-brand)]"
+                      ? "bg-[var(--accent-soft-bg)] ring-1 ring-inset ring-[var(--accent-brand)]/50"
                       : isHovered
                         ? "bg-[var(--bg-hover)]"
                         : virtualRow.index % 2 === 0
-                          ? "bg-[var(--bg-workbench)]"
-                          : "bg-[var(--bg-canvas)]/40"
+                          ? "bg-[var(--bg-surface)]"
+                          : "bg-[var(--bg-app)]/50"
                   }`}
                 >
                   {/* Stop #id + order badge */}
-                  <div className="flex w-[86px] shrink-0 items-center gap-1.5">
-                    <span className="font-mono-tabular w-10 truncate font-medium text-[var(--text-primary)]">
+                  <div className="flex w-[92px] shrink-0 items-center justify-between gap-1.5 pr-1">
+                    <span className="truncate font-medium tabular-nums text-[var(--text-primary)]">
                       #{stop.customerId}
                     </span>
-                    <span className="font-mono-tabular rounded bg-[var(--bg-elevated)] px-1 py-0.2 text-[11px] text-[var(--text-muted)]">
+                    <span className="rounded bg-[var(--bg-surface-muted)] px-1.5 py-0.5 text-right text-xs tabular-nums text-[var(--text-muted)]">
                       {stop.order}
                     </span>
                   </div>
@@ -529,9 +546,12 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
                     )}
                   </div>
 
-                  {/* Slack annotation */}
-                  <div className={`font-mono-tabular w-[62px] shrink-0 text-right text-[11px] ${slackColor}`}>
-                    {formatSlack(stop)}
+                  {/* Slack / Time buffer annotation */}
+                  <div
+                    className={`inline-flex w-[82px] shrink-0 items-center justify-end gap-1 text-right text-xs tabular-nums ${slackColor}`}
+                  >
+                    <span aria-hidden="true">{getSeverityIcon(stop.severity)}</span>
+                    <span>{formatSlack(stop)}</span>
                   </div>
                 </div>
               );

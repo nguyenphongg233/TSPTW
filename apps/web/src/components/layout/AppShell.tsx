@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   BarChart3,
   Check,
-  CheckCircle2,
-  ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Code2,
   Compass,
   Database,
@@ -23,12 +23,12 @@ import {
   Play,
   RefreshCw,
   Sliders,
+  SlidersHorizontal,
   Square,
   Sun,
   Table2,
   Upload,
   X,
-  XCircle,
 } from "lucide-react";
 import { ReplayScrubber } from "@/components/canvas/ReplayScrubber";
 import { RouteCanvas, type EdgeOverlayData } from "@/components/canvas/RouteCanvas";
@@ -40,10 +40,16 @@ import { PresetPicker } from "@/components/controls/PresetPicker";
 import { SolverConfigPanel } from "@/components/controls/SolverConfigPanel";
 import { StopsTable } from "@/components/controls/StopsTable";
 import { RunHistoryPanel } from "@/components/history/RunHistoryPanel";
-import { ExportModal } from "@/components/modals/ExportModal";
+import { ExportDrawer } from "@/components/modals/ExportDrawer";
 import { BenchmarksView } from "@/components/views/BenchmarksView";
 import { DeveloperApiView } from "@/components/views/DeveloperApiView";
 import { computeEdgeDiff } from "@/lib/edge-diff";
+import { deriveGanttStops } from "@/lib/gantt-schedule";
+import {
+  formatReferenceGap,
+  getReferenceTooltip,
+  getTerminology,
+} from "@/lib/ui-labels";
 import {
   selectActiveSnapshot,
   useWorkbenchStore,
@@ -70,50 +76,49 @@ function formatInt(val: number | null | undefined): string {
   return Math.round(val).toLocaleString();
 }
 
-function statusBadgeMeta(status: WorkbenchStatus): { label: string; className: string } {
+function statusIndicatorMeta(status: WorkbenchStatus): {
+  label: string;
+  dotClass: string;
+  pulse?: boolean;
+} {
   switch (status) {
     case "queued":
       return {
         label: "Queued",
-        className:
-          "border-[var(--accent-brand)]/35 bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]",
+        dotClass: "bg-[var(--accent)]",
+        pulse: true,
       };
     case "running":
       return {
-        label: "Solving",
-        className:
-          "border-[var(--accent-brand)]/45 bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]",
+        label: "Running",
+        dotClass: "bg-[var(--accent)]",
+        pulse: true,
       };
     case "completed":
       return {
         label: "Completed",
-        className:
-          "border-[var(--status-feasible)]/35 bg-[var(--status-feasible-bg)] text-[var(--status-feasible)]",
+        dotClass: "bg-[var(--success)]",
       };
     case "infeasible":
       return {
         label: "Infeasible",
-        className:
-          "border-[var(--status-violated)]/35 bg-[var(--status-violated-bg)] text-[var(--status-violated)]",
+        dotClass: "bg-[var(--danger)]",
       };
     case "cancelled":
       return {
         label: "Cancelled",
-        className:
-          "border-[var(--status-tight)]/35 bg-[var(--status-tight-bg)] text-[var(--status-tight)]",
+        dotClass: "bg-[var(--warning)]",
       };
     case "failed":
     case "timed_out":
       return {
         label: status === "timed_out" ? "Timed Out" : "Failed",
-        className:
-          "border-[var(--status-violated)]/35 bg-[var(--status-violated-bg)] text-[var(--status-violated)]",
+        dotClass: "bg-[var(--danger)]",
       };
     default:
       return {
-        label: "Ready",
-        className:
-          "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]",
+        label: "Idle",
+        dotClass: "bg-[var(--text-tertiary)]",
       };
   }
 }
@@ -125,10 +130,10 @@ export function AppShell({
   onCancel,
 }: AppShellProps) {
   const theme = useWorkbenchStore((s) => s.theme);
+  const uiMode = useWorkbenchStore((s) => s.uiMode);
   const activeNav = useWorkbenchStore((s) => s.activeNav);
   const workspaceTab = useWorkbenchStore((s) => s.workspaceTab);
   const leftTab = useWorkbenchStore((s) => s.leftTab);
-  const presetCatalog = useWorkbenchStore((s) => s.presetCatalog);
   const onboardingBanner = useWorkbenchStore((s) => s.onboardingBanner);
   const toastMessage = useWorkbenchStore((s) => s.toastMessage);
   const instance = useWorkbenchStore((s) => s.instance);
@@ -140,15 +145,17 @@ export function AppShell({
   const summary = useWorkbenchStore((s) => s.summary);
   const replayIndex = useWorkbenchStore((s) => s.replayIndex);
   const showEdgeDiff = useWorkbenchStore((s) => s.showEdgeDiff);
-  const selectedCustomerId = useWorkbenchStore((s) => s.selectedCustomerId);
   const connectionState = useWorkbenchStore((s) => s.connectionState);
   const lastError = useWorkbenchStore((s) => s.lastError);
   const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
 
   const setTheme = useWorkbenchStore((s) => s.setTheme);
+  const setUiMode = useWorkbenchStore((s) => s.setUiMode);
   const setActiveNav = useWorkbenchStore((s) => s.setActiveNav);
   const setWorkspaceTab = useWorkbenchStore((s) => s.setWorkspaceTab);
+  const setStopsFilter = useWorkbenchStore((s) => s.setStopsFilter);
   const setLeftTab = useWorkbenchStore((s) => s.setLeftTab);
+  const dismissOnboarding = useWorkbenchStore((s) => s.dismissOnboarding);
   const setReplayIndex = useWorkbenchStore((s) => s.setReplayIndex);
   const setSelectedCustomerId = useWorkbenchStore((s) => s.setSelectedCustomerId);
   const dismissOnboardingBanner = useWorkbenchStore((s) => s.dismissOnboardingBanner);
@@ -159,9 +166,33 @@ export function AppShell({
 
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [kpiDetailsOpen, setKpiDetailsOpen] = useState(false);
   const [fitTrigger, setFitTrigger] = useState(0);
   const [ganttFilterRequest, setGanttFilterRequest] = useState<GanttFilterRequest | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const kpiDetailsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!kpiDetailsOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (kpiDetailsRef.current && !kpiDetailsRef.current.contains(event.target as Node)) {
+        setKpiDetailsOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setKpiDetailsOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [kpiDetailsOpen]);
+
+  const term = useMemo(() => getTerminology(uiMode), [uiMode]);
 
   const isSolving = status === "queued" || status === "running";
   const canSolve = Boolean(instance && instance.n >= 1 && !hasValidationErrors && !isSolving);
@@ -187,15 +218,25 @@ export function AppShell({
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem("tsptw-theme");
-      const resolved: "light" | "dark" = saved === "dark" ? "dark" : "light";
-      setTheme(resolved);
-      document.documentElement.dataset.theme = resolved;
+      const savedTheme = window.localStorage.getItem("tsptw-theme");
+      const resolvedTheme: "light" | "dark" = savedTheme === "dark" ? "dark" : "light";
+      setTheme(resolvedTheme);
+      document.documentElement.dataset.theme = resolvedTheme;
+
+      const savedMode = window.localStorage.getItem("tsptw_ui_mode");
+      if (savedMode === "simple" || savedMode === "advanced") {
+        setUiMode(savedMode);
+      }
+
+      const savedOnboarding = window.localStorage.getItem("tsptw_onboarding_dismissed");
+      if (savedOnboarding === "1") {
+        dismissOnboarding();
+      }
     } catch {
       setTheme("light");
       document.documentElement.dataset.theme = "light";
     }
-  }, [setTheme]);
+  }, [setTheme, setUiMode, dismissOnboarding]);
 
   useEffect(() => {
     if (typeof window !== "undefined" && window.innerWidth < 1280) {
@@ -221,6 +262,15 @@ export function AppShell({
   }, [toastMessage, setToast]);
 
   useEffect(() => {
+    const isEditableTarget = (target: HTMLElement | null): boolean =>
+      Boolean(
+        target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable),
+      );
+
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
         if (canSolve) {
@@ -239,20 +289,31 @@ export function AppShell({
         return;
       }
 
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isEditableTarget(e.target as HTMLElement | null)) return;
+
       if (e.key === "f" || e.key === "F") {
-        if (e.metaKey || e.ctrlKey || e.altKey) return;
-        const target = e.target as HTMLElement | null;
-        if (
-          target &&
-          (target.tagName === "INPUT" ||
-            target.tagName === "TEXTAREA" ||
-            target.tagName === "SELECT" ||
-            target.isContentEditable)
-        ) {
-          return;
-        }
         e.preventDefault();
         setFitTrigger((n) => n + 1);
+        return;
+      }
+
+      if (e.key === "e" || e.key === "E") {
+        e.preventDefault();
+        setExportOpen((v) => !v);
+        return;
+      }
+
+      if (e.key === "/") {
+        const candidates = Array.from(
+          document.querySelectorAll<HTMLInputElement>("[data-shortcut-search]"),
+        );
+        const visibleInput = candidates.find((el) => el.offsetParent !== null);
+        if (visibleInput) {
+          e.preventDefault();
+          visibleInput.focus();
+          visibleInput.select();
+        }
       }
     };
 
@@ -261,7 +322,6 @@ export function AppShell({
   }, [canSolve, isSolving, exportOpen, onSolve, onCancel]);
 
   const latestTelemetry = telemetry.length > 0 ? telemetry[telemetry.length - 1] : null;
-  const firstSnapshot = snapshots.length > 0 ? snapshots[0] : null;
 
   const travelCost = activeSnapshot?.travelCost ?? summary?.bestSolution?.travelCost ?? null;
   const completionTime =
@@ -278,25 +338,21 @@ export function AppShell({
     summary?.totalMs ?? latestTelemetry?.elapsedMs ?? activeSnapshot?.elapsedMs ?? null;
   const timeToBestMs = summary?.timeToBestMs ?? activeSnapshot?.elapsedMs ?? null;
 
-  const improvementPct = useMemo(() => {
-    if (!firstSnapshot || !activeSnapshot || firstSnapshot.travelCost <= 0) return null;
-    return ((firstSnapshot.travelCost - activeSnapshot.travelCost) / firstSnapshot.travelCost) * 100;
-  }, [firstSnapshot, activeSnapshot]);
+  const referenceGap = useMemo(
+    () => formatReferenceGap(travelCost, instance?.bks, instance),
+    [travelCost, instance],
+  );
 
-  const bksGapPct = useMemo(() => {
-    if (
-      travelCost === null ||
-      instance?.bks === null ||
-      instance?.bks === undefined ||
-      instance.bks <= 0
-    ) {
-      return null;
-    }
-    return ((travelCost - instance.bks) / instance.bks) * 100;
-  }, [travelCost, instance?.bks]);
+  const violatedStops = useMemo(() => {
+    if (!activeSnapshot || !instance) return [];
+    return deriveGanttStops(activeSnapshot, instance.customers).filter(
+      (stop) => stop.severity === "violated",
+    );
+  }, [activeSnapshot, instance]);
 
-  const hasViolation = status === "infeasible" || feasibleFlag === false;
-  const badge = statusBadgeMeta(status);
+  const violatedCount = violatedStops.length;
+  const hasViolation = status === "infeasible" || feasibleFlag === false || violatedCount > 0;
+  const statusMeta = statusIndicatorMeta(status);
 
   const handleIncreaseTimeLimit = useCallback(() => {
     const nextLimit = Math.min(60, Number((config.timeLimitSec + 5).toFixed(1)));
@@ -315,6 +371,16 @@ export function AppShell({
     setGanttFilterRequest({ filter: "violated", sort: "slack", nonce: Date.now() });
   }, [setWorkspaceTab]);
 
+  const handleJumpToFirstViolated = useCallback(() => {
+    setStopsFilter("violated");
+    setInspectorOpen(true);
+    setLeftTab("stops");
+    const first = violatedStops[0];
+    if (first) {
+      setSelectedCustomerId(first.customerId, true);
+    }
+  }, [setStopsFilter, setLeftTab, violatedStops, setSelectedCustomerId]);
+
   const handleSelectScenario = useCallback(
     async (suite: string, name: string) => {
       await onSelectPreset(suite, name);
@@ -332,14 +398,8 @@ export function AppShell({
     });
   }, [clearToEmptyCanvas, setWorkspaceTab, setToast]);
 
-  const handleJumpToCanvas = useCallback(() => {
-    if (selectedCustomerId !== null) {
-      setSelectedCustomerId(selectedCustomerId, true);
-    }
-    setWorkspaceTab("map");
-  }, [selectedCustomerId, setSelectedCustomerId, setWorkspaceTab]);
-
-  const isCustomCanvas = !instance || (!instance.presetRef && instance.coordinateSource === "explicit");
+  const isCustomCanvas =
+    !instance || (!instance.presetRef && instance.coordinateSource === "explicit");
   const hasProblem = Boolean(instance && instance.n > 0);
   const hasSolvedResult = Boolean(activeSnapshot || summary || snapshots.length > 0);
   const routeModeLabel = isCustomCanvas
@@ -351,70 +411,45 @@ export function AppShell({
   const navItems: ReadonlyArray<{
     id: AppNavView;
     label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    badge?: React.ReactNode;
+    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   }> = [
-    {
-      id: "studio",
-      label: "Workspace",
-      icon: Compass,
-      badge:
-        snapshots.length > 0 ? (
-          <span className="font-mono-tabular rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
-            {snapshots.length}
-          </span>
-        ) : null,
-    },
-    {
-      id: "benchmarks",
-      label: "Benchmarks",
-      icon: Database,
-      badge:
-        presetCatalog && presetCatalog.totalInstances > 0 ? (
-          <span className="font-mono-tabular rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
-            {presetCatalog.totalInstances}
-          </span>
-        ) : null,
-    },
-    {
-      id: "history",
-      label: "History",
-      icon: History,
-    },
-    {
-      id: "api",
-      label: "Developer API",
-      icon: Code2,
-    },
+    { id: "studio", label: "Workspace", icon: Compass },
+    { id: "benchmarks", label: term.benchmarksNav, icon: Database },
+    { id: "history", label: term.historyNav, icon: History },
+    { id: "api", label: "Developer API", icon: Code2 },
   ];
 
+  const activeBanner: "error" | "infeasible" | "toast" | "onboarding" | null = lastError
+    ? "error"
+    : status === "infeasible"
+      ? "infeasible"
+      : toastMessage
+        ? "toast"
+        : onboardingBanner
+          ? "onboarding"
+          : null;
+
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
       {/* Persistent Left Navigation Rail */}
       <aside
         aria-label="Primary navigation"
-        className={`flex h-full shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 transition-[width] duration-150 ${
-          railCollapsed ? "w-[56px]" : "w-[220px]"
+        className={`flex h-full shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-app)] transition-[width] duration-150 ${
+          railCollapsed ? "w-[64px]" : "w-[232px]"
         }`}
       >
         {/* Brand Header */}
         <div
-          className={`flex h-[52px] shrink-0 items-center border-b border-[var(--border-subtle)] ${
+          className={`flex h-[56px] shrink-0 items-center border-b border-[var(--border-subtle)] ${
             railCollapsed ? "justify-center px-2" : "gap-2.5 px-4"
           }`}
         >
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-[var(--cta-primary)] text-[var(--cta-primary-text)]">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              aria-hidden="true"
-            >
-              <rect x="2" y="2" width="3.5" height="3.5" fill="currentColor" />
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="2" y="2" width="3.5" height="3.5" rx="0.5" stroke="currentColor" strokeWidth="1.5" />
               <circle cx="12.25" cy="4.25" r="2" stroke="currentColor" strokeWidth="1.5" />
               <circle cx="4.25" cy="12.25" r="2" stroke="currentColor" strokeWidth="1.5" />
-              <circle cx="12.25" cy="12.25" r="1.75" fill="#14B8A6" />
+              <circle cx="12.25" cy="12.25" r="1.75" stroke="currentColor" strokeWidth="1.5" />
               <path
                 d="M5.5 3.75H10.25M3.75 5.5V10.25M6.25 12.25H10.5M12.25 6.25V10.5"
                 stroke="currentColor"
@@ -428,18 +463,17 @@ export function AppShell({
               <div className="truncate text-[13px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
                 TSPTW Studio
               </div>
-              <div className="truncate text-xs text-[var(--text-muted)]">
-                Route Optimizer
-              </div>
+              <div className="truncate text-xs text-[var(--text-secondary)]">Route Optimizer</div>
             </div>
           )}
         </div>
 
-        {/* 6 Primary Nav Items */}
+        {/* Primary Nav Items */}
         <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-3">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeNav === item.id;
+            const showSolvingDot = item.id === "studio" && isSolving;
             return (
               <button
                 key={item.id}
@@ -447,35 +481,41 @@ export function AppShell({
                 onClick={() => setActiveNav(item.id)}
                 aria-current={active ? "page" : undefined}
                 title={railCollapsed ? item.label : undefined}
-                className={`relative flex h-9 items-center rounded transition-colors ${
+                className={`group relative flex h-9 items-center rounded-md transition-colors ${
                   railCollapsed ? "justify-center px-0" : "justify-between px-2.5"
                 } ${
                   active
-                    ? "bg-[var(--accent-soft-bg)] font-medium text-[var(--accent-soft-text)]"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)]"
+                    ? "bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-y-1.5 left-0 w-[2px] rounded-r bg-[var(--accent-brand)]"
+                    className="absolute inset-y-1.5 left-0 w-[2px] rounded-r bg-[var(--accent)]"
                   />
                 )}
                 <span className="flex min-w-0 items-center gap-2.5">
                   <Icon
-                    className={`h-4 w-4 shrink-0 ${
-                      active ? "text-[var(--accent-soft-text)]" : "text-[var(--text-muted)]"
+                    strokeWidth={1.5}
+                    className={`h-4 w-4 shrink-0 transition-colors ${
+                      active
+                        ? "text-[var(--text-primary)]"
+                        : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
                     }`}
                   />
-                  {!railCollapsed && (
-                    <span className="truncate text-[13px]">{item.label}</span>
-                  )}
+                  {!railCollapsed && <span className="truncate text-[13px]">{item.label}</span>}
                 </span>
-                {!railCollapsed && item.badge}
-                {railCollapsed && item.id === "schedule" && hasViolation && (
+                {!railCollapsed && showSolvingDot && (
+                  <span
+                    aria-label="Solver running"
+                    className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--accent)]"
+                  />
+                )}
+                {railCollapsed && showSolvingDot && (
                   <span
                     aria-hidden="true"
-                    className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[var(--status-violated)]"
+                    className="absolute right-2 top-2 h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--accent)]"
                   />
                 )}
               </button>
@@ -483,10 +523,72 @@ export function AppShell({
           })}
         </nav>
 
+        {/* Bottom Sidebar: Quota Card + Simple/Advanced Toggle + Theme/Collapse */}
+        <div className="shrink-0 space-y-2 px-2 pb-2">
+          {/* Phase 2 Plan/Quota placeholder card */}
+          {/* TODO: connect to billing/quota API */}
+          {!railCollapsed && (
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-[var(--text-secondary)]">Solves this month</span>
+                <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
+                  12 / 100
+                </span>
+              </div>
+              <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[var(--accent-soft-bg)]">
+                <div className="h-full w-[12%] rounded-full bg-[var(--accent)]" />
+              </div>
+              <div className="mt-1.5 text-xs text-[var(--text-secondary)]">Starter Plan</div>
+            </div>
+          )}
+
+          {/* Simple | Advanced Segmented Toggle */}
+          {!railCollapsed ? (
+            <div
+              role="group"
+              aria-label="Interface complexity mode"
+              className="grid grid-cols-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5"
+            >
+              {(["simple", "advanced"] as const).map((mode) => {
+                const selected = uiMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setUiMode(mode)}
+                    className={`rounded px-2 py-1 text-xs font-medium capitalize transition-colors ${
+                      selected
+                        ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                        : "bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {mode}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setUiMode(uiMode === "simple" ? "advanced" : "simple")}
+                aria-label={`Switch to ${uiMode === "simple" ? "Advanced" : "Simple"} mode`}
+                title={`Mode: ${uiMode === "simple" ? "Simple" : "Advanced"} — click to switch`}
+                className="group inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+              >
+                <SlidersHorizontal strokeWidth={1.5} className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
         {/* Bottom Rail Controls: Theme Toggle + Collapse */}
         <div
-          className={`flex shrink-0 border-t border-[var(--border-subtle)] p-2 ${
-            railCollapsed ? "flex-col items-center gap-1" : "items-center justify-between gap-1"
+          className={`flex shrink-0 border-t border-[var(--border-subtle)] px-2 ${
+            railCollapsed
+              ? "min-h-14 flex-col items-center justify-center gap-1 py-2"
+              : "h-14 items-center justify-between gap-1"
           }`}
         >
           <button
@@ -494,14 +596,14 @@ export function AppShell({
             onClick={toggleTheme}
             aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
             title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-            className={`inline-flex h-8 items-center rounded text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] ${
+            className={`group inline-flex h-8 items-center rounded-md text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ${
               railCollapsed ? "w-8 justify-center" : "flex-1 gap-2 px-2.5"
             }`}
           >
             {theme === "dark" ? (
-              <Sun className="h-3.5 w-3.5 shrink-0" />
+              <Sun strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0" />
             ) : (
-              <Moon className="h-3.5 w-3.5 shrink-0" />
+              <Moon strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0" />
             )}
             {!railCollapsed && <span>{theme === "dark" ? "Dark" : "Light"}</span>}
           </button>
@@ -511,219 +613,154 @@ export function AppShell({
             onClick={() => setRailCollapsed((v) => !v)}
             aria-label={railCollapsed ? "Expand navigation rail" : "Collapse navigation rail"}
             title={railCollapsed ? "Expand navigation rail" : "Collapse navigation rail"}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
           >
             {railCollapsed ? (
-              <PanelLeftOpen className="h-4 w-4" />
+              <PanelLeftOpen strokeWidth={1.5} className="h-4 w-4" />
             ) : (
-              <PanelLeftClose className="h-4 w-4" />
+              <PanelLeftClose strokeWidth={1.5} className="h-4 w-4" />
             )}
           </button>
         </div>
       </aside>
 
       {/* Right Main Column */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Top Workspace Header (52px) */}
-        <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-workbench)] px-4">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <PresetPicker onSelectPreset={handleSelectScenario} />
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-app)]">
+        {/* Page-Aware Top Header (56px) */}
+        <header
+          className={`flex h-[56px] shrink-0 items-center justify-between gap-3 bg-[var(--bg-surface)] px-4 ${
+            activeNav === "studio" ? "" : "border-b border-[var(--border-subtle)]"
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            {(activeNav === "studio" || activeNav === "api") && (
+              <PresetPicker onSelectPreset={handleSelectScenario} />
+            )}
 
-            {instance && (
-              <span className="hidden rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs font-medium text-[var(--text-secondary)] md:inline-flex">
-                {routeModeLabel}
+            {activeNav === "studio" && (
+              <button
+                type="button"
+                disabled={isSolving}
+                onClick={handleCreateCustom}
+                title="Create blank 2D canvas"
+                className="group inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <FilePlus2 strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
+                <span className="hidden sm:inline">New 2D</span>
+              </button>
+            )}
+
+            {activeNav === "benchmarks" && (
+              <span className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+                {term.benchmarksNav}
               </span>
             )}
 
-            <button
-              type="button"
-              disabled={isSolving}
-              onClick={handleCreateCustom}
-              title="Start a blank 2D canvas and place stops manually"
-              className={`hidden items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 lg:inline-flex ${
-                isCustomCanvas
-                  ? "border-[var(--accent-brand)]/40 bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                  : "border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              <FilePlus2 className="h-3.5 w-3.5" />
-              <span>New 2D</span>
-            </button>
+            {activeNav === "history" && (
+              <span className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+                {term.historyNav}
+              </span>
+            )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5">
-            {activeSnapshot && (
+          <div className="flex shrink-0 items-center gap-2">
+            {connectionState === "reconnecting" && (
+              <span className="rounded-full bg-[var(--warning-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--warning-soft-text)]">
+                Reconnecting…
+              </span>
+            )}
+
+            {(activeNav === "studio" || Boolean(activeSnapshot)) && (
               <button
                 type="button"
                 onClick={() => setExportOpen(true)}
-                title="Export solution (JSON / CSV / .out / PNG)"
-                className="inline-flex h-8 items-center gap-1.5 rounded border border-[var(--border-strong)] bg-[var(--bg-workbench)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+                title="Export solution (E)"
+                className="group inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
                 <span className="hidden sm:inline">Export</span>
               </button>
             )}
 
-            <div className="flex items-center gap-2">
-              <span
-                className={`inline-flex h-7 items-center gap-1.5 rounded border px-2.5 text-xs font-medium ${badge.className}`}
-              >
-                {status === "completed" && <CheckCircle2 className="h-3.5 w-3.5" />}
-                {status === "infeasible" && <XCircle className="h-3.5 w-3.5" />}
-                {isSolving && (
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
-                )}
-                <span>{badge.label}</span>
-              </span>
-              {connectionState === "reconnecting" && (
-                <span className="text-xs font-medium text-[var(--status-tight)]">
-                  Reconnecting…
-                </span>
-              )}
-            </div>
-
-            {isSolving ? (
-              <button
-                type="button"
-                onClick={() => void onCancel()}
-                className="inline-flex h-8 items-center gap-2 rounded bg-[var(--status-violated)] px-3.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
-              >
-                <Square className="h-3 w-3 fill-current" />
-                <span>Stop</span>
-                <kbd className="font-mono-tabular rounded bg-black/20 px-1 py-0.5 text-xs font-normal">
-                  Esc
-                </kbd>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={!canSolve}
-                onClick={() => void onSolve()}
-                title={
-                  hasValidationErrors
-                    ? "Fix invalid customer time windows before solving"
-                    : !instance || instance.n < 1
-                      ? "Load a preset or add at least 1 customer stop"
-                      : "Run TSPTW solver (Cmd/Ctrl+Enter)"
-                }
-                className="inline-flex h-8 items-center gap-2 rounded bg-[var(--cta-primary)] px-3.5 text-xs font-semibold text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--cta-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Play className="h-3 w-3 fill-current" />
-                <span>Run Solver</span>
-                <kbd className="font-mono-tabular rounded bg-white/15 px-1 py-0.5 text-xs font-normal text-current">
-                  ⌘↵
-                </kbd>
-              </button>
-            )}
+            {activeNav === "studio" &&
+              (isSolving ? (
+                <button
+                  type="button"
+                  onClick={() => void onCancel()}
+                  className="inline-flex h-8 items-center gap-2 rounded-md bg-[var(--danger)] px-3.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+                >
+                  <Square strokeWidth={1.5} className="h-3 w-3" />
+                  <span>Stop</span>
+                  <kbd className="font-code rounded bg-black/20 px-1 py-0.5 text-xs font-normal">
+                    Esc
+                  </kbd>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!canSolve}
+                  onClick={() => void onSolve()}
+                  title={
+                    hasValidationErrors
+                      ? "Fix invalid customer time windows before solving"
+                      : !instance || instance.n < 1
+                        ? "Load a preset or add at least 1 customer stop"
+                        : "Run TSPTW solver (Cmd/Ctrl+Enter)"
+                  }
+                  className="inline-flex h-8 items-center gap-2 rounded-md bg-[var(--accent-solid)] px-3.5 text-xs font-semibold text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--accent-solid-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Play strokeWidth={1.5} className="h-3 w-3" />
+                  <span>Run Solver</span>
+                  <kbd className="font-code rounded bg-white/15 px-1 py-0.5 text-xs font-normal text-current">
+                    ⌘↵
+                  </kbd>
+                </button>
+              ))}
           </div>
         </header>
 
-        {/* Contextual Banners */}
-        {isHistoricalSnapshot && activeSnapshot && (
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--status-tight)]/35 bg-[var(--status-tight-bg)] px-4 py-1.5 text-xs text-[var(--status-tight)]">
-            <div className="flex items-center gap-2">
-              <span className="rounded border border-[var(--status-tight)]/40 bg-[var(--bg-workbench)] px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-[var(--status-tight)]">
-                Historical Snapshot
-              </span>
-              <span className="font-mono-tabular text-[var(--text-primary)]">
-                #{activeSnapshot.seq} / {snapshots.length} · iter{" "}
-                {activeSnapshot.iter.toLocaleString()} · cost{" "}
-                {activeSnapshot.travelCost.toLocaleString()}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setReplayIndex(isSolving ? -1 : snapshots.length - 1)}
-              className="rounded border border-[var(--status-tight)]/40 bg-[var(--bg-workbench)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-tight)] transition-colors hover:bg-[var(--bg-elevated)]"
-            >
-              {isSolving ? "Return to Live" : "Return to Best"}
-            </button>
-          </div>
-        )}
-
-        {onboardingBanner && (
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-1.5 text-xs text-[var(--text-secondary)]">
-            <div className="flex items-center gap-2">
-              <Info className="h-3.5 w-3.5 shrink-0 text-[var(--accent-brand)]" />
-              <span>{onboardingBanner}</span>
-            </div>
-            <button
-              type="button"
-              onClick={dismissOnboardingBanner}
-              aria-label="Dismiss banner"
-              className="rounded p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-
-        {toastMessage && (
-          <div
-            role="status"
-            className={`flex shrink-0 items-center justify-between gap-2 border-b px-4 py-1.5 text-xs ${
-              toastMessage.kind === "amber"
-                ? "border-[var(--status-tight)]/35 bg-[var(--status-tight-bg)] text-[var(--status-tight)]"
-                : toastMessage.kind === "error"
-                  ? "border-[var(--status-violated)]/35 bg-[var(--status-violated-bg)] text-[var(--status-violated)]"
-                  : "border-[var(--accent-brand)]/30 bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-            }`}
-          >
-            <span>{toastMessage.text}</span>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              aria-label="Dismiss notification"
-              className="rounded p-0.5 hover:bg-black/10"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-
-        {lastError && (
+        {/* Single Prioritized Contextual Banner (at most 1 above canvas) */}
+        {activeBanner === "error" && lastError && (
           <div
             role="alert"
-            className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--status-violated)]/35 bg-[var(--status-violated-bg)] px-4 py-1.5 text-xs text-[var(--status-violated)]"
+            className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-4 py-1.5 text-xs text-[var(--danger-soft-text)]"
           >
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span className="font-mono-tabular font-semibold">{lastError.code}:</span>
-              <span>{lastError.message}</span>
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertTriangle strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0" />
+              <span className="font-mono-tabular shrink-0 font-semibold">{lastError.code}:</span>
+              <span className="truncate">{lastError.message}</span>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
                   setLastError(null);
                   void onSolve();
                 }}
-                className="inline-flex items-center gap-1 rounded border border-[var(--status-violated)]/40 bg-[var(--bg-workbench)] px-2.5 py-0.5 text-xs font-medium text-[var(--status-violated)] hover:bg-[var(--bg-elevated)]"
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--danger-soft-text)] hover:bg-[var(--bg-subtle)]"
               >
-                <RefreshCw className="h-3 w-3" />
+                <RefreshCw strokeWidth={1.5} className="h-3 w-3" />
                 <span>Retry</span>
               </button>
               <button
                 type="button"
                 onClick={() => setLastError(null)}
                 aria-label="Dismiss error"
-                className="rounded p-0.5 hover:bg-black/10"
+                className="rounded p-0.5 hover:bg-[var(--bg-subtle)]"
               >
-                <X className="h-3.5 w-3.5" />
+                <X strokeWidth={1.5} className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
         )}
 
-        {status === "infeasible" && (
+        {activeBanner === "infeasible" && (
           <div
             role="alert"
-            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--status-violated)]/35 bg-[var(--status-violated-bg)] px-4 py-1.5 text-xs text-[var(--status-violated)]"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-4 py-1.5 text-xs text-[var(--danger-soft-text)]"
           >
             <div className="flex items-center gap-2">
-              <span className="rounded border border-[var(--status-violated)]/40 bg-[var(--bg-workbench)] px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-[var(--status-violated)]">
-                Infeasible
-              </span>
+              <span className="font-semibold">Infeasible:</span>
               <span className="text-[var(--text-primary)]">
                 No feasible route satisfied all time windows within {config.timeLimitSec}s.
               </span>
@@ -732,21 +769,21 @@ export function AppShell({
               <button
                 type="button"
                 onClick={handleIncreaseTimeLimit}
-                className="rounded border border-[var(--status-violated)]/40 bg-[var(--bg-workbench)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-violated)] hover:bg-[var(--bg-elevated)]"
+                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs font-semibold text-[var(--danger-soft-text)] hover:bg-[var(--bg-subtle)]"
               >
                 Increase Time Limit (+5s)
               </button>
               <button
                 type="button"
                 onClick={handleTryNewSeed}
-                className="rounded border border-[var(--status-violated)]/40 bg-[var(--bg-workbench)] px-2.5 py-0.5 text-xs font-medium text-[var(--status-violated)] hover:bg-[var(--bg-elevated)]"
+                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--danger-soft-text)] hover:bg-[var(--bg-subtle)]"
               >
                 Try New Seed
               </button>
               <button
                 type="button"
                 onClick={handleInspectViolatedStops}
-                className="rounded border border-[var(--status-violated)]/40 bg-[var(--bg-workbench)] px-2.5 py-0.5 text-xs font-medium text-[var(--status-violated)] hover:bg-[var(--bg-elevated)]"
+                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--danger-soft-text)] hover:bg-[var(--bg-subtle)]"
               >
                 Inspect Violated Stops
               </button>
@@ -754,421 +791,364 @@ export function AppShell({
           </div>
         )}
 
+        {activeBanner === "toast" && toastMessage && (
+          <div
+            role="status"
+            className={`flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-1.5 text-xs ${
+              toastMessage.kind === "amber"
+                ? "bg-[var(--warning-soft-bg)] text-[var(--warning-soft-text)]"
+                : toastMessage.kind === "error"
+                  ? "bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
+                  : "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
+            }`}
+          >
+            <span className="truncate">{toastMessage.text}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="Dismiss notification"
+              className="rounded p-0.5 hover:bg-[var(--bg-subtle)]"
+            >
+              <X strokeWidth={1.5} className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {activeBanner === "onboarding" && onboardingBanner && (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-1.5 text-xs text-[var(--text-secondary)]">
+            <div className="flex min-w-0 items-center gap-2">
+              <Info strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <span className="truncate">{onboardingBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={dismissOnboardingBanner}
+              aria-label="Dismiss banner"
+              className="rounded p-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+            >
+              <X strokeWidth={1.5} className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Main Content Area */}
-        <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg-canvas)]">
+        <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg-app)]">
           {activeNav === "studio" && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              {/* 3-Stage Progressive Workflow Bar: 1. Setup -> 2. Solve -> 3. Inspect */}
-              <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-workbench)] px-4">
-                <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
-                  {/* Stage 1: Setup */}
+              {/* Merged 44px SubBar: Workspace Tabs (left) + Result Summary & Inspector Toggle (right) */}
+              <div
+                aria-label="Workspace navigation and solution summary"
+                className="relative flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4"
+              >
+                <div
+                  role="tablist"
+                  aria-label="Workspace views"
+                  className="inline-flex h-full shrink-0 items-center gap-1"
+                >
                   <button
                     type="button"
-                    onClick={() => {
-                      setWorkspaceTab("map");
-                      setInspectorOpen(true);
-                      setLeftTab("stops");
-                    }}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded px-1.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
-                  >
-                    <span
-                      className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-xs font-semibold ${
-                        hasProblem
-                          ? "bg-[var(--status-feasible-bg)] text-[var(--status-feasible)]"
-                          : "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                      }`}
-                    >
-                      {hasProblem ? <Check className="h-3 w-3" /> : "1"}
-                    </span>
-                    <span>Setup</span>
-                  </button>
-
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-
-                  {/* Stage 2: Solve */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setWorkspaceTab("map");
-                      setInspectorOpen(true);
-                      setLeftTab("config");
-                    }}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded px-1.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
-                  >
-                    <span
-                      className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-xs font-semibold ${
-                        hasSolvedResult && !isSolving
-                          ? "bg-[var(--status-feasible-bg)] text-[var(--status-feasible)]"
-                          : isSolving
-                            ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                            : hasProblem
-                              ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)]"
-                              : "bg-[var(--bg-elevated)] text-[var(--text-muted)]"
-                      }`}
-                    >
-                      {hasSolvedResult && !isSolving ? (
-                        <Check className="h-3 w-3" />
-                      ) : isSolving ? (
-                        <span className="h-2 w-2 animate-pulse rounded-full bg-current" />
-                      ) : (
-                        "2"
-                      )}
-                    </span>
-                    <span>{isSolving ? "Solving..." : "Solve"}</span>
-                  </button>
-
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-
-                  {/* Stage 3: Inspect (Segmented View Switcher) */}
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <span
-                      className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-xs font-semibold ${
-                        hasSolvedResult || isSolving
-                          ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                          : "bg-[var(--bg-elevated)] text-[var(--text-muted)]"
-                      }`}
-                    >
-                      3
-                    </span>
-                    <div
-                      role="tablist"
-                      aria-label="Inspect solution views"
-                      className="inline-flex items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5"
-                    >
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={workspaceTab === "map"}
-                        onClick={() => setWorkspaceTab("map")}
-                        className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
-                          workspaceTab === "map"
-                            ? "bg-[var(--bg-workbench)] text-[var(--text-primary)] shadow-xs"
-                            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                        }`}
-                      >
-                        <Compass className="h-3.5 w-3.5 text-[var(--accent-brand)]" />
-                        <span>Route Map</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={workspaceTab === "schedule"}
-                        disabled={!hasSolvedResult && !isSolving}
-                        title={
-                          hasSolvedResult || isSolving
-                            ? "Inspect arrival, waiting, and slack per stop"
-                            : "Run the solver first to inspect the time-window schedule"
-                        }
-                        onClick={() => setWorkspaceTab("schedule")}
-                        className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                          workspaceTab === "schedule"
-                            ? "bg-[var(--bg-workbench)] text-[var(--text-primary)] shadow-xs"
-                            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                        }`}
-                      >
-                        <GanttChartSquare className="h-3.5 w-3.5" />
-                        <span>Schedule</span>
-                        {hasViolation && (
-                          <span
-                            aria-label="Schedule violation"
-                            className="h-2 w-2 rounded-full bg-[var(--status-violated)]"
-                          />
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={workspaceTab === "analytics"}
-                        disabled={!hasSolvedResult && !isSolving && telemetry.length === 0}
-                        title={
-                          hasSolvedResult || isSolving || telemetry.length > 0
-                            ? "Inspect convergence curve and ALNS operator weights"
-                            : "Run the solver first to inspect solver analytics"
-                        }
-                        onClick={() => setWorkspaceTab("analytics")}
-                        className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                          workspaceTab === "analytics"
-                            ? "bg-[var(--bg-workbench)] text-[var(--text-primary)] shadow-xs"
-                            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                        }`}
-                      >
-                        <BarChart3 className="h-3.5 w-3.5" />
-                        <span>Analytics</span>
-                        {telemetry.length > 0 && (
-                          <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
-                            ({telemetry.length})
-                          </span>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {workspaceTab === "map" ? (
-                  <button
-                    type="button"
-                    onClick={() => setInspectorOpen((v) => !v)}
-                    aria-label={inspectorOpen ? "Hide right inspector" : "Show right inspector"}
-                    title={inspectorOpen ? "Hide right inspector" : "Show right inspector"}
-                    className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded border px-2.5 text-xs font-medium transition-colors ${
-                      inspectorOpen
-                        ? "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
-                        : "border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                    role="tab"
+                    aria-selected={workspaceTab === "map"}
+                    onClick={() => setWorkspaceTab("map")}
+                    className={`group relative inline-flex h-full items-center gap-1.5 px-2.5 text-xs font-medium transition-colors ${
+                      workspaceTab === "map"
+                        ? "text-[var(--text-primary)]"
+                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
-                    {inspectorOpen ? (
-                      <PanelRightClose className="h-3.5 w-3.5" />
-                    ) : (
-                      <PanelRightOpen className="h-3.5 w-3.5" />
+                    <Compass
+                      strokeWidth={1.5}
+                      className={`h-3.5 w-3.5 transition-colors ${
+                        workspaceTab === "map"
+                          ? "text-[var(--text-primary)]"
+                          : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
+                      }`}
+                    />
+                    <span>Route Map</span>
+                    {workspaceTab === "map" && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
+                      />
                     )}
-                    <span className="hidden sm:inline">Inspector</span>
                   </button>
-                ) : (
+
                   <button
                     type="button"
-                    onClick={handleJumpToCanvas}
-                    className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-workbench)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+                    role="tab"
+                    aria-selected={workspaceTab === "schedule"}
+                    disabled={!hasSolvedResult && !isSolving}
+                    title={
+                      hasSolvedResult || isSolving
+                        ? "Inspect arrival, waiting, and slack per stop"
+                        : "Run the solver first to inspect the time-window schedule"
+                    }
+                    onClick={() => setWorkspaceTab("schedule")}
+                    className={`group relative inline-flex h-full items-center gap-1.5 px-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                      workspaceTab === "schedule"
+                        ? "text-[var(--text-primary)]"
+                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
                   >
-                    <Compass className="h-3.5 w-3.5 text-[var(--accent-brand)]" />
-                    <span>Back to Map</span>
-                  </button>
-                )}
-              </div>
-
-              {/* Progressive Summary Strip: Pre-Solve Setup Prompt vs Live/Post-Solve KPIs */}
-              {!hasSolvedResult && !isSolving ? (
-                <section
-                  aria-label="Ready to solve"
-                  className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/65 px-4 py-2 text-xs"
-                >
-                  <div className="flex min-w-0 items-center gap-2 text-[var(--text-secondary)]">
-                    <Info className="h-3.5 w-3.5 shrink-0 text-[var(--accent-brand)]" />
-                    {hasProblem && instance ? (
-                      <span className="truncate">
-                        <strong className="font-semibold text-[var(--text-primary)]">
-                          {instance.label}
-                        </strong>{" "}
-                        · <span className="font-mono-tabular">{instance.n}</span> stops ·{" "}
-                        {routeModeLabel}
-                        {instance.bks ? (
-                          <>
-                            {" "}
-                            · BKS{" "}
-                            <span className="font-mono-tabular font-medium text-[var(--status-feasible)]">
-                              {formatInt(instance.bks)}
-                            </span>
-                          </>
-                        ) : null}
-                      </span>
-                    ) : (
-                      <span>
-                        Click on the 2D canvas to place Depot (0) and stops, or pick a benchmark
-                        above.
-                      </span>
+                    <GanttChartSquare
+                      strokeWidth={1.5}
+                      className={`h-3.5 w-3.5 transition-colors ${
+                        workspaceTab === "schedule"
+                          ? "text-[var(--text-primary)]"
+                          : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
+                      }`}
+                    />
+                    <span>Schedule</span>
+                    {hasViolation && (
+                      <span
+                        aria-label="Schedule violation"
+                        className="h-1.5 w-1.5 rounded-full bg-[var(--danger)]"
+                      />
                     )}
-                  </div>
+                    {workspaceTab === "schedule" && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
+                      />
+                    )}
+                  </button>
 
-                  {hasProblem && (
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className="text-[var(--text-muted)]">Budget:</span>
-                      <div className="inline-flex items-center gap-1">
-                        {[2, 5, 15].map((sec) => (
-                          <button
-                            key={sec}
-                            type="button"
-                            onClick={() => updateConfig({ timeLimitSec: sec })}
-                            className={`font-mono-tabular rounded border px-2 py-0.5 text-xs font-medium transition-colors ${
-                              config.timeLimitSec === sec
-                                ? "border-[var(--accent-brand)] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                                : "border-[var(--border-subtle)] bg-[var(--bg-workbench)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                            }`}
-                          >
-                            {sec}s
-                          </button>
-                        ))}
-                      </div>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={workspaceTab === "analytics"}
+                    disabled={!hasSolvedResult && !isSolving && telemetry.length === 0}
+                    title={
+                      hasSolvedResult || isSolving || telemetry.length > 0
+                        ? "Inspect convergence curve and ALNS operator weights"
+                        : "Run the solver first to inspect solver analytics"
+                    }
+                    onClick={() => setWorkspaceTab("analytics")}
+                    className={`group relative inline-flex h-full items-center gap-1.5 px-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                      workspaceTab === "analytics"
+                        ? "text-[var(--text-primary)]"
+                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <BarChart3
+                      strokeWidth={1.5}
+                      className={`h-3.5 w-3.5 transition-colors ${
+                        workspaceTab === "analytics"
+                          ? "text-[var(--text-primary)]"
+                          : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
+                      }`}
+                    />
+                    <span>Analytics</span>
+                    {workspaceTab === "analytics" && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
+                      />
+                    )}
+                  </button>
+                </div>
+
+                {/* Right-Aligned Inline Result Summary + Inspector Toggle */}
+                <div className="flex min-w-0 items-center justify-end gap-2.5">
+                  {isHistoricalSnapshot && activeSnapshot && (
+                    <div className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[var(--warning-soft-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--warning-soft-text)]">
+                      <span className="tabular-nums">
+                        Snapshot #{activeSnapshot.seq}/{snapshots.length}
+                      </span>
                       <button
                         type="button"
-                        disabled={!canSolve}
-                        onClick={() => void onSolve()}
-                        className="inline-flex h-7 items-center gap-1.5 rounded bg-[var(--cta-primary)] px-3 text-xs font-semibold text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--cta-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+                        onClick={() => setReplayIndex(isSolving ? -1 : snapshots.length - 1)}
+                        className="underline decoration-current underline-offset-2 transition-opacity hover:opacity-80"
                       >
-                        <Play className="h-3 w-3 fill-current" />
-                        <span>Run Solver</span>
+                        {isSolving ? "Return to Live" : "Return to Best"}
                       </button>
                     </div>
                   )}
-                </section>
-              ) : (
-                <section
-                  aria-label="Solution summary"
-                  className="relative grid shrink-0 grid-cols-1 divide-y divide-[var(--border-subtle)] border-b border-[var(--border-subtle)] bg-[var(--bg-workbench)] md:grid-cols-3 md:divide-x md:divide-y-0"
-                >
-                  {/* Tier 1: Hero Travel Cost + BKS Gap / Improvement */}
-                  <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium text-[var(--text-muted)]">
-                        Travel Cost
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-baseline gap-2.5">
-                        <span className="font-mono-tabular text-[22px] font-semibold leading-none tracking-[-0.02em] text-[var(--text-primary)]">
-                          {formatInt(travelCost)}
-                        </span>
-                        {bksGapPct !== null && (
-                          <span
-                            className={`font-mono-tabular text-xs font-medium ${
-                              bksGapPct <= 0.001
-                                ? "text-[var(--status-feasible)]"
-                                : bksGapPct <= 1.0
-                                  ? "text-[var(--accent-brand)]"
-                                  : "text-[var(--text-secondary)]"
-                            }`}
-                          >
-                            {bksGapPct <= 0.001
-                              ? "= BKS"
-                              : `+${bksGapPct.toFixed(2)}% vs BKS ${formatInt(instance?.bks)}`}
-                          </span>
-                        )}
-                        {improvementPct !== null && Math.abs(improvementPct) >= 0.05 && (
-                          <span className="font-mono-tabular text-xs font-medium text-[var(--status-feasible)]">
-                            {improvementPct > 0 ? "-" : "+"}
-                            {Math.abs(improvementPct).toFixed(1)}%
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
 
-                  {/* Tier 2: Schedule Health */}
-                  <div className="flex items-center justify-between gap-4 px-4 py-2.5">
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-                      <div>
-                        <div className="text-xs font-medium text-[var(--text-muted)]">
-                          Schedule
+                  {!hasSolvedResult && !isSolving ? (
+                    <div className="flex min-w-0 items-center gap-2.5 text-xs">
+                      <span className="truncate font-medium text-[var(--text-secondary)]">
+                        {hasProblem && instance
+                          ? `Ready · ${instance.n} stops`
+                          : "Click map to add stops or pick a dataset"}
+                      </span>
+                      {hasProblem && (
+                        <div className="hidden items-center rounded-md bg-[var(--bg-subtle)] p-0.5 sm:inline-flex">
+                          {[2, 5, 15].map((sec) => (
+                            <button
+                              key={sec}
+                              type="button"
+                              onClick={() => updateConfig({ timeLimitSec: sec })}
+                              className={`tabular-nums rounded px-2 py-0.5 text-xs font-medium transition-colors ${
+                                config.timeLimitSec === sec
+                                  ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                                  : "bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                              }`}
+                            >
+                              {sec}s
+                            </button>
+                          ))}
                         </div>
-                        <div
-                          className={`font-mono-tabular mt-0.5 text-sm font-semibold ${
-                            feasibleFlag === null
-                              ? "text-[var(--text-secondary)]"
-                              : feasibleFlag
-                                ? "text-[var(--status-feasible)]"
-                                : "text-[var(--status-violated)]"
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                        <span
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusMeta.dotClass} ${
+                            statusMeta.pulse ? "animate-pulse" : ""
                           }`}
-                        >
-                          {feasibleFlag === null
-                            ? "—"
-                            : feasibleFlag
-                              ? "Feasible"
-                              : "Violated"}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-xs font-medium text-[var(--text-muted)]">
-                          Completion
-                        </div>
-                        <div className="font-mono-tabular mt-0.5 text-sm font-medium text-[var(--text-primary)]">
-                          {formatInt(completionTime)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-xs font-medium text-[var(--text-muted)]">
-                          Waiting
-                        </div>
-                        <div className="font-mono-tabular mt-0.5 text-sm font-medium text-[var(--text-primary)]">
-                          {formatInt(waitingTime)}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                        />
+                        <span className="hidden xl:inline">{statusMeta.label}</span>
+                      </span>
 
-                  {/* Tier 3: Search Telemetry */}
-                  <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-                      <div>
-                        <div className="text-xs font-medium text-[var(--text-muted)]">
-                          Iterations
-                        </div>
-                        <div className="font-mono-tabular mt-0.5 text-sm font-medium text-[var(--text-primary)]">
-                          {formatInt(iterations)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-xs font-medium text-[var(--text-muted)]">
-                          Runtime
-                        </div>
-                        <div className="font-mono-tabular mt-0.5 text-sm font-medium text-[var(--text-primary)]">
-                          {formatDurationMs(runtimeMs)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-xs font-medium text-[var(--text-muted)]">
-                          Time to Best
-                        </div>
-                        <div className="font-mono-tabular mt-0.5 text-sm font-medium text-[var(--text-primary)]">
-                          {formatDurationMs(timeToBestMs)}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {isSolving && (
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-[var(--accent-brand)]/20">
-                      <div className="h-full w-1/3 animate-pulse bg-[var(--accent-brand)]" />
-                    </div>
-                  )}
-                </section>
-              )}
-
-              {/* Plain-Language Result Callout */}
-              {!isHistoricalSnapshot &&
-                status === "completed" &&
-                summary &&
-                instance &&
-                travelCost !== null && (
-                <div
-                  role="status"
-                  className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--status-feasible-bg)] px-4 py-1.5 text-xs text-[var(--status-feasible)]"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate font-medium">
-                      Solved {instance.n} stops in {formatDurationMs(runtimeMs)} — Travel cost{" "}
-                      <span className="font-mono-tabular font-semibold">
+                      <span className="shrink-0 text-[20px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[var(--text-primary)]">
                         {formatInt(travelCost)}
                       </span>
-                      {bksGapPct !== null
-                        ? ` (${
-                            bksGapPct <= 0
-                              ? Math.abs(bksGapPct) < 0.005
-                                ? "matches BKS"
-                                : `${Math.abs(bksGapPct).toFixed(1)}% better than BKS`
-                              : `+${bksGapPct < 0.05 ? bksGapPct.toFixed(2) : bksGapPct.toFixed(1)}% vs BKS`
-                          })`
-                        : ""}{" "}
-                      · {snapshots.length} best solution{snapshots.length === 1 ? "" : "s"} captured.
-                    </span>
-                  </div>
-                  {snapshots.length > 1 && (
+
+                      {feasibleFlag === true && (
+                        <span className="hidden shrink-0 items-center rounded-md border border-[var(--success-soft-text)]/20 bg-[var(--success-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--success-soft-text)] xl:inline-flex">
+                          Feasible
+                        </span>
+                      )}
+
+                      {referenceGap && (
+                        <span
+                          title={getReferenceTooltip(instance)}
+                          className={`hidden shrink-0 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums min-[1360px]:inline-flex ${
+                            referenceGap.tone === "better" || referenceGap.tone === "match"
+                              ? "border-[var(--success-soft-text)]/20 bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
+                              : referenceGap.gapPct <= 2
+                                ? "border-[var(--warning-soft-text)]/20 bg-[var(--warning-soft-bg)] text-[var(--warning-soft-text)]"
+                                : "border-[var(--danger-soft-text)]/20 bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
+                          }`}
+                        >
+                          {referenceGap.shortText}
+                        </span>
+                      )}
+
+                      {violatedCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleJumpToFirstViolated}
+                          title="Inspect violated stops in right inspector and center map"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--danger-soft-text)]/20 bg-[var(--danger-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--danger-soft-text)] transition-opacity hover:opacity-85"
+                        >
+                          <span className="tabular-nums">
+                            {violatedCount} violation{violatedCount === 1 ? "" : "s"}
+                          </span>
+                        </button>
+                      )}
+
+                      {/* Quiet Details Popover Trigger */}
+                      <div ref={kpiDetailsRef} className="relative shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setKpiDetailsOpen((prev) => !prev)}
+                          aria-expanded={kpiDetailsOpen}
+                          aria-label="Toggle run KPI details"
+                          title="View Completion, Wait time, Iterations, and Runtime"
+                          className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors ${
+                            kpiDetailsOpen
+                              ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                              : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                          }`}
+                        >
+                          <span className="hidden xl:inline">Details</span>
+                          {kpiDetailsOpen ? (
+                            <ChevronUp strokeWidth={1.5} className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronDown strokeWidth={1.5} className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+
+                        {kpiDetailsOpen && (
+                          <div
+                            role="dialog"
+                            aria-label="Run KPI details"
+                            className="absolute right-0 top-full z-40 mt-1.5 w-[320px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-float)]"
+                          >
+                            <div className="mb-2.5 flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)]">
+                              <span className="flex items-center gap-2">
+                                <span>Run Metrics</span>
+                                {uiMode === "advanced" && instance && (
+                                  <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+                                    {routeModeLabel}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="tabular-nums text-[var(--text-primary)]">
+                                {formatInt(travelCost)}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-[var(--border-subtle)] pt-2.5">
+                              <div>
+                                <div className="text-xs text-[var(--text-secondary)]">Completion</div>
+                                <div className="text-sm font-medium tabular-nums text-[var(--text-primary)]">
+                                  {formatInt(completionTime)}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="text-xs text-[var(--text-secondary)]">
+                                  {term.waiting}
+                                </div>
+                                <div className="text-sm font-medium tabular-nums text-[var(--text-primary)]">
+                                  {formatInt(waitingTime)}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="text-xs text-[var(--text-secondary)]">Iterations</div>
+                                <div className="text-sm font-medium tabular-nums text-[var(--text-primary)]">
+                                  {formatInt(iterations)}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="text-xs text-[var(--text-secondary)]">
+                                  Runtime / Time to best
+                                </div>
+                                <div className="text-sm font-medium tabular-nums text-[var(--text-primary)]">
+                                  {formatDurationMs(runtimeMs)} / {formatDurationMs(timeToBestMs)}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {workspaceTab === "map" && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setReplayIndex(snapshots.length > 1 ? 1 : 0);
-                        useWorkbenchStore.getState().setShowEdgeDiff(true);
-                      }}
-                      className="shrink-0 rounded border border-[var(--status-feasible)]/35 bg-[var(--bg-workbench)] px-2.5 py-0.5 text-xs font-medium text-[var(--status-feasible)] transition-colors hover:bg-[var(--bg-elevated)]"
+                      onClick={() => setInspectorOpen((v) => !v)}
+                      aria-label="Toggle inspector"
+                      title="Toggle inspector"
+                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                        inspectorOpen
+                          ? "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                          : "border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                      }`}
                     >
-                      Inspect Replay
+                      {inspectorOpen ? (
+                        <PanelRightClose strokeWidth={1.5} className="h-4 w-4" />
+                      ) : (
+                        <PanelRightOpen strokeWidth={1.5} className="h-4 w-4" />
+                      )}
                     </button>
                   )}
                 </div>
-              )}
+
+                {isSolving && (
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-[var(--accent-soft-bg)]">
+                    <div className="h-full w-1/3 animate-pulse bg-[var(--accent)]" />
+                  </div>
+                )}
+              </div>
 
               {/* Workspace Body: Route Map | Schedule | Analytics */}
               {workspaceTab === "map" && (
                 <div className="flex min-h-0 flex-1 overflow-hidden">
-                  <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-canvas)]">
+                  <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-app)]">
                     <div className="relative min-h-0 flex-1 overflow-hidden">
                       <RouteCanvas edgeOverlay={edgeOverlay} fitTrigger={fitTrigger} />
                     </div>
@@ -1178,7 +1158,7 @@ export function AppShell({
                   {inspectorOpen && (
                     <aside
                       aria-label="Instance and solver inspector"
-                      className="flex h-full w-[340px] shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-workbench)]"
+                      className="flex h-full w-[340px] shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)]"
                     >
                       <div
                         role="tablist"
@@ -1203,22 +1183,34 @@ export function AppShell({
                               aria-controls={`inspector-panel-${tab.id}`}
                               type="button"
                               onClick={() => setLeftTab(tab.id as LeftTabMode)}
-                              className={`relative inline-flex h-full flex-1 items-center justify-center gap-1.5 px-2 text-xs font-medium transition-colors ${
+                              className={`group relative inline-flex h-full flex-1 items-center justify-center gap-1.5 px-2 text-xs font-medium transition-colors ${
                                 active
                                   ? "text-[var(--text-primary)]"
                                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                               }`}
                             >
                               <Icon
-                                className={`h-3.5 w-3.5 ${
-                                  active ? "text-[var(--accent-brand)]" : "text-[var(--text-muted)]"
+                                strokeWidth={1.5}
+                                className={`h-3.5 w-3.5 transition-colors ${
+                                  active
+                                    ? "text-[var(--text-primary)]"
+                                    : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
                                 }`}
                               />
                               <span>{tab.label}</span>
+                              {tab.id === "stops" && hasProblem && !hasValidationErrors && (
+                                <span
+                                  title="Setup valid"
+                                  aria-label="Setup valid"
+                                  className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
+                                >
+                                  <Check strokeWidth={2.25} className="h-2.5 w-2.5" />
+                                </span>
+                              )}
                               {active && (
                                 <span
                                   aria-hidden="true"
-                                  className="absolute inset-x-2 bottom-0 h-[2px] bg-[var(--accent-brand)]"
+                                  className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
                                 />
                               )}
                             </button>
@@ -1242,32 +1234,34 @@ export function AppShell({
               )}
 
               {workspaceTab === "schedule" && (
-                <div className="min-h-0 flex-1 overflow-hidden">
+                <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-app)]">
                   <TimeWindowGantt filterRequest={ganttFilterRequest} />
                 </div>
               )}
 
               {workspaceTab === "analytics" && (
-                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-                  <section
-                    aria-label="Convergence chart"
-                    className="flex min-h-[360px] flex-1 flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-workbench)] lg:h-full lg:w-[55%] lg:flex-none lg:border-b-0 lg:border-r"
-                  >
-                    <ConvergenceChart />
-                  </section>
-                  <section
-                    aria-label="ALNS operator weights"
-                    className="flex min-h-[360px] flex-1 flex-col bg-[var(--bg-workbench)] lg:h-full lg:w-[45%] lg:flex-none"
-                  >
-                    <OperatorWeightsChart />
-                  </section>
+                <div className="h-full min-h-0 flex-1 overflow-y-auto bg-[var(--bg-app)] p-4 pb-12 md:p-6">
+                  <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-4 lg:grid-cols-12">
+                    <section
+                      aria-label="Convergence chart"
+                      className="flex min-h-[380px] flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:col-span-6"
+                    >
+                      <ConvergenceChart />
+                    </section>
+                    <section
+                      aria-label="ALNS operator weights"
+                      className="flex min-h-[380px] flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:col-span-6"
+                    >
+                      <OperatorWeightsChart />
+                    </section>
+                  </div>
                 </div>
               )}
             </div>
           )}
 
           {activeNav === "benchmarks" && (
-            <div className="min-h-0 flex-1 overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-app)]">
               <BenchmarksView
                 onLoadPreset={handleSelectScenario}
                 onLoadAndSolve={onLoadAndSolve}
@@ -1277,7 +1271,7 @@ export function AppShell({
           )}
 
           {activeNav === "history" && (
-            <div className="min-h-0 flex-1 overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-app)]">
               <RunHistoryPanel
                 fullPage
                 onOpenedInStudio={() => setActiveNav("studio")}
@@ -1286,14 +1280,14 @@ export function AppShell({
           )}
 
           {activeNav === "api" && (
-            <div className="min-h-0 flex-1 overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-app)]">
               <DeveloperApiView />
             </div>
           )}
         </main>
       </div>
 
-      <ExportModal open={exportOpen} onClose={() => setExportOpen(false)} />
+      <ExportDrawer open={exportOpen} onClose={() => setExportOpen(false)} />
     </div>
   );
 }

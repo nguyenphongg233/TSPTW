@@ -481,11 +481,11 @@ export function ImportPanel() {
           <span className="font-mono-tabular">.csv</span>, or{" "}
           <span className="font-mono-tabular">.json</span> file
         </p>
-        <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
           or click to browse from disk
         </p>
         {fileName && (
-          <div className="mt-2 inline-flex items-center gap-1 rounded bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
+          <div className="mt-2 inline-flex items-center gap-1 rounded bg-[var(--bg-canvas)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">
             <FileText className="h-3 w-3 text-[var(--accent-brand)]" />
             <span className="max-w-[200px] truncate">{fileName}</span>
           </div>
@@ -503,7 +503,7 @@ export function ImportPanel() {
         <div className="mb-1 flex items-center justify-between">
           <label
             htmlFor="tsptw-import-textarea"
-            className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+            className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]"
           >
             Paste Content
           </label>
@@ -514,7 +514,7 @@ export function ImportPanel() {
                 setRawText("");
                 setFileName(null);
               }}
-              className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
               Clear
             </button>
@@ -526,7 +526,7 @@ export function ImportPanel() {
           onChange={(e) => setRawText(e.target.value)}
           spellCheck={false}
           placeholder={`Paste .inp matrix, CSV (id,x,y,e,l,s), or JSON...\n\nExample CSV:\nid,x,y,e,l,s\n0,500,500,0,0,0\n1,320,410,120,380,15`}
-          className="font-mono-tabular min-h-[160px] flex-1 resize-none rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-2.5 text-[11px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-brand)] focus:outline-none"
+          className="font-mono-tabular min-h-[160px] flex-1 resize-none rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-2.5 text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-brand)] focus:outline-none"
         />
       </div>
 
@@ -560,7 +560,7 @@ export function ImportPanel() {
         type="button"
         disabled={!preview?.ok || isLocked}
         onClick={handleLoad}
-        className="w-full rounded-md bg-[var(--cta-primary)] px-3 py-2 text-xs font-medium text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--cta-primary-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+        className="w-full rounded-md border border-[var(--accent)] bg-[var(--accent-soft-bg)] px-3 py-2 text-xs font-medium text-[var(--accent-soft-text)] transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45"
       >
         Load Instance
       </button>

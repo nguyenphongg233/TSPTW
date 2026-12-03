@@ -1,29 +1,31 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  AlertTriangle,
   Check,
-  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   ExternalLink,
-  FileCode2,
-  FileJson,
-  FileSpreadsheet,
-  Image as ImageIcon,
-  XCircle,
+  Eye,
+  EyeOff,
+  KeyRound,
+  RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
 import type { SolveRequest, SolverConfig, StructuredNode } from "@tsptw/shared";
+import { PageHeader, PageShell, ToggleSwitch } from "@/components/ui/primitives";
 import { getApiBaseUrl } from "../../lib/api-client";
-import { deriveGanttStops } from "../../lib/gantt-schedule";
 import {
-  selectActiveSnapshot,
   useWorkbenchStore,
   type LoadedInstance,
 } from "../../store/workbench-store";
 
 type SnippetLanguage = "curl" | "typescript" | "python";
+type ApiEnvironment = "production" | "local";
+
+const PRODUCTION_API_BASE = "https://api.tsptw.studio";
 
 const ENDPOINT_REFERENCE: ReadonlyArray<{
   method: "POST" | "GET";
@@ -171,14 +173,6 @@ function toPythonLiteral(value: unknown, indent = 0): string {
   return `{\n${lines.join(",\n")}\n${pad}}`;
 }
 
-function sanitizeFilenameSegment(label: string): string {
-  const cleaned = label
-    .trim()
-    .replace(/[^a-zA-Z0-9._-]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  return cleaned.length > 0 ? cleaned : "tsptw_solution";
-}
-
 function triggerBlobDownload(filename: string, content: BlobPart, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
@@ -191,33 +185,153 @@ function triggerBlobDownload(filename: string, content: BlobPart, mimeType: stri
   URL.revokeObjectURL(url);
 }
 
-function triggerDataUrlDownload(filename: string, dataUrl: string): void {
-  const anchor = document.createElement("a");
-  anchor.href = dataUrl;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
+function generateMockKeySuffix(): string {
+  const chars = "0123456789abcdef";
+  let out = "";
+  for (let i = 0; i < 4; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+const CODE_TOKEN_RE =
+  /("(?:\\.|[^"\\])*"(?=\s*:))|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|((?:^|\s)--?[a-zA-Z0-9-]+)|\b(curl|POST|GET|import|from|const|let|await|async|if|throw|new|while|break|with|as|for|in|and|True|False|None|true|false|null)\b|\b(\d+(?:\.\d+)?)\b|([{}[\](),:;\\])/g;
+
+function renderHighlightedLine(line: string, language: SnippetLanguage): ReactNode {
+  const trimmed = line.trimStart();
+  if (
+    ((language === "curl" || language === "python") && trimmed.startsWith("#")) ||
+    (language === "typescript" && trimmed.startsWith("//"))
+  ) {
+    return <span className="text-[var(--code-punct)]">{line}</span>;
+  }
+
+  const nodes: ReactNode[] = [];
+  let lastIndex = 0;
+  let keyIdx = 0;
+  CODE_TOKEN_RE.lastIndex = 0;
+
+  let match: RegExpExecArray | null;
+  while ((match = CODE_TOKEN_RE.exec(line)) !== null) {
+    const start = match.index;
+    const full = match[0];
+
+    if (start > lastIndex) {
+      nodes.push(
+        <span key={keyIdx++} className="text-[var(--code-text)]">
+          {line.slice(lastIndex, start)}
+        </span>,
+      );
+    }
+
+    if (match[1] !== undefined) {
+      nodes.push(
+        <span key={keyIdx++} className="font-medium text-[var(--code-key)]">
+          {full}
+        </span>,
+      );
+    } else if (match[2] !== undefined) {
+      nodes.push(
+        <span key={keyIdx++} className="text-[var(--code-string)]">
+          {full}
+        </span>,
+      );
+    } else if (match[3] !== undefined) {
+      const leadSpaceMatch = full.match(/^(\s+)(.*)$/);
+      if (leadSpaceMatch) {
+        nodes.push(
+          <span key={keyIdx++} className="text-[var(--code-text)]">
+            {leadSpaceMatch[1]}
+          </span>,
+        );
+        nodes.push(
+          <span key={keyIdx++} className="font-medium text-[var(--code-key)]">
+            {leadSpaceMatch[2]}
+          </span>,
+        );
+      } else {
+        nodes.push(
+          <span key={keyIdx++} className="font-medium text-[var(--code-key)]">
+            {full}
+          </span>,
+        );
+      }
+    } else if (match[4] !== undefined) {
+      nodes.push(
+        <span key={keyIdx++} className="font-medium text-[var(--code-key)]">
+          {full}
+        </span>,
+      );
+    } else if (match[5] !== undefined) {
+      nodes.push(
+        <span key={keyIdx++} className="text-[var(--code-number)]">
+          {full}
+        </span>,
+      );
+    } else if (match[6] !== undefined) {
+      nodes.push(
+        <span key={keyIdx++} className="text-[var(--code-punct)]">
+          {full}
+        </span>,
+      );
+    }
+
+    lastIndex = start + full.length;
+  }
+
+  if (lastIndex < line.length) {
+    nodes.push(
+      <span key={keyIdx++} className="text-[var(--code-text)]">
+        {line.slice(lastIndex)}
+      </span>,
+    );
+  }
+
+  return nodes;
+}
+
+function renderHighlightedCode(code: string, language: SnippetLanguage): ReactNode {
+  const lines = code.split("\n");
+  return lines.map((line, idx) => (
+    <Fragment key={idx}>
+      {renderHighlightedLine(line, language)}
+      {idx < lines.length - 1 ? "\n" : null}
+    </Fragment>
+  ));
 }
 
 export function DeveloperApiView() {
   const instance = useWorkbenchStore((s) => s.instance);
   const config = useWorkbenchStore((s) => s.config);
   const activeJobId = useWorkbenchStore((s) => s.activeJobId);
-  const snapshots = useWorkbenchStore((s) => s.snapshots);
-  const replayIndex = useWorkbenchStore((s) => s.replayIndex);
-  const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
+  const setToast = useWorkbenchStore((s) => s.setToast);
 
+  const [env, setEnv] = useState<ApiEnvironment>("production");
   const [language, setLanguage] = useState<SnippetLanguage>("curl");
   const [expandInlineJson, setExpandInlineJson] = useState(false);
+  const [expandedMainCode, setExpandedMainCode] = useState(false);
+  const [expandedStreamCode, setExpandedStreamCode] = useState(false);
   const [copiedMain, setCopiedMain] = useState(false);
   const [copiedStream, setCopiedStream] = useState(false);
-  const [confirmInfeasibleOut, setConfirmInfeasibleOut] = useState(false);
-  const [pngNotice, setPngNotice] = useState<string | null>(null);
-  const [lastExported, setLastExported] = useState<string | null>(null);
 
-  const baseUrl = getApiBaseUrl();
-  const streamJobId = activeJobId ?? "<id>";
+  // TODO: wire API key CRUD & rotation to backend auth service
+  const [keySuffix, setKeySuffix] = useState("a3f9");
+  const [keyRevealed, setKeyRevealed] = useState(false);
+  const [copiedKey, setCopiedKey] = useState(false);
+
+  const localBaseUrl = getApiBaseUrl();
+  const isProd = env === "production";
+  const solveEndpointUrl = isProd
+    ? `${PRODUCTION_API_BASE}/v1/solve`
+    : `${localBaseUrl}/api/v1/solve`;
+  const streamJobId = isProd ? "<JOB_ID>" : (activeJobId ?? "<JOB_ID>");
+  const streamEndpointUrl = isProd
+    ? `${PRODUCTION_API_BASE}/v1/jobs/${streamJobId}/stream`
+    : `${localBaseUrl}/api/v1/jobs/${streamJobId}/stream`;
+  const displayBaseUrl = isProd ? PRODUCTION_API_BASE : localBaseUrl;
+
+  const maskedKey = `sk_live_••••••••••••${keySuffix}`;
+  const revealedKey = `sk_live_9f4b8c1d2e5a7b3c${keySuffix}`;
 
   const isLargeNonPreset = Boolean(
     instance && instance.n > 100 && !(instance.presetRef && !instance.dirty),
@@ -226,14 +340,11 @@ export function DeveloperApiView() {
 
   useEffect(() => {
     setExpandInlineJson(false);
+    setExpandedMainCode(false);
+    setExpandedStreamCode(false);
     setCopiedMain(false);
     setCopiedStream(false);
   }, [instance?.label, instance?.n, instance?.dirty]);
-
-  useEffect(() => {
-    setConfirmInfeasibleOut(false);
-    setPngNotice(null);
-  }, [activeSnapshot?.seq]);
 
   const { payload, isFallback, inputKind } = useMemo(
     () => buildSolvePayload(instance, config),
@@ -242,32 +353,44 @@ export function DeveloperApiView() {
 
   const solveSnippet = useMemo(() => {
     if (language === "curl") {
+      const authLine = isProd ? `  -H "Authorization: Bearer <API_KEY>" \\` : null;
       if (shouldUseFileFlag) {
         return [
           `# Save payload to instance.json (N = ${instance?.n ?? 0}), then submit:`,
-          `curl -sS -X POST "${baseUrl}/api/v1/solve" \\`,
+          `curl -sS -X POST "${solveEndpointUrl}" \\`,
+          ...(authLine ? [authLine] : []),
           `  -H "Content-Type: application/json" \\`,
           `  --data-binary @instance.json`,
         ].join("\n");
       }
       const jsonBody = JSON.stringify(payload, null, 2);
       return [
-        `curl -sS -X POST "${baseUrl}/api/v1/solve" \\`,
+        `curl -sS -X POST "${solveEndpointUrl}" \\`,
+        ...(authLine ? [authLine] : []),
         `  -H "Content-Type: application/json" \\`,
         `  -d '${escapeSingleQuotedShell(jsonBody)}'`,
       ].join("\n");
     }
 
     if (language === "typescript") {
+      const headersBlock = isProd
+        ? [
+            `  headers: {`,
+            `    "Authorization": "Bearer <API_KEY>",`,
+            `    "Content-Type": "application/json",`,
+            `  },`,
+          ]
+        : [`  headers: { "Content-Type": "application/json" },`];
+
       if (shouldUseFileFlag) {
         return [
           `import { readFileSync } from "node:fs";`,
           ``,
           `const payload = JSON.parse(readFileSync("./instance.json", "utf8"));`,
           ``,
-          `const response = await fetch("${baseUrl}/api/v1/solve", {`,
+          `const response = await fetch("${solveEndpointUrl}", {`,
           `  method: "POST",`,
-          `  headers: { "Content-Type": "application/json" },`,
+          ...headersBlock,
           `  body: JSON.stringify(payload),`,
           `});`,
           ``,
@@ -280,9 +403,9 @@ export function DeveloperApiView() {
       return [
         `const payload = ${jsonBody};`,
         ``,
-        `const response = await fetch("${baseUrl}/api/v1/solve", {`,
+        `const response = await fetch("${solveEndpointUrl}", {`,
         `  method: "POST",`,
-        `  headers: { "Content-Type": "application/json" },`,
+        ...headersBlock,
         `  body: JSON.stringify(payload),`,
         `});`,
         ``,
@@ -292,6 +415,13 @@ export function DeveloperApiView() {
       ].join("\n");
     }
 
+    const pyHeadersLine = isProd
+      ? `headers = {"Authorization": "Bearer <API_KEY>"}`
+      : null;
+    const pyPostCall = isProd
+      ? `resp = requests.post("${solveEndpointUrl}", headers=headers, json=payload, timeout=30)`
+      : `resp = requests.post("${solveEndpointUrl}", json=payload, timeout=30)`;
+
     if (shouldUseFileFlag) {
       return [
         `import json`,
@@ -300,7 +430,8 @@ export function DeveloperApiView() {
         `with open("instance.json", "r", encoding="utf-8") as fh:`,
         `    payload = json.load(fh)`,
         ``,
-        `resp = requests.post("${baseUrl}/api/v1/solve", json=payload, timeout=30)`,
+        ...(pyHeadersLine ? [pyHeadersLine] : []),
+        pyPostCall,
         `resp.raise_for_status()`,
         `job = resp.json()`,
         `print("Queued job:", job["jobId"], job["streamUrl"])`,
@@ -313,18 +444,34 @@ export function DeveloperApiView() {
       ``,
       `payload = ${pyPayload}`,
       ``,
-      `resp = requests.post("${baseUrl}/api/v1/solve", json=payload, timeout=30)`,
+      ...(pyHeadersLine ? [pyHeadersLine] : []),
+      pyPostCall,
       `resp.raise_for_status()`,
       `job = resp.json()`,
       `print("Queued job:", job["jobId"], job["streamUrl"])`,
     ].join("\n");
-  }, [language, shouldUseFileFlag, baseUrl, payload, instance?.n]);
+  }, [language, isProd, shouldUseFileFlag, solveEndpointUrl, payload, instance?.n]);
 
   const streamSnippet = useMemo(() => {
-    const streamUrl = `${baseUrl}/api/v1/jobs/${streamJobId}/stream`;
     if (language === "typescript") {
+      if (isProd) {
+        return [
+          `const response = await fetch("${streamEndpointUrl}", {`,
+          `  headers: {`,
+          `    "Authorization": "Bearer <API_KEY>",`,
+          `    "Accept": "text/event-stream",`,
+          `  },`,
+          `});`,
+          `const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();`,
+          `while (true) {`,
+          `  const { value, done } = await reader.read();`,
+          `  if (done) break;`,
+          `  console.log(value);`,
+          `}`,
+        ].join("\n");
+      }
       return [
-        `const es = new EventSource("${streamUrl}");`,
+        `const es = new EventSource("${streamEndpointUrl}");`,
         `es.addEventListener("best_solution", (e) => console.log("Best:", JSON.parse(e.data)));`,
         `es.addEventListener("summary", (e) => {`,
         `  console.log("Summary:", JSON.parse(e.data));`,
@@ -333,29 +480,28 @@ export function DeveloperApiView() {
       ].join("\n");
     }
     if (language === "python") {
+      const headersArg = isProd
+        ? `, headers={"Authorization": "Bearer <API_KEY>"}`
+        : "";
       return [
-        `with requests.get("${streamUrl}", stream=True, timeout=120) as stream:`,
+        `with requests.get("${streamEndpointUrl}"${headersArg}, stream=True, timeout=120) as stream:`,
         `    for line in stream.iter_lines(decode_unicode=True):`,
         `        if line and line.startswith("data:"):`,
         `            print(line)`,
       ].join("\n");
     }
-    return `curl -N -H "Accept: text/event-stream" "${streamUrl}"`;
-  }, [language, baseUrl, streamJobId]);
+    if (isProd) {
+      return [
+        `curl -N \\`,
+        `  -H "Authorization: Bearer <API_KEY>" \\`,
+        `  -H "Accept: text/event-stream" \\`,
+        `  "${streamEndpointUrl}"`,
+      ].join("\n");
+    }
+    return `curl -N -H "Accept: text/event-stream" "${streamEndpointUrl}"`;
+  }, [language, isProd, streamEndpointUrl]);
 
-  const ganttStops = useMemo(() => {
-    if (!activeSnapshot || !instance) return [];
-    return deriveGanttStops(activeSnapshot, instance.customers);
-  }, [activeSnapshot, instance]);
-
-  const hasSnapshot = Boolean(activeSnapshot && instance);
-  const baseName = `${sanitizeFilenameSegment(instance?.label ?? "tsptw")}-seq${activeSnapshot?.seq ?? 0}`;
-  const activeStepDisplay =
-    snapshots.length > 0
-      ? `${replayIndex >= 0 && replayIndex < snapshots.length ? replayIndex + 1 : snapshots.length}/${snapshots.length}`
-      : null;
-
-  const copyText = async (text: string, target: "main" | "stream") => {
+  const copyText = async (text: string, target: "main" | "stream" | "key") => {
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -371,200 +517,122 @@ export function DeveloperApiView() {
     if (target === "main") {
       setCopiedMain(true);
       window.setTimeout(() => setCopiedMain(false), 2000);
-    } else {
+    } else if (target === "stream") {
       setCopiedStream(true);
       window.setTimeout(() => setCopiedStream(false), 2000);
+    } else {
+      setCopiedKey(true);
+      window.setTimeout(() => setCopiedKey(false), 2000);
     }
   };
 
-  const handleDownloadJson = () => {
-    if (!activeSnapshot || !instance) return;
-    const filename = `${baseName}.json`;
-    const artifact = {
-      exportedAt: new Date().toISOString(),
-      instance: {
-        label: instance.label,
-        n: instance.n,
-        coordinateSource: instance.coordinateSource,
-        presetRef: instance.presetRef ?? null,
-        bks: instance.bks ?? null,
-        isAsymmetric: instance.isAsymmetric ?? false,
-      },
-      config,
-      snapshot: {
-        seq: activeSnapshot.seq,
-        iter: activeSnapshot.iter,
-        elapsedMs: activeSnapshot.elapsedMs,
-        travelCost: activeSnapshot.travelCost,
-        completionTime: activeSnapshot.completionTime,
-        waitingTime: activeSnapshot.waitingTime,
-        feasible: activeSnapshot.feasible,
-        source: activeSnapshot.source,
-        destroyOp: activeSnapshot.destroyOp,
-        repairOp: activeSnapshot.repairOp,
-      },
-      route: activeSnapshot.route,
-      finishTime: activeSnapshot.finishTime,
-      schedule: ganttStops,
-    };
-    triggerBlobDownload(
-      filename,
-      JSON.stringify(artifact, null, 2),
-      "application/json;charset=utf-8",
-    );
-    setLastExported(filename);
+  const handleRotateKey = () => {
+    // TODO: wire API key CRUD & rotation to backend auth service
+    const nextSuffix = generateMockKeySuffix();
+    setKeySuffix(nextSuffix);
+    setToast({
+      kind: "info",
+      text: `Production API key rotated (…${nextSuffix}). Update your client environment.`,
+    });
   };
 
-  const handleDownloadCsv = () => {
-    if (!activeSnapshot || !instance) return;
-    const filename = `${baseName}.csv`;
-    const header = "visit_order,customer_id,e,l,s,arrival,wait,start,finish,slack";
-    const rows = ganttStops.map((stop) =>
-      [
-        stop.order,
-        stop.customerId,
-        stop.earliest,
-        stop.latest,
-        stop.service,
-        stop.arrivalTime,
-        stop.waitingTime,
-        stop.serviceStart,
-        stop.finishTime,
-        stop.slackToLatest,
-      ].join(","),
-    );
-    triggerBlobDownload(filename, `${[header, ...rows].join("\n")}\n`, "text/csv;charset=utf-8");
-    setLastExported(filename);
-  };
-
-  const handleDownloadOut = () => {
-    if (!activeSnapshot || !instance) return;
-    if (!activeSnapshot.feasible && !confirmInfeasibleOut) {
-      setConfirmInfeasibleOut(true);
-      return;
-    }
-    const filename = `${baseName}.out`;
-    const content = `${activeSnapshot.route.length}\n${activeSnapshot.route.join(" ")}\n`;
-    triggerBlobDownload(filename, content, "text/plain;charset=utf-8");
-    setLastExported(filename);
-  };
-
-  const handleDownloadPng = () => {
-    setPngNotice(null);
-    if (!hasSnapshot) return;
-    const canvas = document.querySelector("canvas");
-    if (!canvas) {
-      setPngNotice(
-        "The Route Canvas is not mounted in this view. Switch to Studio to render the canvas before capturing PNG.",
-      );
-      return;
-    }
-    try {
-      const dataUrl = canvas.toDataURL("image/png");
-      const filename = `${baseName}.png`;
-      triggerDataUrlDownload(filename, dataUrl);
-      setLastExported(filename);
-    } catch {
-      setPngNotice("Unable to export canvas image due to browser canvas restrictions.");
-    }
-  };
+  const solveLineCount = useMemo(() => solveSnippet.split("\n").length, [solveSnippet]);
+  const streamLineCount = useMemo(() => streamSnippet.split("\n").length, [streamSnippet]);
+  const isMainCollapsible = solveLineCount > 18;
+  const isStreamCollapsible = streamLineCount > 18;
 
   return (
-    <div className="h-full w-full overflow-y-auto bg-[var(--bg-canvas)] p-6 text-[var(--text-primary)]">
-      <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-start gap-6 lg:grid-cols-[3fr_2fr]">
-        <section className="flex flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-workbench)] p-6 shadow-xs">
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-5">
-            <div>
-              <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-                Solver API
-              </h1>
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                Live REST and SSE request snippets synchronized with your active instance and
-                solver settings.
-              </p>
-            </div>
+    <PageShell>
+      <PageHeader
+        title="Developer API"
+        description="REST and Server-Sent Events snippets synchronized with your active instance and solver configuration."
+        actions={
+          <>
+            <a
+              href={`${localBaseUrl}/api/docs`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)]"
+            >
+              <span>Swagger UI</span>
+              <span className="font-code text-xs text-[var(--text-tertiary)]">/api/docs</span>
+              <ExternalLink className="h-3.5 w-3.5 text-[var(--text-tertiary)]" />
+            </a>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <a
-                href={`${baseUrl}/api/docs`}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ color: "var(--cta-primary-text)" }}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[var(--cta-primary)] px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-[var(--cta-primary-hover)]"
-              >
-                <span>Open Swagger UI</span>
-                <span className="font-mono-tabular text-xs opacity-85">(/api/docs)</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
+            <a
+              href={`${localBaseUrl}/api/v1/openapi.json`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)]"
+            >
+              <span className="font-code">/api/v1/openapi.json</span>
+              <ExternalLink className="h-3.5 w-3.5 text-[var(--text-tertiary)]" />
+            </a>
+          </>
+        }
+      />
 
-              <a
-                href={`${baseUrl}/api/v1/openapi.json`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-workbench)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
-              >
-                <span className="font-mono-tabular">/api/v1/openapi.json</span>
-                <ExternalLink className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-              </a>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-y border-[var(--border-subtle)] py-3 text-xs">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        {/* Left Column: Solver API */}
+        <section className="flex min-w-0 flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-xs)]">
+          {/* Active Payload Summary Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3.5 text-xs">
             <div className="flex flex-wrap items-center gap-2 text-[var(--text-secondary)]">
-              <span className="font-medium text-[var(--text-primary)]">
+              <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
                 {instance ? instance.label : "generated/n20_01 (sample)"}
               </span>
-              <span className="text-[var(--text-muted)]">&middot;</span>
-              <span className="font-mono-tabular">{inputKind}</span>
+              <span className="text-[var(--text-tertiary)]">&middot;</span>
+              <span className="font-code">{inputKind}</span>
               {instance && (
                 <>
-                  <span className="text-[var(--text-muted)]">&middot;</span>
+                  <span className="text-[var(--text-tertiary)]">&middot;</span>
                   <span className="font-mono-tabular">N={instance.n}</span>
                 </>
               )}
               {isFallback && (
-                <span className="text-[var(--text-muted)]">
+                <span className="text-[var(--text-tertiary)]">
                   &mdash; load any instance to populate its exact payload
                 </span>
               )}
             </div>
 
-            <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
-              {baseUrl}
-            </span>
+            <span className="font-code text-xs text-[var(--text-tertiary)]">{displayBaseUrl}</span>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-5 pb-3">
-            <div
-              role="tablist"
-              aria-label="API code language"
-              className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs"
-            >
-              {(
-                [
-                  { id: "curl", label: "cURL" },
-                  { id: "typescript", label: "TypeScript" },
-                  { id: "python", label: "Python" },
-                ] as const
-              ).map((tab) => {
-                const selected = language === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => setLanguage(tab.id)}
-                    className={`rounded px-3 py-1 font-medium transition-colors ${
-                      selected
-                        ? "bg-[var(--bg-workbench)] text-[var(--text-primary)] shadow-xs"
-                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
+          {/* Environment Toggle & Inline JSON Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 pb-3.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-xs font-medium text-[var(--text-secondary)]">Environment</span>
+              <div
+                role="tablist"
+                aria-label="API environment"
+                className="inline-flex h-8 items-center rounded-lg bg-[var(--bg-subtle)] p-0.5 text-xs"
+              >
+                {(
+                  [
+                    { id: "production", label: "Production" },
+                    { id: "local", label: "Local" },
+                  ] as const
+                ).map((item) => {
+                  const selected = env === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setEnv(item.id)}
+                      className={`h-7 rounded-md px-3 font-medium transition-colors ${
+                        selected
+                          ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {isLargeNonPreset && (
@@ -578,147 +646,250 @@ export function DeveloperApiView() {
                       "application/json;charset=utf-8",
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-workbench)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)]"
                 >
-                  <Download className="h-3.5 w-3.5 text-[var(--accent-brand)]" />
-                  <span className="font-mono-tabular">instance.json</span>
+                  <Download className="h-3.5 w-3.5" />
+                  <span className="font-code">instance.json</span>
                 </button>
 
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--text-secondary)] select-none">
-                  <input
-                    type="checkbox"
+                <div className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] select-none">
+                  <ToggleSwitch
+                    id="dev-api-expand-inline-json"
                     checked={expandInlineJson}
-                    onChange={(e) => setExpandInlineJson(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-[var(--border-strong)] accent-[var(--accent-brand)]"
+                    onChange={setExpandInlineJson}
+                    ariaLabel="Expand inline JSON"
                   />
-                  <span>Expand inline JSON</span>
-                </label>
+                  <label
+                    htmlFor="dev-api-expand-inline-json"
+                    className="cursor-pointer hover:text-[var(--text-primary)]"
+                  >
+                    Expand inline JSON
+                  </label>
+                </div>
               </div>
             )}
           </div>
 
           {shouldUseFileFlag && (
-            <p className="mb-3 border-l-2 border-[var(--status-tight)] pl-3 text-xs text-[var(--text-secondary)]">
+            <p className="mb-3.5 rounded-lg bg-[var(--warning-soft-bg)] px-3 py-2 text-xs text-[var(--warning-soft-text)]">
               Custom instance has{" "}
-              <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
-                N={instance?.n}
-              </span>
-              . Using{" "}
-              <code className="font-mono-tabular text-[var(--text-primary)]">
-                --data-binary @instance.json
-              </code>{" "}
-              by default; toggle Expand inline JSON to inspect the full body.
+              <span className="font-mono-tabular font-medium">N={instance?.n}</span>. Using{" "}
+              <code className="font-code">--data-binary @instance.json</code> by default; toggle
+              Expand inline JSON to inspect the full body.
             </p>
           )}
 
+          {/* Code Block 1: Submit Solve Job */}
           <div className="pb-5">
-            <div className="overflow-hidden rounded-lg border border-[#27272A] bg-[#18181B]">
-              <div className="flex items-center justify-between gap-2 border-b border-[#27272A] bg-[#202024] px-3.5 py-2">
+            <div className="overflow-hidden rounded-lg border border-[var(--code-border)] bg-[var(--code-bg)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--code-border)] bg-[var(--code-header)] px-3.5 py-2">
                 <div className="flex min-w-0 items-center gap-2 text-xs">
-                  <span className="font-mono-tabular rounded bg-[#052E24] px-1.5 py-0.5 text-xs font-semibold text-[#34D399]">
+                  <span className="font-code rounded-full bg-[var(--success-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--success-soft-text)]">
                     POST
                   </span>
-                  <span className="font-medium text-[#FAFAF9]">1. Submit Solve Job</span>
-                  <span className="font-mono-tabular truncate text-xs text-[#A1A1AA]">
-                    /api/v1/solve
+                  <span className="font-medium text-[var(--text-primary)]">
+                    1. Submit Solve Job
+                  </span>
+                  <span className="font-code truncate text-xs text-[var(--code-muted)]">
+                    {isProd ? "/v1/solve" : "/api/v1/solve"}
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => void copyText(solveSnippet, "main")}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded border border-[#3F3F46] bg-[#27272A] px-2.5 py-1 text-xs font-medium text-[#FAFAF9] transition-colors hover:bg-[#3F3F46]"
-                >
-                  {copiedMain ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-[#34D399]" />
-                      <span className="text-[#34D399]">Copied!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5 text-[#A1A1AA]" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  {/* cURL | TypeScript | Python Segmented Control */}
+                  <div
+                    role="tablist"
+                    aria-label="API code language"
+                    className="inline-flex rounded-md bg-[var(--bg-subtle)] p-0.5 text-xs"
+                  >
+                    {(
+                      [
+                        { id: "curl", label: "cURL" },
+                        { id: "typescript", label: "TypeScript" },
+                        { id: "python", label: "Python" },
+                      ] as const
+                    ).map((tab) => {
+                      const selected = language === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={selected}
+                          onClick={() => setLanguage(tab.id)}
+                          className={`rounded px-2.5 py-0.5 font-medium transition-colors ${
+                            selected
+                              ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void copyText(solveSnippet, "main")}
+                    className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
+                  >
+                    {copiedMain ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-[var(--success)]" />
+                        <span className="text-[var(--success-soft-text)]">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5 text-[var(--code-muted)]" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
-              <pre className="font-mono-tabular max-h-[340px] overflow-auto p-4 text-xs leading-relaxed text-[#F4F4F5]">
-                <code>{solveSnippet}</code>
+              <pre
+                className={`font-code overflow-auto p-4 text-xs leading-relaxed text-[var(--code-text)] ${
+                  isMainCollapsible && !expandedMainCode ? "max-h-[420px]" : ""
+                }`}
+              >
+                <code>{renderHighlightedCode(solveSnippet, language)}</code>
               </pre>
+
+              {isMainCollapsible && (
+                <div className="flex items-center justify-between border-t border-[var(--code-border)] bg-[var(--code-header)] px-3.5 py-2 text-xs">
+                  <span className="font-mono-tabular text-[var(--code-muted)]">
+                    {solveLineCount} lines
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedMainCode((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  >
+                    {expandedMainCode ? (
+                      <>
+                        <ChevronUp className="h-3.5 w-3.5" />
+                        <span>Collapse</span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5" />
+                        <span>Expand full snippet</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
+          {/* Code Block 2: Stream Live Updates */}
           <div className="pb-6">
-            <div className="overflow-hidden rounded-lg border border-[#27272A] bg-[#18181B]">
-              <div className="flex items-center justify-between gap-2 border-b border-[#27272A] bg-[#202024] px-3.5 py-2">
+            <div className="overflow-hidden rounded-lg border border-[var(--code-border)] bg-[var(--code-bg)]">
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--code-border)] bg-[var(--code-header)] px-3.5 py-2">
                 <div className="flex min-w-0 items-center gap-2 text-xs">
-                  <span className="font-mono-tabular rounded bg-[#082F49] px-1.5 py-0.5 text-xs font-semibold text-[#38BDF8]">
+                  <span className="font-code rounded-full bg-[var(--info-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--info-soft-text)]">
                     GET
                   </span>
-                  <span className="font-medium text-[#FAFAF9]">2. Stream Live Updates (SSE)</span>
-                  <span className="font-mono-tabular truncate text-xs text-[#A1A1AA]">
-                    /api/v1/jobs/{streamJobId}/stream
+                  <span className="font-medium text-[var(--text-primary)]">
+                    2. Stream Live Updates (SSE)
+                  </span>
+                  <span className="font-code truncate text-xs text-[var(--code-muted)]">
+                    {isProd ? "/v1/jobs/<JOB_ID>/stream" : `/api/v1/jobs/${streamJobId}/stream`}
                   </span>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => void copyText(streamSnippet, "stream")}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded border border-[#3F3F46] bg-[#27272A] px-2.5 py-1 text-xs font-medium text-[#FAFAF9] transition-colors hover:bg-[#3F3F46]"
+                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
                 >
                   {copiedStream ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-[#34D399]" />
-                      <span className="text-[#34D399]">Copied!</span>
+                      <Check className="h-3.5 w-3.5 text-[var(--success)]" />
+                      <span className="text-[var(--success-soft-text)]">Copied</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="h-3.5 w-3.5 text-[#A1A1AA]" />
+                      <Copy className="h-3.5 w-3.5 text-[var(--code-muted)]" />
                       <span>Copy</span>
                     </>
                   )}
                 </button>
               </div>
 
-              <pre className="font-mono-tabular overflow-x-auto p-4 text-xs leading-relaxed text-[#F4F4F5]">
-                <code>{streamSnippet}</code>
+              <pre
+                className={`font-code overflow-auto p-4 text-xs leading-relaxed text-[var(--code-text)] ${
+                  isStreamCollapsible && !expandedStreamCode ? "max-h-[420px]" : ""
+                }`}
+              >
+                <code>{renderHighlightedCode(streamSnippet, language)}</code>
               </pre>
+
+              {isStreamCollapsible && (
+                <div className="flex items-center justify-between border-t border-[var(--code-border)] bg-[var(--code-header)] px-3.5 py-2 text-xs">
+                  <span className="font-mono-tabular text-[var(--code-muted)]">
+                    {streamLineCount} lines
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedStreamCode((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  >
+                    {expandedStreamCode ? (
+                      <>
+                        <ChevronUp className="h-3.5 w-3.5" />
+                        <span>Collapse</span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5" />
+                        <span>Expand full snippet</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
+          {/* Endpoint Reference */}
           <div className="border-t border-[var(--border-subtle)] pt-5">
             <h2 className="pb-3 text-sm font-semibold text-[var(--text-primary)]">
               Endpoint Reference
             </h2>
 
             <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)]">
-              <table className="w-full border-collapse text-left text-xs">
+              <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 text-xs font-medium text-[var(--text-secondary)]">
-                    <th className="py-2 pr-3 pl-3 font-medium">Method</th>
-                    <th className="px-3 py-2 font-medium">Endpoint</th>
-                    <th className="py-2 pr-3 pl-3 font-medium">Purpose</th>
+                  <tr className="border-b border-[var(--border-subtle)] bg-transparent text-xs font-medium text-[var(--text-secondary)]">
+                    <th className="w-20 py-2.5 pr-3 pl-3.5 font-medium">Method</th>
+                    <th className="px-3 py-2.5 font-medium">Endpoint</th>
+                    <th className="py-2.5 pr-3.5 pl-3 font-medium">Purpose</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--border-subtle)]">
+                <tbody className="divide-y divide-[var(--border-row)] text-[13px]">
                   {ENDPOINT_REFERENCE.map((ep) => (
-                    <tr key={`${ep.method}:${ep.path}`}>
-                      <td className="py-2.5 pr-3 pl-3 align-top">
+                    <tr
+                      key={`${ep.method}:${ep.path}`}
+                      className="h-11 transition-colors hover:bg-[var(--bg-hover)]"
+                    >
+                      <td className="py-2 pr-3 pl-3.5 align-middle">
                         <span
-                          className={`font-mono-tabular inline-block rounded px-1.5 py-0.5 text-xs font-semibold ${
+                          className={`font-code inline-block rounded-full px-2 py-0.5 text-xs font-medium ${
                             ep.method === "POST"
-                              ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                              : "bg-[var(--diff-added-bg)] text-[var(--diff-added)]"
+                              ? "bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
+                              : "bg-[var(--info-soft-bg)] text-[var(--info-soft-text)]"
                           }`}
                         >
                           {ep.method}
                         </span>
                       </td>
-                      <td className="font-mono-tabular whitespace-nowrap px-3 py-2.5 align-top font-medium text-[var(--text-primary)]">
+                      <td className="font-code whitespace-nowrap px-3 py-2 align-middle text-xs font-medium text-[var(--text-primary)]">
                         {ep.path}
                       </td>
-                      <td className="py-2.5 pr-3 pl-3 align-top text-[var(--text-secondary)]">
+                      <td className="py-2 pr-3.5 pl-3 align-middle leading-snug text-[var(--text-secondary)]">
                         {ep.description}
                       </td>
                     </tr>
@@ -729,210 +900,106 @@ export function DeveloperApiView() {
           </div>
         </section>
 
-        <section className="flex flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-workbench)] p-6 shadow-xs">
-          <div className="pb-5">
-            <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-              Export Center
-            </h2>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Download structured artifacts for the active solution snapshot.
-            </p>
-          </div>
-
-          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 px-4 py-3">
-            {activeSnapshot && instance ? (
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-5">
-                  <div>
-                    <div className="text-xs text-[var(--text-muted)]">Snapshot</div>
-                    <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
-                      Seq #{activeSnapshot.seq}
-                      {activeStepDisplay && (
-                        <span className="ml-1.5 text-xs font-normal text-[var(--text-muted)]">
-                          ({activeStepDisplay})
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="h-7 w-px bg-[var(--border-subtle)]" />
-
-                  <div>
-                    <div className="text-xs text-[var(--text-muted)]">Travel Cost</div>
-                    <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
-                      {activeSnapshot.travelCost.toLocaleString()}
-                    </div>
-                  </div>
-                </div>
-
-                {activeSnapshot.feasible ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-feasible)]/30 bg-[var(--status-feasible-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-feasible)]">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>Feasible</span>
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-violated)]/30 bg-[var(--status-violated-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-violated)]">
-                    <XCircle className="h-3.5 w-3.5" />
-                    <span>Infeasible</span>
-                  </span>
-                )}
-              </div>
-            ) : (
-              <p className="text-xs text-[var(--text-secondary)]">
-                No solution snapshot available yet. Run the solver from Studio or Benchmarks to
-                unlock downloads.
+        {/* Right Column: Sticky API Key Management Rail */}
+        <section className="flex min-w-0 flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-xs)] lg:sticky lg:top-6">
+          <div className="flex items-start justify-between gap-3 pb-5">
+            <div>
+              <h2 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">
+                API Keys
+              </h2>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                Authenticate server-to-server requests to the TSPTW Optimization API.
               </p>
-            )}
+            </div>
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]">
+              <KeyRound className="h-4 w-4" />
+            </div>
           </div>
 
-          {activeSnapshot && !activeSnapshot.feasible && (
-            <div className="mt-4 flex items-start gap-2 border-l-2 border-[var(--status-violated)] pl-3 text-xs text-[var(--text-secondary)]">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-violated)]" />
-              <span>
-                Active snapshot violates time-window constraints; exporting{" "}
-                <code className="font-mono-tabular text-[var(--text-primary)]">.out</code> requires
-                confirmation.
-              </span>
-            </div>
-          )}
-
-          <div className="mt-2 divide-y divide-[var(--border-subtle)] border-b border-[var(--border-subtle)]">
-            <div className="flex items-start justify-between gap-4 py-4">
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-2">
-                  <FileJson className="h-4 w-4 shrink-0 text-[var(--accent-brand)]" />
-                  <h3 className="text-sm font-medium text-[var(--text-primary)]">
-                    JSON Solution Package
-                  </h3>
-                </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Instance metadata, solver config, KPIs, route, finish times, and full stop
-                  schedule.
-                </p>
-                <p className="font-mono-tabular truncate text-[11px] text-[var(--text-muted)]">
-                  {baseName}.json
-                </p>
-              </div>
-
-              <button
-                type="button"
-                disabled={!hasSnapshot}
-                onClick={handleDownloadJson}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-[var(--cta-primary)] px-3 py-1.5 text-xs font-medium text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--cta-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>JSON</span>
-              </button>
-            </div>
-
-            <div className="flex items-start justify-between gap-4 py-4">
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-2">
-                  <FileSpreadsheet className="h-4 w-4 shrink-0 text-[var(--status-feasible)]" />
-                  <h3 className="text-sm font-medium text-[var(--text-primary)]">
-                    CSV Stop Schedule
-                  </h3>
-                </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Columns:{" "}
-                  <code className="font-mono-tabular text-[11px] text-[var(--text-primary)]">
-                    visit_order,customer_id,e,l,s,arrival,wait,start,finish,slack
-                  </code>
-                </p>
-                <p className="font-mono-tabular truncate text-[11px] text-[var(--text-muted)]">
-                  {baseName}.csv
-                </p>
-              </div>
-
-              <button
-                type="button"
-                disabled={!hasSnapshot}
-                onClick={handleDownloadCsv}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-workbench)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>CSV</span>
-              </button>
-            </div>
-
-            <div className="flex items-start justify-between gap-4 py-4">
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-2">
-                  <FileCode2 className="h-4 w-4 shrink-0 text-[var(--status-tight)]" />
-                  <h3 className="text-sm font-medium text-[var(--text-primary)]">
-                    Standard <span className="font-mono-tabular">.out</span> Route File
-                  </h3>
-                </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Line 1 = <code className="font-mono-tabular">N</code>, line 2 = space-separated
-                  1-based customer IDs for verifier scripts.
-                </p>
-                <p className="font-mono-tabular truncate text-[11px] text-[var(--text-muted)]">
-                  {baseName}.out
-                </p>
-                {activeSnapshot && !activeSnapshot.feasible && confirmInfeasibleOut && (
-                  <p className="text-[11px] text-[var(--status-tight)]">
-                    Click again to confirm downloading an infeasible route.
-                  </p>
-                )}
-              </div>
-
-              <button
-                type="button"
-                disabled={!hasSnapshot}
-                onClick={handleDownloadOut}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-workbench)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>
-                  {activeSnapshot && !activeSnapshot.feasible && confirmInfeasibleOut
-                    ? "Confirm .out"
-                    : ".out"}
+          {/* Production Key Row */}
+          <div className="group rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4 transition-colors hover:border-[var(--border-strong)]">
+            <div className="flex items-center justify-between gap-2 pb-2.5">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-[var(--text-primary)]">
+                  Production Key
                 </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--success-soft-text)]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
+                  Active
+                </span>
+              </div>
+              <span className="text-xs text-[var(--text-secondary)]">Bearer token</span>
+            </div>
+
+            <div className="flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
+              <code className="font-code min-w-0 flex-1 truncate text-xs text-[var(--text-primary)]">
+                {keyRevealed ? revealedKey : maskedKey}
+              </code>
+
+              <button
+                type="button"
+                onClick={() => setKeyRevealed((v) => !v)}
+                aria-label={keyRevealed ? "Hide API key" : "Reveal API key"}
+                title={keyRevealed ? "Hide API key" : "Reveal API key"}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                {keyRevealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void copyText(revealedKey, "key")}
+                aria-label="Copy API key"
+                title="Copy API key"
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)]"
+              >
+                {copiedKey ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-[var(--success)]" />
+                    <span className="text-[var(--success-soft-text)]">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Copy</span>
+                  </>
+                )}
               </button>
             </div>
 
-            <div className="flex items-start justify-between gap-4 py-4">
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-2">
-                  <ImageIcon className="h-4 w-4 shrink-0 text-[var(--diff-added)]" />
-                  <h3 className="text-sm font-medium text-[var(--text-primary)]">Canvas PNG</h3>
-                </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Export the rendered route visualization canvas as a PNG image.
-                </p>
-                {!hasSnapshot ? (
-                  <p className="text-[11px] text-[var(--text-muted)]">
-                    Disabled until a solution snapshot is available.
-                  </p>
-                ) : pngNotice ? (
-                  <p className="text-[11px] text-[var(--status-tight)]">{pngNotice}</p>
-                ) : (
-                  <p className="font-mono-tabular truncate text-[11px] text-[var(--text-muted)]">
-                    {baseName}.png
-                  </p>
-                )}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs text-[var(--text-secondary)]">
+                Scope: <code className="font-code text-[var(--text-primary)]">solve:write, jobs:read</code>
+                <span className="mx-1.5 text-[var(--text-tertiary)]">&middot;</span>
+                Rate limit:{" "}
+                <span className="font-mono-tabular text-[var(--text-primary)]">120 req/min</span>
               </div>
 
               <button
                 type="button"
-                disabled={!hasSnapshot}
-                onClick={handleDownloadPng}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-workbench)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
+                onClick={handleRotateKey}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)]"
               >
-                <Download className="h-3.5 w-3.5" />
-                <span>PNG</span>
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Rotate Key</span>
               </button>
             </div>
           </div>
 
-          <div className="mt-auto pt-4 text-xs text-[var(--text-muted)]">
-            <span className="font-mono-tabular">
-              {lastExported ? `Downloaded ${lastExported}` : "Ready to export"}
-            </span>
+          {/* Security / Preview Notice */}
+          <div className="mt-4 flex items-start gap-2.5 rounded-lg bg-[var(--info-soft-bg)] p-3 text-xs text-[var(--info-soft-text)]">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--info-soft-text)]" />
+            <div className="space-y-1">
+              <p className="font-medium">Workspace Preview Credential</p>
+              <p className="leading-relaxed opacity-90">
+                Keys shown here are local workspace placeholders for prototyping request headers.
+                Local development requests (<code className="font-code">{localBaseUrl}</code>) do
+                not require an Authorization header.
+              </p>
+            </div>
           </div>
         </section>
       </div>
-    </div>
+    </PageShell>
   );
 }

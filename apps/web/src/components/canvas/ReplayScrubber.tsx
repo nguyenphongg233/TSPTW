@@ -9,6 +9,7 @@ import {
   Play,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
 } from "lucide-react";
 import { computeEdgeDiff } from "@/lib/edge-diff";
 import { useWorkbenchStore } from "@/store/workbench-store";
@@ -28,43 +29,42 @@ interface SourceStyle {
 const SOURCE_STYLES: Record<string, SourceStyle> = {
   initial_heuristic: {
     label: "initial_heuristic",
-    pillClass: "border-[var(--accent-brand)]/40 bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]",
-    dotColor: "#047857",
+    pillClass: "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]",
+    dotColor: "#10B981",
   },
   initial_heuristic_vnd: {
     label: "initial_heuristic_vnd",
-    pillClass: "border-[var(--diff-added)]/40 bg-[var(--diff-added-bg)] text-[var(--diff-added)]",
-    dotColor: "#155E75",
+    pillClass: "bg-[var(--info-soft-bg)] text-[var(--info-soft-text)]",
+    dotColor: "#3B82F6",
   },
   partial_init_repair: {
     label: "partial_init_repair",
-    pillClass: "border-[var(--diff-added)]/40 bg-[var(--diff-added-bg)] text-[var(--diff-added)]",
+    pillClass: "bg-[var(--info-soft-bg)] text-[var(--info-soft-text)]",
     dotColor: "#0EA5E9",
   },
   alns_destroy_repair: {
     label: "alns_destroy_repair",
-    pillClass: "border-[var(--status-feasible)]/40 bg-[var(--status-feasible-bg)] text-[var(--status-feasible)]",
+    pillClass: "bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]",
     dotColor: "#10B981",
   },
   alns_tw_px: {
     label: "alns_tw_px",
-    pillClass: "border-[var(--diff-added)]/40 bg-[var(--diff-added-bg)] text-[var(--diff-added)]",
-    dotColor: "#22D3EE",
+    pillClass: "bg-[var(--info-soft-bg)] text-[var(--info-soft-text)]",
+    dotColor: "#3B82F6",
   },
   tw_px_restart: {
     label: "tw_px_restart",
-    pillClass:
-      "border-violet-600/40 bg-violet-50 text-violet-800 [data-theme=dark]_&:border-violet-400/40 [data-theme=dark]_&:bg-violet-950/60 [data-theme=dark]_&:text-violet-300",
-    dotColor: "#8B5CF6",
+    pillClass: "bg-[var(--bg-subtle)] text-[var(--text-primary)]",
+    dotColor: "#6366F1",
   },
   perturbation_restart: {
     label: "perturbation_restart",
-    pillClass: "border-[var(--status-tight)]/40 bg-[var(--status-tight-bg)] text-[var(--status-tight)]",
+    pillClass: "bg-[var(--warning-soft-bg)] text-[var(--warning-soft-text)]",
     dotColor: "#F59E0B",
   },
   feasibility_restoration: {
     label: "feasibility_restoration",
-    pillClass: "border-[var(--status-violated)]/40 bg-[var(--status-violated-bg)] text-[var(--status-violated)]",
+    pillClass: "bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]",
     dotColor: "#F43F5E",
   },
 };
@@ -73,8 +73,8 @@ function getSourceStyle(source: string): SourceStyle {
   return (
     SOURCE_STYLES[source] ?? {
       label: source,
-      pillClass: "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]",
-      dotColor: "#78716C",
+      pillClass: "bg-[var(--bg-subtle)] text-[var(--text-secondary)]",
+      dotColor: "#64748B",
     }
   );
 }
@@ -88,6 +88,12 @@ function formatElapsed(ms: number): string {
 function formatCost(cost: number): string {
   if (!Number.isFinite(cost)) return "—";
   return cost.toLocaleString("en-US");
+}
+
+function formatDelta(delta: number): string {
+  if (delta < 0) return `−${Math.abs(delta).toLocaleString("en-US")}`;
+  if (delta > 0) return `+${delta.toLocaleString("en-US")}`;
+  return "0";
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -108,14 +114,17 @@ export function ReplayScrubber() {
   const status = useWorkbenchStore((s) => s.status);
   const showEdgeDiff = useWorkbenchStore((s) => s.showEdgeDiff);
   const instance = useWorkbenchStore((s) => s.instance);
+  const uiMode = useWorkbenchStore((s) => s.uiMode);
   const setReplayIndex = useWorkbenchStore((s) => s.setReplayIndex);
   const setShowEdgeDiff = useWorkbenchStore((s) => s.setShowEdgeDiff);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
   const [scaleMode, setScaleMode] = useState<ScaleMode>("uniform");
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const detailsRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
 
   const total = snapshots.length;
@@ -165,6 +174,30 @@ export function ReplayScrubber() {
       setIsPlaying(false);
     }
   }, [total, isPlaying]);
+
+  useEffect(() => {
+    if (!detailsOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (detailsRef.current && !detailsRef.current.contains(event.target as Node)) {
+        setDetailsOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDetailsOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [detailsOpen]);
+
+  useEffect(() => {
+    if (uiMode !== "advanced" && detailsOpen) {
+      setDetailsOpen(false);
+    }
+  }, [uiMode, detailsOpen]);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -326,202 +359,28 @@ export function ReplayScrubber() {
 
   const costDelta =
     activeSnap && prevSnap ? activeSnap.travelCost - prevSnap.travelCost : null;
-  const costPct =
-    costDelta !== null && prevSnap && prevSnap.travelCost > 0
-      ? (costDelta / prevSnap.travelCost) * 100
-      : null;
-
   const sourceStyle = activeSnap ? getSourceStyle(activeSnap.source) : null;
+  const addedCount = edgeDiff ? edgeDiff.addedCount : 0;
+  const removedCount = edgeDiff ? edgeDiff.removedCount : 0;
 
   return (
-    <div
-      className="flex flex-col border-t px-3 py-2 select-none"
-      style={{
-        backgroundColor: "var(--bg-workbench)",
-        borderColor: "var(--border-subtle)",
-        color: "var(--text-primary)",
-      }}
-    >
-      {/* Attribution Strip — Compact Single Row */}
-      <div className="flex items-center justify-between gap-2 pb-1.5 text-xs">
-        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
-          {/* Snapshot Counter */}
-          <span
-            className="font-mono-tabular inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-semibold"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              border: "1px solid var(--border-subtle)",
-            }}
-          >
-            <span style={{ color: "var(--text-muted)" }}>Snapshot</span>
-            <span>
-              {total > 0 ? activeIdx + 1 : 0} / {total}
-            </span>
-          </span>
-
-          {/* Iter & Elapsed */}
-          <span
-            className="font-mono-tabular shrink-0 whitespace-nowrap text-xs"
-            style={{ color: "var(--text-secondary)" }}
-          >
-            iter{" "}
-            <span style={{ color: "var(--text-primary)" }}>
-              {activeSnap ? activeSnap.iter.toLocaleString("en-US") : "—"}
-            </span>
-          </span>
-          <span
-            className="font-mono-tabular shrink-0 whitespace-nowrap text-xs"
-            style={{ color: "var(--text-secondary)" }}
-          >
-            {activeSnap ? formatElapsed(activeSnap.elapsedMs) : "—"}
-          </span>
-
-          {/* Cost Transition */}
-          <span
-            className="font-mono-tabular inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-1.5 py-0.5 text-xs"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              border: "1px solid var(--border-subtle)",
-            }}
-          >
-            {activeSnap && prevSnap ? (
-              <>
-                <span style={{ color: "var(--text-muted)" }}>
-                  {formatCost(prevSnap.travelCost)}
-                </span>
-                <span style={{ color: "var(--text-muted)" }}>→</span>
-                <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
-                  {formatCost(activeSnap.travelCost)}
-                </span>
-                {costDelta !== null && (
-                  <span
-                    className="font-medium"
-                    style={{
-                      color:
-                        costDelta < 0
-                          ? "var(--status-feasible)"
-                          : costDelta > 0
-                            ? "var(--status-violated)"
-                            : "var(--text-muted)",
-                    }}
-                  >
-                    Δ{costDelta > 0 ? `+${costDelta}` : costDelta}
-                    {costPct !== null && Number.isFinite(costPct) && Math.abs(costPct) >= 0.05
-                      ? ` (${costPct > 0 ? "+" : ""}${costPct.toFixed(1)}%)`
-                      : ""}
-                  </span>
-                )}
-              </>
-            ) : activeSnap ? (
-              <>
-                <span style={{ color: "var(--text-muted)" }}>cost</span>
-                <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
-                  {formatCost(activeSnap.travelCost)}
-                </span>
-                <span style={{ color: "var(--text-muted)" }}>(baseline)</span>
-              </>
-            ) : (
-              <span style={{ color: "var(--text-muted)" }}>cost —</span>
-            )}
-          </span>
-
-          {/* Edge Diff Summary Badges */}
-          <span
-            className="font-mono-tabular inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs"
-            title="Directed edge changes relative to previous snapshot"
-          >
-            <span className="inline-flex items-center rounded border border-[var(--diff-added)]/40 bg-[var(--diff-added-bg)] px-1.5 py-0.5 font-semibold text-[var(--diff-added)]">
-              +{edgeDiff ? edgeDiff.addedCount : 0}
-            </span>
-            <span className="inline-flex items-center rounded border border-[var(--diff-removed)]/40 bg-[var(--diff-removed-bg)] px-1.5 py-0.5 font-semibold text-[var(--diff-removed)]">
-              -{edgeDiff ? edgeDiff.removedCount : 0}
-            </span>
-            <span style={{ color: "var(--text-muted)" }}>edges</span>
-          </span>
-
-          {/* Source & Operator Pill */}
-          {sourceStyle && (
-            <span
-              className={`font-mono-tabular inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-medium ${sourceStyle.pillClass}`}
-              title={[
-                sourceStyle.label,
-                activeSnap?.destroyOp ? `Destroy: ${activeSnap.destroyOp}` : null,
-                activeSnap?.repairOp ? `Repair: ${activeSnap.repairOp}` : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            >
-              <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: sourceStyle.dotColor }}
-              />
-              <span>{sourceStyle.label}</span>
-              {(activeSnap?.destroyOp || activeSnap?.repairOp) && (
-                <span className="hidden opacity-80 2xl:inline">
-                  · {[activeSnap?.destroyOp, activeSnap?.repairOp].filter(Boolean).join(" / ")}
-                </span>
-              )}
-            </span>
-          )}
-        </div>
-
-        {/* Edge Diff Toggle Pill */}
-        <button
-          type="button"
-          onClick={handleToggleEdgeDiff}
-          aria-pressed={showEdgeDiff}
-          className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${
-            showEdgeDiff
-              ? "border-[#1D4ED8] bg-[#1D4ED8] text-white"
-              : "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          }`}
-          title="Spotlight added (blue) and removed (red dashed) edges, dimming unchanged stops (D)"
-        >
-          <GitCompareArrows className="h-3.5 w-3.5" />
-          <span>Edge Diff</span>
-          <kbd
-            className="font-mono-tabular rounded border px-1 text-[11px]"
-            style={{
-              backgroundColor: showEdgeDiff ? "rgba(255, 255, 255, 0.16)" : "var(--bg-workbench)",
-              borderColor: showEdgeDiff ? "rgba(255, 255, 255, 0.35)" : "var(--border-subtle)",
-              color: showEdgeDiff ? "#FFFFFF" : "var(--text-secondary)",
-            }}
-          >
-            D
-          </kbd>
-        </button>
-      </div>
-
-      {/* Transport & Timeline Row */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        {/* Transport Controls */}
-        <div
-          className="inline-flex items-center gap-0.5 rounded-md border p-0.5"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          <button
-            type="button"
-            onClick={handleFirst}
-            disabled={isDisabled || activeIdx <= 0}
-            aria-label="First snapshot"
-            title="First snapshot (|<)"
-            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-35"
-          >
-            <SkipBack className="h-3.5 w-3.5" />
-          </button>
-
+    <div className="flex h-14 w-full shrink-0 items-center justify-between gap-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] select-none">
+      {/* Left & Center Group: Transport + Speed + Interactive Slider */}
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5">
           <button
             type="button"
             onClick={handlePrev}
             disabled={isDisabled || activeIdx <= 0}
             aria-label="Previous snapshot"
-            title="Previous snapshot (Left Arrow)"
-            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-35"
+            title={
+              isDisabled
+                ? "Run the solver to record snapshots"
+                : "Previous snapshot (Left Arrow)"
+            }
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35"
           >
-            <ChevronLeft className="h-3.5 w-3.5" />
+            <ChevronLeft className="h-4 w-4" />
           </button>
 
           <button
@@ -529,12 +388,14 @@ export function ReplayScrubber() {
             onClick={handleTogglePlay}
             disabled={isDisabled}
             aria-label={isPlaying ? "Pause replay" : "Play replay"}
-            title={isPlaying ? "Pause (Space)" : "Play (Space)"}
-            className="inline-flex h-6 w-7 cursor-pointer items-center justify-center rounded transition-colors disabled:cursor-not-allowed disabled:opacity-35"
-            style={{
-              backgroundColor: isPlaying ? "var(--cta-primary)" : "transparent",
-              color: isPlaying ? "var(--cta-primary-text)" : "var(--text-primary)",
-            }}
+            title={
+              isDisabled
+                ? "Run the solver to record snapshots"
+                : isPlaying
+                  ? "Pause (Space)"
+                  : "Play (Space)"
+            }
+            className="inline-flex h-7 w-8 cursor-pointer items-center justify-center rounded-md bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)] transition-colors hover:bg-[var(--accent-soft-bg)]/80 disabled:cursor-not-allowed disabled:opacity-35"
           >
             {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
           </button>
@@ -544,36 +405,55 @@ export function ReplayScrubber() {
             onClick={handleNext}
             disabled={isDisabled || activeIdx >= total - 1}
             aria-label="Next snapshot"
-            title="Next snapshot (Right Arrow)"
-            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-35"
+            title={
+              isDisabled
+                ? "Run the solver to record snapshots"
+                : "Next snapshot (Right Arrow)"
+            }
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35"
           >
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={handleLastOrLive}
-            disabled={isDisabled || (isSolving ? isLive : activeIdx >= total - 1)}
-            aria-label={isSolving ? "Jump to Live" : "Last snapshot"}
-            title={isSolving ? "Jump to Live (>|)" : "Last snapshot (>|)"}
-            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-35"
-          >
-            <SkipForward className="h-3.5 w-3.5" />
+            <ChevronRight className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Live Badge */}
+        {/* Speed Segmented Control */}
+        <div
+          className="inline-flex shrink-0 items-center rounded-lg bg-[var(--bg-subtle)] p-0.5 text-xs"
+          role="group"
+          aria-label="Replay speed"
+        >
+          {SPEED_OPTIONS.map((opt) => {
+            const selected = speed === opt;
+            return (
+              <button
+                key={opt}
+                type="button"
+                disabled={isDisabled}
+                title={isDisabled ? "Run the solver to record snapshots" : `Playback speed ${opt}x`}
+                onClick={() => setSpeed(opt)}
+                className={`font-mono-tabular cursor-pointer rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                  selected
+                    ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {opt}x
+              </button>
+            );
+          })}
+        </div>
+
         {isLive && (
           <span
-            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-feasible)]/40 bg-[var(--status-feasible-bg)] px-2 py-0.5 text-xs font-semibold tracking-wider text-[var(--status-feasible)]"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--success-soft-bg)] px-2 py-0.5 text-xs font-semibold text-[var(--success-soft-text)]"
             aria-live="polite"
           >
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--status-feasible)]" />
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--success-soft-text)]" />
             LIVE
           </span>
         )}
 
-        {/* Interactive Range & Dot Timeline Track */}
+        {/* Interactive Snapshot Slider */}
         <div
           ref={trackRef}
           role="slider"
@@ -583,33 +463,26 @@ export function ReplayScrubber() {
           aria-valuenow={total > 0 ? activeIdx + 1 : 0}
           aria-disabled={isDisabled}
           tabIndex={isDisabled ? -1 : 0}
+          title={isDisabled ? "Run the solver to record snapshots" : undefined}
           onPointerDown={handleTrackPointerDown}
           onPointerMove={handleTrackPointerMove}
           onPointerUp={handleTrackPointerUp}
           onPointerCancel={handleTrackPointerUp}
-          className={`relative flex h-7 min-w-[140px] flex-1 items-center px-2 ${
-            isDisabled ? "cursor-not-allowed opacity-45" : "cursor-pointer"
+          className={`relative flex h-7 min-w-[110px] flex-1 items-center px-2 ${
+            isDisabled ? "cursor-not-allowed" : "cursor-pointer"
           }`}
         >
-          {/* Base Rail */}
-          <div
-            className="relative h-1.5 w-full rounded-full"
-            style={{ backgroundColor: "var(--border-subtle)" }}
-          >
-            {/* Active Progress Fill */}
+          <div className="relative h-1.5 w-full rounded-full bg-[var(--bg-surface-muted)]">
             <div
-              className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-75"
-              style={{
-                width: `${total > 1 ? activePercent : 0}%`,
-                backgroundColor: "var(--accent-brand)",
-              }}
+              className="absolute inset-y-0 left-0 rounded-full bg-[var(--accent-brand)] transition-[width] duration-75"
+              style={{ width: `${total > 1 ? activePercent : 0}%` }}
             />
 
-            {/* Snapshot Dots */}
             {snapshots.map((snap, idx) => {
               const pos = dotPositions[idx] ?? 0;
-              const style = getSourceStyle(snap.source);
               const isActive = idx === activeIdx;
+              const prev = idx > 0 ? snapshots[idx - 1] : null;
+              const isImproving = prev ? snap.travelCost < prev.travelCost : false;
 
               return (
                 <button
@@ -623,82 +496,220 @@ export function ReplayScrubber() {
                     setIsPlaying(false);
                     setReplayIndex(idx);
                   }}
-                  aria-label={`Jump to snapshot ${idx + 1}: ${snap.source}, cost ${snap.travelCost}`}
-                  title={`#${idx + 1} · ${snap.source} · cost ${formatCost(snap.travelCost)} · ${formatElapsed(snap.elapsedMs)}`}
+                  aria-label={`Jump to snapshot ${idx + 1}: cost ${snap.travelCost}`}
+                  title={`Snapshot ${idx + 1}/${total} · cost ${formatCost(snap.travelCost)} · ${formatElapsed(snap.elapsedMs)}`}
                   className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform ${
                     isActive
-                      ? "z-20 h-3 w-3 scale-110 ring-2 ring-white/90"
-                      : "z-10 h-2 w-2 hover:scale-125"
+                      ? "z-20 h-3 w-3 scale-110 bg-[var(--accent-brand)] ring-2 ring-[var(--bg-surface)]"
+                      : isImproving
+                        ? "z-10 h-2 w-2 bg-[var(--status-feasible)] hover:scale-125"
+                        : "z-10 h-1.5 w-1.5 bg-[var(--border-strong)] hover:scale-125"
                   } ${isDisabled ? "cursor-not-allowed" : "cursor-pointer"}`}
-                  style={{
-                    left: `${pos}%`,
-                    backgroundColor: style.dotColor,
-                  }}
+                  style={{ left: `${pos}%` }}
                 />
               );
             })}
           </div>
         </div>
+      </div>
 
-        {/* Speed Selector */}
-        <div
-          className="inline-flex items-center rounded-md border p-0.5 text-xs"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-          }}
-          role="group"
-          aria-label="Replay speed"
-        >
-          {SPEED_OPTIONS.map((opt) => {
-            const selected = speed === opt;
-            return (
-              <button
-                key={opt}
-                type="button"
-                disabled={isDisabled}
-                onClick={() => setSpeed(opt)}
-                className="font-mono-tabular cursor-pointer rounded px-1.5 py-0.5 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-                style={{
-                  backgroundColor: selected ? "var(--cta-primary)" : "transparent",
-                  color: selected ? "var(--cta-primary-text)" : "var(--text-secondary)",
-                }}
-              >
-                {opt}x
-              </button>
-            );
-          })}
-        </div>
+      {/* Right Group: Snapshot Counter, Cost Transition, Δ, Edge Diff (+a / −r), Details (Advanced) */}
+      <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+        <span className="font-mono-tabular rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+          Snapshot{" "}
+          <span className="font-semibold text-[var(--text-primary)]">
+            {total > 0 ? activeIdx + 1 : 0}/{total}
+          </span>
+        </span>
 
-        {/* Scale Mode Toggle */}
-        <div
-          className="inline-flex items-center rounded-md border p-0.5 text-xs"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-          }}
-          role="group"
-          aria-label="Timeline scale mode"
+        <span className="font-mono-tabular inline-flex items-center gap-1.5 text-xs">
+          {activeSnap && prevSnap ? (
+            <>
+              <span className="text-[var(--text-muted)]">{formatCost(prevSnap.travelCost)}</span>
+              <span className="text-[var(--text-muted)]">→</span>
+              <span className="font-semibold text-[var(--text-primary)]">
+                {formatCost(activeSnap.travelCost)}
+              </span>
+              {costDelta !== null && (
+                <span
+                  className={`rounded-md px-1.5 py-0.5 font-semibold ${
+                    costDelta < 0
+                      ? "bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
+                      : costDelta > 0
+                        ? "bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
+                        : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                  }`}
+                >
+                  Δ {formatDelta(costDelta)}
+                </span>
+              )}
+            </>
+          ) : activeSnap ? (
+            <span className="font-semibold text-[var(--text-primary)]">
+              {formatCost(activeSnap.travelCost)}
+            </span>
+          ) : (
+            <span className="text-[var(--text-muted)]">—</span>
+          )}
+        </span>
+
+        <button
+          type="button"
+          onClick={handleToggleEdgeDiff}
+          aria-pressed={showEdgeDiff}
+          title="Spotlight added (blue) and removed (rose dashed) edges (D)"
+          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors ${
+            showEdgeDiff
+              ? "border-[var(--info-soft-text)]/20 bg-[var(--info-soft-bg)] text-[var(--info-soft-text)]"
+              : "border-transparent bg-[var(--neutral-soft-bg)] text-[var(--neutral-soft-text)] hover:text-[var(--text-primary)]"
+          }`}
         >
-          {(["uniform", "elapsed"] as const).map((mode) => {
-            const selected = scaleMode === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                disabled={isDisabled}
-                onClick={() => setScaleMode(mode)}
-                className="cursor-pointer rounded px-1.5 py-0.5 font-medium capitalize transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-                style={{
-                  backgroundColor: selected ? "var(--bg-hover)" : "transparent",
-                  color: selected ? "var(--text-primary)" : "var(--text-muted)",
-                }}
+          <GitCompareArrows className="h-3.5 w-3.5" />
+          <span>Edge Diff</span>
+          <span className="font-mono-tabular">
+            (+{addedCount} / −{removedCount})
+          </span>
+        </button>
+
+        {uiMode === "advanced" && (
+          <div ref={detailsRef} className="relative">
+            <button
+              type="button"
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsOpen((prev) => !prev)}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                detailsOpen
+                  ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Details</span>
+            </button>
+
+            {detailsOpen && (
+              <div
+                role="region"
+                aria-label="Snapshot technical details"
+                className="absolute right-0 bottom-full z-30 mb-2 w-72 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs shadow-[var(--shadow-float)]"
               >
-                {mode === "uniform" ? "Uniform" : "Elapsed"}
-              </button>
-            );
-          })}
-        </div>
+                <div className="mb-2 flex items-center justify-between border-b border-[var(--border-subtle)] pb-1.5">
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    Snapshot Metadata
+                  </span>
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={handleFirst}
+                      disabled={isDisabled || activeIdx <= 0}
+                      title={
+                        isDisabled
+                          ? "Run the solver to record snapshots"
+                          : "Jump to First Snapshot"
+                      }
+                      className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35"
+                    >
+                      <SkipBack className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleLastOrLive}
+                      disabled={isDisabled || (isSolving ? isLive : activeIdx >= total - 1)}
+                      title={
+                        isDisabled
+                          ? "Run the solver to record snapshots"
+                          : isSolving
+                            ? "Jump to Live"
+                            : "Jump to Last Snapshot"
+                      }
+                      className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35"
+                    >
+                      <SkipForward className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--text-muted)]">Iteration</span>
+                    <span className="font-mono-tabular text-[var(--text-primary)]">
+                      {activeSnap ? activeSnap.iter.toLocaleString("en-US") : "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--text-muted)]">Elapsed</span>
+                    <span className="font-mono-tabular text-[var(--text-primary)]">
+                      {activeSnap ? formatElapsed(activeSnap.elapsedMs) : "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--text-muted)]">Source</span>
+                    {sourceStyle ? (
+                      <span
+                        className={`font-mono-tabular inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ${sourceStyle.pillClass}`}
+                      >
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: sourceStyle.dotColor }}
+                        />
+                        {sourceStyle.label}
+                      </span>
+                    ) : (
+                      <span className="text-[var(--text-muted)]">—</span>
+                    )}
+                  </div>
+                  {activeSnap?.destroyOp && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-[var(--text-muted)]">Destroy Op</span>
+                      <span className="font-mono-tabular text-[var(--text-primary)]">
+                        {activeSnap.destroyOp}
+                      </span>
+                    </div>
+                  )}
+                  {activeSnap?.repairOp && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-[var(--text-muted)]">Repair Op</span>
+                      <span className="font-mono-tabular text-[var(--text-primary)]">
+                        {activeSnap.repairOp}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2">
+                    <span className="text-[var(--text-muted)]">Timeline Scale</span>
+                    <div
+                      className="inline-flex items-center rounded-lg bg-[var(--bg-subtle)] p-0.5"
+                      role="group"
+                      aria-label="Timeline scale mode"
+                    >
+                      {(["uniform", "elapsed"] as const).map((mode) => {
+                        const selected = scaleMode === mode;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            disabled={isDisabled}
+                            title={
+                              isDisabled ? "Run the solver to record snapshots" : undefined
+                            }
+                            onClick={() => setScaleMode(mode)}
+                            className={`cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium capitalize transition-colors disabled:opacity-40 ${
+                              selected
+                                ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                            }`}
+                          >
+                            {mode === "uniform" ? "Uniform" : "Elapsed"}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

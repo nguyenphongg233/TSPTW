@@ -459,3 +459,8 @@ export function selectActiveSnapshot(state: WorkbenchState): BestSolutionEvent |
   }
   return state.snapshots[state.replayIndex] ?? null;
 }
+
+if (typeof window !== "undefined") {
+  (window as unknown as { __TSPTW_STORE__?: typeof useWorkbenchStore }).__TSPTW_STORE__ =
+    useWorkbenchStore;
+}

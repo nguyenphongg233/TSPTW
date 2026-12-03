@@ -406,9 +406,16 @@ export function OperatorWeightsChart() {
 
     const getOpacity = (label: string): number => {
       if (activeFocus !== null) {
-        return label === activeFocus ? 1 : 0.2;
+        return label === activeFocus ? 1 : 0.18;
       }
-      return top3VisibleLabels.has(label) ? 1 : 0.2;
+      return top3VisibleLabels.has(label) ? 1 : 0.72;
+    };
+
+    const getLineWidth = (label: string): number => {
+      if (activeFocus !== null) {
+        return label === activeFocus ? 2.2 : 1.25;
+      }
+      return top3VisibleLabels.has(label) ? 2.0 : 1.35;
     };
 
     const series: echarts.SeriesOption[] = [];
@@ -423,13 +430,14 @@ export function OperatorWeightsChart() {
           .map((pt) => [pt.elapsedMs, pt.destroyWeights[idx]]);
         const smoothed = applyMovingAverage(rawPoints, MOVING_AVG_WINDOW);
         const opacity = getOpacity(label);
+        const width = getLineWidth(label);
 
         series.push({
           name: label,
           type: "line",
           showSymbol: false,
           smooth: false,
-          lineStyle: { width: 1.5, color, opacity },
+          lineStyle: { width, color, opacity },
           itemStyle: { color, opacity },
           emphasis: {
             focus: "series",
@@ -455,6 +463,7 @@ export function OperatorWeightsChart() {
           .map((pt) => [pt.elapsedMs, pt.repairWeights[idx]]);
         const smoothed = applyMovingAverage(rawPoints, MOVING_AVG_WINDOW);
         const opacity = getOpacity(label);
+        const width = getLineWidth(label);
 
         series.push({
           name: label,
@@ -462,7 +471,7 @@ export function OperatorWeightsChart() {
           showSymbol: false,
           smooth: false,
           lineStyle: {
-            width: 1.5,
+            width,
             type: filter === "all" ? "dashed" : "solid",
             color,
             opacity,

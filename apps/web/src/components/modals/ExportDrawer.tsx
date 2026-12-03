@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { deriveGanttStops } from "../../lib/gantt-schedule";
 import { selectActiveSnapshot, useWorkbenchStore } from "../../store/workbench-store";
+import { ExportReportModal } from "./ExportReportModal";
 
 function sanitizeFilenameSegment(label: string): string {
   const cleaned = label
@@ -53,12 +54,21 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
   const [confirmInfeasibleOut, setConfirmInfeasibleOut] = useState(false);
   const [pngNotice, setPngNotice] = useState<string | null>(null);
   const [lastExported, setLastExported] = useState<string | null>(null);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
 
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const reportModalOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
+    reportModalOpenRef.current = reportModalOpen;
+  }, [reportModalOpen]);
+
+  useEffect(() => {
+    if (!open) {
+      setReportModalOpen(false);
+      return;
+    }
     setConfirmInfeasibleOut(false);
     setPngNotice(null);
     setLastExported(null);
@@ -73,6 +83,7 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (reportModalOpenRef.current) return;
         event.preventDefault();
         onClose();
       }
@@ -194,12 +205,13 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
     "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[var(--border-strong)] disabled:hover:bg-[var(--bg-surface)] disabled:hover:text-[var(--text-primary)]";
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/35 backdrop-blur-[2px]"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <>
+      <div
+        className="fixed inset-0 z-50 flex justify-end bg-slate-950/35 backdrop-blur-[2px]"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
       <div
         role="dialog"
         aria-modal="true"
@@ -420,28 +432,35 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
               )}
             </div>
 
-            {/* 5. Phase 2: Export Report (PDF) */}
-            {/* TODO: implement server/client PDF report export */}
-            <div className="flex items-start justify-between gap-3 p-3.5 opacity-80">
+            {/* 5. PDF solution report */}
+            <div className="flex items-start justify-between gap-3 p-3.5">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <FileText className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                  <FileText className="h-4 w-4 shrink-0 text-[var(--accent)]" />
                   <h3 className="text-xs font-semibold text-[var(--text-primary)]">
-                    Export Report (PDF)
+                    PDF solution report
                   </h3>
-                  <span className="rounded-full bg-[var(--bg-surface-muted)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
-                    Coming soon
-                  </span>
                 </div>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  KPI summary, route map image, and list of violated stops
+                  Print-ready A4 report with route map, convergence, bottlenecks, and audit.
                 </p>
                 <p className="font-mono-tabular truncate text-xs text-[var(--text-muted)]">
-                  {baseName}.pdf
+                  TSPTW-Report-{sanitizeFilenameSegment(instance?.label ?? "tsptw")}.pdf
                 </p>
               </div>
-              <button type="button" disabled className={outlineButtonClass}>
-                <Download className="h-3.5 w-3.5" />
+              <button
+                type="button"
+                data-testid="open-pdf-report-btn"
+                disabled={!hasSnapshot}
+                title={
+                  hasSnapshot
+                    ? "Preview and print PDF solution report"
+                    : "Run the solver first to generate a PDF solution report"
+                }
+                onClick={() => setReportModalOpen(true)}
+                className={outlineButtonClass}
+              >
+                <FileText className="h-3.5 w-3.5" />
                 <span>PDF</span>
               </button>
             </div>
@@ -471,5 +490,8 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
         </footer>
       </div>
     </div>
+
+      <ExportReportModal open={reportModalOpen} onClose={() => setReportModalOpen(false)} />
+    </>
   );
 }

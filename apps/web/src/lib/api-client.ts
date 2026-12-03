@@ -110,6 +110,41 @@ export async function getJob(jobId: string): Promise<JobDetail> {
   );
 }
 
+export interface JobScheduleStop {
+  order: number;
+  customerId: number;
+  e: number;
+  l: number;
+  s: number;
+  arrival: number;
+  wait: number;
+  start: number;
+  finish: number;
+  slack: number;
+}
+
+export interface JobScheduleResponse {
+  jobId: string;
+  seq: number;
+  feasible: boolean;
+  travelCost: number;
+  completionTime: number;
+  waitingTime: number;
+  stops: JobScheduleStop[];
+}
+
+export async function getJobSchedule(
+  jobId: string,
+  seq?: number,
+): Promise<JobScheduleResponse> {
+  const qs = seq !== undefined ? `?seq=${seq}` : "";
+  return requestJson(
+    `/api/v1/jobs/${encodeURIComponent(jobId)}/schedule${qs}`,
+    undefined,
+    (d) => d as JobScheduleResponse,
+  );
+}
+
 export async function listJobs(params: {
   limit?: number;
   offset?: number;

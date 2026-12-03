@@ -28,6 +28,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import Link from "next/link";
 import { ReplayScrubber } from "@/components/canvas/ReplayScrubber";
 import { RouteCanvas, type EdgeOverlayData } from "@/components/canvas/RouteCanvas";
 import { ConvergenceChart } from "@/components/charts/ConvergenceChart";
@@ -38,6 +39,9 @@ import { ImportPanel } from "@/components/controls/ImportPanel";
 import { PresetPicker } from "@/components/controls/PresetPicker";
 import { SolverConfigPanel } from "@/components/controls/SolverConfigPanel";
 import { StopsTable } from "@/components/controls/StopsTable";
+import { RunHistoryPanel } from "@/components/history/RunHistoryPanel";
+import { ApiCurlDrawer } from "@/components/modals/ApiCurlDrawer";
+import { ExportModal } from "@/components/modals/ExportModal";
 import {
   selectActiveSnapshot,
   useWorkbenchStore,
@@ -157,6 +161,8 @@ export function WorkbenchShell({
   const [splitTopPct, setSplitTopPct] = useState(55);
   const [fitTrigger, setFitTrigger] = useState(0);
   const [ganttFilterRequest, setGanttFilterRequest] = useState<GanttFilterRequest | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [apiDrawerOpen, setApiDrawerOpen] = useState(false);
 
   const centerContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -403,30 +409,34 @@ export function WorkbenchShell({
         </div>
 
         <div className="flex items-center gap-1.5">
+          <Link
+            href="/history"
+            title="Open full-page Run History & Compare"
+            className="inline-flex items-center gap-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <History className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">History</span>
+          </Link>
+
           <button
             type="button"
-            disabled
-            title="Route JSON / CSV Export coming in Epic 05"
-            className="inline-flex cursor-not-allowed items-center gap-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-2 py-1 text-xs text-[var(--text-muted)] opacity-70"
+            disabled={!activeSnapshot}
+            onClick={() => setExportOpen(true)}
+            title={activeSnapshot ? "Export JSON / CSV / .out / PNG" : "Run a solve first to export"}
+            className="inline-flex items-center gap-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Download className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Export</span>
-            <span className="rounded bg-[var(--bg-hover)] px-1 text-[9px] font-semibold uppercase tracking-wide">
-              E05
-            </span>
           </button>
 
           <button
             type="button"
-            disabled
-            title="Copy API cURL snippet coming in Epic 05"
-            className="inline-flex cursor-not-allowed items-center gap-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-2 py-1 text-xs text-[var(--text-muted)] opacity-70"
+            onClick={() => setApiDrawerOpen(true)}
+            title="Copy API cURL, TypeScript, or Python snippet & open Swagger UI"
+            className="inline-flex items-center gap-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <Code2 className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">API cURL</span>
-            <span className="rounded bg-[var(--bg-hover)] px-1 text-[9px] font-semibold uppercase tracking-wide">
-              E05
-            </span>
           </button>
 
           <div className="mx-1 h-4 w-px bg-[var(--border-subtle)]" />
@@ -920,28 +930,15 @@ export function WorkbenchShell({
 
                 {rightTab === "ops" && <OperatorWeightsChart />}
 
-                {rightTab === "runs" && (
-                  <div className="p-3">
-                    <PlaceholderAnalyticsCard
-                      epic="E05"
-                      title="Run History & Comparison"
-                      description="Persistent SQLite job archive with side-by-side seed/ablation comparison and BKS gap tracking."
-                      metrics={[
-                        { label: "Telemetry Buffered", value: telemetry.length.toLocaleString() },
-                        { label: "Session Status", value: badge.label },
-                        {
-                          label: "Instance Size",
-                          value: instance ? `N = ${instance.n}` : "—",
-                        },
-                      ]}
-                    />
-                  </div>
-                )}
+                {rightTab === "runs" && <RunHistoryPanel />}
               </div>
             </aside>
           </>
         )}
       </div>
+
+      <ExportModal open={exportOpen} onClose={() => setExportOpen(false)} />
+      <ApiCurlDrawer open={apiDrawerOpen} onClose={() => setApiDrawerOpen(false)} />
     </div>
   );
 }

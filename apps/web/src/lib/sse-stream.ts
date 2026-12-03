@@ -250,7 +250,16 @@ export class JobSseStream {
         this.callbacks.onFatalError?.(
           "Lost live stream connection after 3 retries. Fetching final job state...",
         );
-        void this.catchUpFromRest();
+        void this.catchUpFromRest().then((isTerminal) => {
+          if (!isTerminal && !this.closed) {
+            this.terminalReceived = true;
+            this.callbacks.onBatch({
+              terminalStatus: "failed",
+              errorMessage: "Live stream disconnected and solver job could not be resumed.",
+            });
+            this.close();
+          }
+        });
         return;
       }
 

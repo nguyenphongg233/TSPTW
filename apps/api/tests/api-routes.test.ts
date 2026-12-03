@@ -134,4 +134,66 @@ describe("Fastify v5 REST & SSE API routes", () => {
     expect(missingJobRes.statusCode).toBe(404);
     expect(missingJobRes.json().error.code).toBe("JOB_NOT_FOUND");
   });
+
+  it("exposes OpenAPI 3.1.0 spec, Swagger UI docs, and O(N) job schedule endpoint", async () => {
+    const openApiRes = await server.app.inject({
+      method: "GET",
+      url: "/api/v1/openapi.json",
+    });
+    expect(openApiRes.statusCode).toBe(200);
+    const spec = openApiRes.json();
+    expect(spec.openapi).toBe("3.1.0");
+    expect(spec.paths).toHaveProperty("/api/v1/solve");
+
+    const docsRes = await server.app.inject({
+      method: "GET",
+      url: "/api/docs/static/index.html",
+    });
+    expect(docsRes.statusCode).toBeLessThan(500);
+
+    const solveRes = await server.app.inject({
+      method: "POST",
+      url: "/api/v1/solve",
+      payload: {
+        input: { kind: "preset", suite: "generated", name: "n50_01" },
+        config: { solver: "heuristic", timeLimitSec: 0.5, seed: 42 },
+      },
+    });
+    expect(solveRes.statusCode).toBe(202);
+    const { jobId, streamUrl } = solveRes.json();
+
+    const sseResp = await fetch(`${baseUrl}${streamUrl}`);
+    expect(sseResp.status).toBe(200);
+    await sseResp.text();
+
+    const scheduleRes = await server.app.inject({
+      method: "GET",
+      url: `/api/v1/jobs/${jobId}/schedule`,
+    });
+    expect(scheduleRes.statusCode).toBe(200);
+    const schedule = scheduleRes.json();
+    expect(schedule.jobId).toBe(jobId);
+    expect(schedule.stops).toHaveLength(50);
+    expect(schedule.stops[0].order).toBe(1);
+    expect(schedule.stops[49].order).toBe(50);
+    expect(schedule.stops[0]).toMatchObject({
+      order: 1,
+      customerId: expect.any(Number),
+      e: expect.any(Number),
+      l: expect.any(Number),
+      s: expect.any(Number),
+      arrival: expect.any(Number),
+      wait: expect.any(Number),
+      start: expect.any(Number),
+      finish: expect.any(Number),
+      slack: expect.any(Number),
+    });
+
+    const missingSeqRes = await server.app.inject({
+      method: "GET",
+      url: `/api/v1/jobs/${jobId}/schedule?seq=9999`,
+    });
+    expect(missingSeqRes.statusCode).toBe(404);
+    expect(missingSeqRes.json().error.code).toBe("SNAPSHOT_NOT_FOUND");
+  });
 });

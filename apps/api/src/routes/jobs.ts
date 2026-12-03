@@ -5,10 +5,12 @@ import { JobStatusSchema } from "@tsptw/shared";
 import type { JobRepository } from "../db/repository.js";
 import { ValidationError } from "../services/inp-validator.js";
 import type { JobManager, StreamEvent } from "../services/job-manager.js";
+import type { PresetLoader } from "../services/preset-loader.js";
 
 export interface JobsRouteDeps {
   repo: JobRepository;
   jobManager: JobManager;
+  presetLoader?: PresetLoader;
 }
 
 const ListJobsQuerySchema = z.object({
@@ -20,6 +22,10 @@ const ListJobsQuerySchema = z.object({
 
 const JobIdParamsSchema = z.object({
   id: z.string().min(1).max(128),
+});
+
+const JobScheduleQuerySchema = z.object({
+  seq: z.coerce.number().int().positive().optional(),
 });
 
 function formatSseMessage(event: string, data: unknown, id?: string): string {
@@ -74,6 +80,108 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
     },
   );
 
+  typed.get(
+    "/api/v1/jobs/:id/schedule",
+    {
+      schema: {
+        params: JobIdParamsSchema,
+        querystring: JobScheduleQuerySchema,
+      },
+    },
+    async (req) => {
+      const job = deps.repo.getJobById(req.params.id);
+      if (!job) {
+        throw new ValidationError(404, "JOB_NOT_FOUND", `Job '${req.params.id}' was not found`);
+      }
+
+      if (job.bestSolutions.length === 0) {
+        throw new ValidationError(
+          404,
+          "SNAPSHOT_NOT_FOUND",
+          `Job '${req.params.id}' has no solution snapshots`,
+        );
+      }
+
+      const snapshot =
+        req.query.seq !== undefined
+          ? job.bestSolutions.find((s) => s.seq === req.query.seq)
+          : job.bestSolutions[job.bestSolutions.length - 1];
+
+      if (!snapshot) {
+        throw new ValidationError(
+          404,
+          "SNAPSHOT_NOT_FOUND",
+          `Snapshot seq=${req.query.seq} was not found for job '${req.params.id}'`,
+        );
+      }
+
+      const customerMap = new Map(job.customers.map((c) => [c.id, c]));
+
+      let travelMatrix: number[] | null = null;
+      let totalNodes = job.n + 1;
+      if (job.inputKind === "preset" && job.suite && deps.presetLoader) {
+        const prefix = `${job.suite}/`;
+        const presetName = job.instanceLabel.startsWith(prefix)
+          ? job.instanceLabel.slice(prefix.length)
+          : job.instanceLabel;
+        const loaded = deps.presetLoader.loadPresetProblem(
+          job.suite,
+          presetName,
+          Math.max(job.n, 1000),
+        );
+        if (loaded && loaded.problem.n === job.n) {
+          travelMatrix = loaded.problem.travelMatrix;
+          totalNodes = loaded.problem.n + 1;
+        }
+      }
+
+      const stops = snapshot.route.map((customerId, idx) => {
+        const customer = customerMap.get(customerId);
+        const e = customer?.e ?? 0;
+        const l = customer?.l ?? 0;
+        const s = customer?.s ?? 0;
+        const finish = snapshot.finishTime[idx] ?? 0;
+        const prevFinish = idx === 0 ? 0 : (snapshot.finishTime[idx - 1] ?? 0);
+        const start = finish - s;
+
+        let arrival: number;
+        if (travelMatrix) {
+          const prevNode = idx === 0 ? 0 : snapshot.route[idx - 1]!;
+          const arcTravel = travelMatrix[prevNode * totalNodes + customerId] ?? 0;
+          arrival = prevFinish + arcTravel;
+        } else {
+          arrival = start > e ? start : Math.min(start, prevFinish);
+        }
+
+        const wait = Math.max(0, start - arrival);
+        const slack = l - finish;
+
+        return {
+          order: idx + 1,
+          customerId,
+          e,
+          l,
+          s,
+          arrival,
+          wait,
+          start,
+          finish,
+          slack,
+        };
+      });
+
+      return {
+        jobId: job.id,
+        seq: snapshot.seq,
+        feasible: snapshot.feasible,
+        travelCost: snapshot.travelCost,
+        completionTime: snapshot.completionTime,
+        waitingTime: snapshot.waitingTime,
+        stops,
+      };
+    },
+  );
+
   typed.post(
     "/api/v1/jobs/:id/cancel",
     {
@@ -113,14 +221,24 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
           ? Number.parseInt(rawLastId.trim(), 10)
           : 0;
 
-      reply.hijack();
-      const raw = reply.raw;
-      raw.writeHead(200, {
+      const existingHeaders = reply.getHeaders();
+      const sseHeaders: Record<string, string | number | string[]> = {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
         Connection: "keep-alive",
         "X-Accel-Buffering": "no",
-      });
+        "Access-Control-Allow-Origin":
+          typeof req.headers.origin === "string" ? req.headers.origin : "*",
+      };
+      for (const [k, v] of Object.entries(existingHeaders)) {
+        if (v !== undefined) {
+          sseHeaders[k] = v;
+        }
+      }
+
+      reply.hijack();
+      const raw = reply.raw;
+      raw.writeHead(200, sseHeaders);
 
       let closed = false;
       let highestSentSeq = parsedLastSeq;
@@ -215,6 +333,14 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
           freshJob.status === "cancelled" ||
           freshJob.status === "failed" ||
           freshJob.status === "timed_out";
+
+        if (!isTerminal && !deps.jobManager.isJobActiveOrQueued(jobId)) {
+          const msg = "Job process is no longer active (server restarted)";
+          deps.repo.markTerminal(jobId, "failed", msg);
+          safeWrite(formatSseMessage("error", { jobId, status: "failed", message: msg }));
+          closeStream();
+          return;
+        }
 
         if (isTerminal) {
           if (freshJob.summary) {

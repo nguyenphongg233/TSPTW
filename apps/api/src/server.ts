@@ -1,8 +1,11 @@
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
+import swagger from "@fastify/swagger";
+import swaggerUi from "@fastify/swagger-ui";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 import {
   hasZodFastifySchemaValidationErrors,
+  jsonSchemaTransform,
   serializerCompiler,
   validatorCompiler,
 } from "fastify-type-provider-zod";
@@ -58,8 +61,26 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
     }),
   });
 
+  await app.register(swagger, {
+    openapi: {
+      openapi: "3.1.0",
+      info: {
+        title: "TSPTW Commercial Solver API",
+        version: "1.0.0",
+        description:
+          "Open/Closed TSPTW Solver-as-a-Service (C++20 ALNS-VND-TWPX) with live SSE telemetry.",
+      },
+    },
+    transform: jsonSchemaTransform,
+  });
+
+  await app.register(swaggerUi, {
+    routePrefix: "/api/docs",
+  });
+
   const db = openSqliteDatabase(config.sqlitePath);
   const repo = new JobRepository(db, config.maxStoredJobs);
+  repo.markOrphanedJobsFailed();
   const presetLoader = new PresetLoader(config.dataRoot);
   const mdsCache = new MdsCache(256);
   const jobManager = new JobManager(repo, {
@@ -125,6 +146,10 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
     });
   });
 
+  app.get("/api/v1/openapi.json", { schema: { hide: true } }, async () => {
+    return app.swagger();
+  });
+
   app.get("/api/v1/health", async () => {
     const stats = jobManager.getHealthStats();
     return {
@@ -134,7 +159,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
   });
 
   registerSolveRoutes(app, { config, repo, jobManager, presetLoader, mdsCache });
-  registerJobsRoutes(app, { repo, jobManager });
+  registerJobsRoutes(app, { repo, jobManager, presetLoader });
   registerPresetsRoutes(app, { config, presetLoader, mdsCache });
 
   app.addHook("onClose", async () => {

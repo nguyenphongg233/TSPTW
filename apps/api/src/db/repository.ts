@@ -214,6 +214,20 @@ export class JobRepository {
     });
   }
 
+  markOrphanedJobsFailed(): number {
+    const now = new Date().toISOString();
+    const res = this.db
+      .prepare(
+        `UPDATE jobs
+         SET status = 'failed',
+             error_message = COALESCE(error_message, 'Interrupted by API server restart'),
+             finished_at = COALESCE(finished_at, ?)
+         WHERE status IN ('queued', 'running')`,
+      )
+      .run(now);
+    return Number(res.changes ?? 0);
+  }
+
   getJobById(jobId: string): JobDetail | null {
     const row = this.db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId) as DbRow | undefined;
     if (!row) return null;

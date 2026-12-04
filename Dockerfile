@@ -40,6 +40,8 @@ COPY apps/web ./apps/web
 
 ARG NEXT_PUBLIC_API_URL=http://localhost:4000
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+ARG NEXT_PUBLIC_MAP_STYLE_URL=
+ENV NEXT_PUBLIC_MAP_STYLE_URL=${NEXT_PUBLIC_MAP_STYLE_URL}
 ENV NEXT_TELEMETRY_DISABLED=1
 
 RUN pnpm --filter @tsptw/shared build \
@@ -51,16 +53,26 @@ RUN pnpm --filter @tsptw/shared build \
 # ==============================================================================
 FROM node:22-bookworm-slim AS runtime
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-venv \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements-ortools.txt /tmp/requirements-ortools.txt
+RUN python3 -m venv /opt/ortools-venv \
+    && /opt/ortools-venv/bin/pip install --no-cache-dir -r /tmp/requirements-ortools.txt \
+    && rm /tmp/requirements-ortools.txt
+
 RUN corepack enable && corepack prepare pnpm@10.0.0 --activate \
     && groupadd --system tsptw \
     && useradd --system --gid tsptw --create-home tsptw \
-    && mkdir -p /app/bin /app/data /var/lib/tsptw \
+    && mkdir -p /app/bin /app/data /app/scripts /var/lib/tsptw \
     && chown -R tsptw:tsptw /app /var/lib/tsptw
 
 WORKDIR /app
 
 COPY --from=cpp-builder --chmod=755 /src/build/tsptw /app/bin/tsptw
 COPY --chmod=555 data /app/data
+COPY --chmod=555 scripts/ortools_stream_solver.py /app/scripts/ortools_stream_solver.py
 
 COPY --from=node-builder --chown=tsptw:tsptw /app/package.json ./package.json
 COPY --from=node-builder --chown=tsptw:tsptw /app/pnpm-workspace.yaml ./pnpm-workspace.yaml
@@ -83,6 +95,8 @@ COPY --from=node-builder --chown=tsptw:tsptw /app/apps/web/node_modules ./apps/w
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV SOLVER_BIN=/app/bin/tsptw
+ENV PYTHON_BIN=/opt/ortools-venv/bin/python
+ENV ORTOOLS_SOLVER_SCRIPT=/app/scripts/ortools_stream_solver.py
 ENV DATA_ROOT=/app/data
 ENV SQLITE_PATH=/var/lib/tsptw/tsptw.sqlite
 

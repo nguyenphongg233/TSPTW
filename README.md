@@ -111,7 +111,13 @@ Toàn bộ **465/465** file nghiệm kinh điển của `ALNS v2 (120s)` đã đ
 
 ```text
 TSPTW/
+├── packages/shared/                     # Zod contracts, JSONL solver events & .inp parser (@tsptw/shared)
+├── apps/api/                            # Fastify REST/SSE server, SQLite repository & OSRM routing (@tsptw/api)
+├── apps/web/                            # Next.js Studio UI, MapLibre real-road map, Gantt & PDF report (@tsptw/web)
 ├── CMakeLists.txt                       # Build C++20 (-O3 -Wall -Wextra) & 3 bộ CTest
+├── Dockerfile & docker-compose.yml      # Multi-stage production container (C++20 + Node 22 + OR-Tools venv)
+├── requirements-ortools.txt             # Google OR-Tools runtime cho 2 engine GLS & CP-SAT
+├── WEB_RUNBOOK.md                       # Hướng dẫn chạy, cấu hình biến môi trường & deploy Web Platform
 ├── include/                             # Header-only English docblocks (problem, solution, evaluator,
 │                                        #   spatio_temporal_graph, time_warp_monoid, heuristic,
 │                                        #   local_search, alns, utils)
@@ -120,6 +126,7 @@ TSPTW/
 ├── tests/                               # 3 Unit tests: evaluator_test, heuristic_test, alns_test
 ├── docs/                                # Tài liệu kỹ thuật chi tiết thuật toán ALNS v2
 ├── scripts/                             # Orchestrator chạy thực nghiệm, kiểm chứng & vẽ biểu đồ:
+│   ├── ortools_stream_solver.py         #   Streaming runner (GLS & CP-SAT) phát JSONL v1 cho Web API
 │   ├── run_benchmark_suite.py           #   Runner hợp nhất (ALNS v2 / GVNS / OR-Tools GLS) + sinh báo cáo
 │   ├── run_overnight_120s.sh            #   Script chạy benchmark 120s cho 3 solver
 │   ├── ortools_routing_solver.py        #   Đối chứng Google OR-Tools Routing Engine (GLS)
@@ -164,3 +171,20 @@ cmake -S baseline -B baseline/build && cmake --build baseline/build
 # Hoặc chấm trực tiếp bài kỷ lục AFG/rbg233.2 (tourcost = 14491, violations = 0)
 ./build/check_solution data/lit_raw/AFG/rbg233.2.tw results/bench_120s/sol_rbg233.2_alns_v2.txt
 ```
+
+---
+
+## 6. TSPTW Studio Web Platform (`apps/web` + `apps/api`)
+
+Nền tảng trực quan hóa & tối ưu lộ trình **TSPTW Studio** hỗ trợ:
+- **4 Engine Solver:** **`ALNS v2`** (C++20), **`Heuristic`** (C++20), **`OR-Tools GLS`** (Google OR-Tools Routing + Guided Local Search), và **`OR-Tools CP-SAT`** (Google OR-Tools Exact CP-SAT với `add_circuit`) — chọn trực tiếp trên header Studio hoặc tab `Config`.
+- **Chế độ Pure TSP (`No Time Windows`):** Bật/tắt thư giãn toàn bộ khung thời gian ($s = 0, e = 0, l = \infty$) để giải bài toán TSP thuần.
+- **Bản đồ Thực tế & Bộ 64 Tỉnh Thành Việt Nam:** Tích hợp bản đồ MapLibre nền tối giản (`NEXT_PUBLIC_MAP_STYLE_URL`, mặc định CARTO Positron GL), định tuyến đường bộ thực tế **OSRM** hoặc khoảng cách Euclid/Haversine, bảng `Stops` chỉnh sửa inline, `Schedule` Gantt, `Analytics`, `Runs` so sánh nhiều lần chạy và xuất **Báo cáo PDF**.
+
+### Chạy nhanh Web Studio tại máy local
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements-ortools.txt
+pnpm install
+pnpm dev
+```
+Chi tiết cấu hình môi trường (`NEXT_PUBLIC_MAP_STYLE_URL`, `PYTHON_BIN`, `ORTOOLS_SOLVER_SCRIPT`) và triển khai Docker xem tại [`WEB_RUNBOOK.md`](WEB_RUNBOOK.md).

@@ -3,7 +3,10 @@
 #include "heuristic.hpp"
 #include "problem.hpp"
 #include "solution.hpp"
+#include "telemetry.hpp"
 #include "utils.hpp"
+#include <algorithm>
+#include <csignal>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -13,15 +16,83 @@
 #include <string>
 #include <vector>
 
+namespace {
+
+volatile std::sig_atomic_t gStopRequested = 0;
+
+void handleTerminationSignal(int) {
+    gStopRequested = 1;
+}
+
+bool parseStrictInt(const std::string &text, int &outVal) {
+    if (text.empty()) return false;
+    char *endPtr = nullptr;
+    const long parsed = std::strtol(text.c_str(), &endPtr, 10);
+    if (endPtr == nullptr || *endPtr != '\0') return false;
+    outVal = static_cast<int>(parsed);
+    return true;
+}
+
+bool parseStrictDouble(const std::string &text, double &outVal) {
+    if (text.empty()) return false;
+    char *endPtr = nullptr;
+    const double parsed = std::strtod(text.c_str(), &endPtr);
+    if (endPtr == nullptr || *endPtr != '\0') return false;
+    outVal = parsed;
+    return true;
+}
+
+}
+
 Solution solveInstance(const Problem &problem,
                        const std::string &solverName = "heuristic",
                        const std::string &logPath = "",
                        double customTimeLimit = -1.0,
-                       const SolverConfig &baseCfg = SolverConfig{}) {
+                       const SolverConfig &baseCfg = SolverConfig{},
+                       TelemetrySink *telemetry = nullptr,
+                       const volatile std::sig_atomic_t *stopFlag = nullptr) {
     if (solverName == "heuristic") {
         const double initLimit = (customTimeLimit > 0.0) ? customTimeLimit : 2.0;
+        Timer timer;
+        TelemetrySink *activeTelemetry = (telemetry != nullptr && telemetry->isEnabled()) ? telemetry : nullptr;
+        if (activeTelemetry != nullptr) {
+            activeTelemetry->emitInit("heuristic", problem.n, baseCfg.seed, initLimit, {}, {}, baseCfg);
+        }
         SpatioTemporalGraph graph(problem);
-        return buildInitialSolution(problem, baseCfg.seed, initLimit, &graph);
+        Solution sol = buildInitialSolution(problem, baseCfg.seed, initLimit, &graph);
+        if (activeTelemetry != nullptr) {
+            if (sol.feasible) {
+                evaluateSolution(problem, sol, true);
+            }
+            const double elapsedMs = timer.elapsedSeconds() * 1000.0;
+            BestSolutionSnapshot snap;
+            bool hasBest = false;
+            if (sol.feasible) {
+                int64_t totalServiceTime = 0;
+                for (int i = 1; i <= problem.n; i++) {
+                    totalServiceTime += problem.customers[i].s;
+                }
+                const int64_t waitingTime = sol.completionTime - sol.travelCost - totalServiceTime;
+                snap = activeTelemetry->emitBestSolution(0, elapsedMs, sol, waitingTime, "initial_heuristic", "", "");
+                hasBest = true;
+            }
+            const std::string status = (stopFlag != nullptr && *stopFlag != 0)
+                ? "cancelled"
+                : (sol.feasible ? "completed" : "infeasible");
+            activeTelemetry->emitSummary(status,
+                                         0,
+                                         elapsedMs,
+                                         sol.feasible ? elapsedMs : 0.0,
+                                         0,
+                                         sol.feasible,
+                                         0,
+                                         0,
+                                         0,
+                                         {},
+                                         {},
+                                         hasBest ? &snap : nullptr);
+        }
+        return sol;
     }
     SolverConfig cfg = baseCfg;
     if (customTimeLimit > 0.0) {
@@ -33,7 +104,7 @@ Solution solveInstance(const Problem &problem,
     } else {
         cfg.timeLimitSec = 5.0;
     }
-    return solveALNS(problem, cfg, logPath);
+    return solveALNS(problem, cfg, logPath, telemetry, stopFlag);
 }
 
 void benchmarkSingleThread(const std::string &mode = "all",
@@ -169,6 +240,7 @@ int main(int argc, char *argv[]) {
     std::string customLogPath;
     std::string customCsvTag;
     SolverConfig baseCfg;
+    TelemetryConfig telemetryCfg;
     std::vector<std::string> args;
 
     for (int i = 1; i < argc; i++) {
@@ -183,6 +255,25 @@ int main(int argc, char *argv[]) {
             customCsvTag = argv[++i];
         } else if (a == "--seed" && i + 1 < argc) {
             baseCfg.seed = static_cast<uint32_t>(std::stoul(argv[++i]));
+        } else if (a == "--stream-json") {
+            telemetryCfg.streamStdout = true;
+        } else if (a == "--trace-jsonl") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: Missing path argument for --trace-jsonl\n";
+                return 1;
+            }
+            telemetryCfg.tracePath = argv[++i];
+        } else if (a == "--telemetry-ms") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: Missing integer argument for --telemetry-ms\n";
+                return 1;
+            }
+            int parsedMs = 0;
+            if (!parseStrictInt(argv[++i], parsedMs)) {
+                std::cerr << "Error: Invalid integer for --telemetry-ms\n";
+                return 1;
+            }
+            telemetryCfg.intervalMs = std::clamp(parsedMs, 20, 5000);
         } else if (a == "--no-ls") {
             baseCfg.useLocalSearch = false;
         } else if (a == "--no-adaptive") {
@@ -206,9 +297,62 @@ int main(int argc, char *argv[]) {
             baseCfg.enableThreeRegret = false;
         } else if (a == "--no-twpx") {
             baseCfg.enablePartitionCrossover = false;
+        } else if (a == "--elite-pool-size" && i + 1 < argc) {
+            int val = 0;
+            if (!parseStrictInt(argv[++i], val)) {
+                std::cerr << "Error: Invalid integer for --elite-pool-size\n";
+                return 1;
+            }
+            baseCfg.elitePoolSize = std::clamp(val, 1, 200);
+        } else if (a == "--candidate-k" && i + 1 < argc) {
+            int val = 0;
+            if (!parseStrictInt(argv[++i], val)) {
+                std::cerr << "Error: Invalid integer for --candidate-k\n";
+                return 1;
+            }
+            baseCfg.candidateListSize = std::clamp(val, 4, 128);
+        } else if (a == "--initial-temp" && i + 1 < argc) {
+            double val = 0.0;
+            if (!parseStrictDouble(argv[++i], val)) {
+                std::cerr << "Error: Invalid number for --initial-temp\n";
+                return 1;
+            }
+            baseCfg.initialTemp = std::clamp(val, 1.0, 100000.0);
+        } else if (a == "--cooling-rate" && i + 1 < argc) {
+            double val = 0.0;
+            if (!parseStrictDouble(argv[++i], val)) {
+                std::cerr << "Error: Invalid number for --cooling-rate\n";
+                return 1;
+            }
+            baseCfg.coolingRate = std::clamp(val, 0.9, 0.99999);
+        } else if (a == "--min-destroy" && i + 1 < argc) {
+            double val = 0.0;
+            if (!parseStrictDouble(argv[++i], val)) {
+                std::cerr << "Error: Invalid number for --min-destroy\n";
+                return 1;
+            }
+            baseCfg.minDestroyRatio = std::clamp(val, 0.01, 0.5);
+        } else if (a == "--max-destroy" && i + 1 < argc) {
+            double val = 0.0;
+            if (!parseStrictDouble(argv[++i], val)) {
+                std::cerr << "Error: Invalid number for --max-destroy\n";
+                return 1;
+            }
+            baseCfg.maxDestroyRatio = std::clamp(val, 0.02, 0.6);
+        } else if (a == "--elite-restart-prob" && i + 1 < argc) {
+            double val = 0.0;
+            if (!parseStrictDouble(argv[++i], val)) {
+                std::cerr << "Error: Invalid number for --elite-restart-prob\n";
+                return 1;
+            }
+            baseCfg.eliteRestartProb = std::clamp(val, 0.0, 1.0);
         } else {
             args.push_back(a);
         }
+    }
+
+    if (baseCfg.minDestroyRatio > baseCfg.maxDestroyRatio) {
+        baseCfg.minDestroyRatio = baseCfg.maxDestroyRatio;
     }
 
     if (!args.empty() && args[0] == "--gen") {
@@ -266,13 +410,24 @@ int main(int argc, char *argv[]) {
                 std::filesystem::create_directories(parentDir);
             }
             singleLog = customLogPath;
-        } else {
+        } else if (!telemetryCfg.streamStdout && telemetryCfg.tracePath.empty()) {
             std::filesystem::create_directories("results/logs");
             singleLog = "results/logs/last_run.log";
         }
     }
-    Solution sol = solveInstance(problem, solverName, singleLog, customTimeLimit, baseCfg);
-    sol.debug();
+
+    gStopRequested = 0;
+    std::signal(SIGINT, handleTerminationSignal);
+    std::signal(SIGTERM, handleTerminationSignal);
+
+    TelemetrySink telemetrySink(telemetryCfg);
+    TelemetrySink *sinkPtr = telemetrySink.isEnabled() ? &telemetrySink : nullptr;
+
+    Solution sol = solveInstance(problem, solverName, singleLog, customTimeLimit, baseCfg, sinkPtr, &gStopRequested);
+
+    if (!telemetryCfg.streamStdout) {
+        sol.debug();
+    }
 
     if (!outputFile.empty()) {
         std::ofstream outFile(outputFile);
@@ -281,7 +436,7 @@ int main(int argc, char *argv[]) {
             return 1;
         }
         sol.print(outFile);
-    } else {
+    } else if (!telemetryCfg.streamStdout) {
         sol.print(std::cout);
     }
 

@@ -1,0 +1,503 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  Download,
+  FileCode2,
+  FileJson,
+  FileSpreadsheet,
+  FileText,
+  Image as ImageIcon,
+  X,
+} from "lucide-react";
+import { deriveGanttStops } from "../../lib/gantt-schedule";
+import { formatObjective, getObjectiveUnit } from "../../lib/chart-format";
+import { buildConfigApiPayload } from "../../lib/solver-params";
+import { selectActiveSnapshot, useWorkbenchStore } from "../../store/workbench-store";
+import { ExportReportModal } from "./ExportReportModal";
+
+function sanitizeFilenameSegment(label: string): string {
+  const cleaned = label
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return cleaned.length > 0 ? cleaned : "tsptw_solution";
+}
+
+function triggerBlobDownload(filename: string, content: BlobPart, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+function triggerDataUrlDownload(filename: string, dataUrl: string): void {
+  const anchor = document.createElement("a");
+  anchor.href = dataUrl;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+}
+
+export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const instance = useWorkbenchStore((s) => s.instance);
+  const config = useWorkbenchStore((s) => s.config);
+  const centerView = useWorkbenchStore((s) => s.centerView);
+  const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
+
+  const [confirmInfeasibleOut, setConfirmInfeasibleOut] = useState(false);
+  const [pngNotice, setPngNotice] = useState<string | null>(null);
+  const [lastExported, setLastExported] = useState<string | null>(null);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const reportModalOpenRef = useRef(false);
+
+  useEffect(() => {
+    reportModalOpenRef.current = reportModalOpen;
+  }, [reportModalOpen]);
+
+  useEffect(() => {
+    if (!open) {
+      setReportModalOpen(false);
+      return;
+    }
+    setConfirmInfeasibleOut(false);
+    setPngNotice(null);
+    setLastExported(null);
+  }, [open, activeSnapshot?.seq]);
+
+  useEffect(() => {
+    if (!open) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    const focusTimer = window.setTimeout(() => {
+      closeButtonRef.current?.focus();
+    }, 0);
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (reportModalOpenRef.current) return;
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKeyDown);
+      previousFocusRef.current?.focus?.();
+    };
+  }, [open, onClose]);
+
+  const ganttStops = useMemo(() => {
+    if (!open || !activeSnapshot || !instance) return [];
+    return deriveGanttStops(activeSnapshot, instance.customers);
+  }, [open, activeSnapshot, instance]);
+
+  if (!open) return null;
+
+  const baseName = `${sanitizeFilenameSegment(instance?.label ?? "tsptw")}-seq${activeSnapshot?.seq ?? 0}`;
+  const isGanttOnly = centerView === "gantt";
+  const hasSnapshot = Boolean(activeSnapshot && instance);
+
+  const handleDownloadJson = () => {
+    if (!activeSnapshot || !instance) return;
+    const filename = `${baseName}.json`;
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      instance: {
+        label: instance.label,
+        n: instance.n,
+        coordinateSource: instance.coordinateSource,
+        presetRef: instance.presetRef ?? null,
+        bks: instance.bks ?? null,
+        isAsymmetric: instance.isAsymmetric ?? false,
+      },
+      config: buildConfigApiPayload(config),
+      snapshot: {
+        seq: activeSnapshot.seq,
+        iter: activeSnapshot.iter,
+        elapsedMs: activeSnapshot.elapsedMs,
+        travelCost: activeSnapshot.travelCost,
+        completionTime: activeSnapshot.completionTime,
+        waitingTime: activeSnapshot.waitingTime,
+        feasible: activeSnapshot.feasible,
+        source: activeSnapshot.source,
+        destroyOp: activeSnapshot.destroyOp,
+        repairOp: activeSnapshot.repairOp,
+      },
+      route: activeSnapshot.route,
+      finishTime: activeSnapshot.finishTime,
+      schedule: ganttStops,
+    };
+    triggerBlobDownload(filename, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
+    setLastExported(filename);
+  };
+
+  const handleDownloadCsv = () => {
+    if (!activeSnapshot || !instance) return;
+    const filename = `${baseName}.csv`;
+    const header = "visit_order,customer_id,e,l,s,arrival,wait,start,finish,slack";
+    const rows = ganttStops.map((stop) =>
+      [
+        stop.order,
+        stop.customerId,
+        stop.earliest,
+        stop.latest,
+        stop.service,
+        stop.arrivalTime,
+        stop.waitingTime,
+        stop.serviceStart,
+        stop.finishTime,
+        stop.slackToLatest,
+      ].join(","),
+    );
+    triggerBlobDownload(filename, `${[header, ...rows].join("\n")}\n`, "text/csv;charset=utf-8");
+    setLastExported(filename);
+  };
+
+  const handleDownloadOut = () => {
+    if (!activeSnapshot || !instance) return;
+    if (!activeSnapshot.feasible && !confirmInfeasibleOut) {
+      setConfirmInfeasibleOut(true);
+      return;
+    }
+    const filename = `${baseName}.out`;
+    const content = `${activeSnapshot.route.length}\n${activeSnapshot.route.join(" ")}\n`;
+    triggerBlobDownload(filename, content, "text/plain;charset=utf-8");
+    setLastExported(filename);
+  };
+
+  const handleDownloadPng = () => {
+    setPngNotice(null);
+    if (isGanttOnly) {
+      setPngNotice(
+        "The Route Canvas is hidden while Gantt-only view is active. Switch to Route Map view to capture a PNG snapshot.",
+      );
+      return;
+    }
+    const canvas = document.querySelector("canvas");
+    if (!canvas) {
+      setPngNotice(
+        "No visible canvas element was found on the page. Switch to Route Map view and try again.",
+      );
+      return;
+    }
+    try {
+      const dataUrl = canvas.toDataURL("image/png");
+      const filename = `${baseName}.png`;
+      triggerDataUrlDownload(filename, dataUrl);
+      setLastExported(filename);
+    } catch {
+      setPngNotice("Unable to export canvas image due to browser canvas restrictions.");
+    }
+  };
+
+  const outlineButtonClass =
+    "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[var(--border-strong)] disabled:hover:bg-[var(--bg-surface)] disabled:hover:text-[var(--text-primary)]";
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 z-50 flex justify-end bg-slate-950/35 backdrop-blur-[2px]"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Export solution"
+        className="flex h-full w-full max-w-[420px] flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xl"
+      >
+        <header className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--accent)]">
+              <Download className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold tracking-tight text-[var(--text-primary)]">
+                Export Solution
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Download schedules, route files, or map snapshots
+              </p>
+            </div>
+          </div>
+
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Close export drawer"
+            className="rounded-md p-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          {/* Active Snapshot Summary Strip */}
+          {activeSnapshot && instance ? (
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3.5 py-2.5">
+              <div className="flex items-center gap-4">
+                <div>
+                  <div className="text-xs text-[var(--text-muted)]">Snapshot</div>
+                  <div className="font-mono-tabular text-xs font-semibold text-[var(--text-primary)]">
+                    Seq #{activeSnapshot.seq}
+                  </div>
+                </div>
+                <div className="h-6 w-px bg-[var(--border-subtle)]" />
+                <div>
+                  <div className="text-xs text-[var(--text-muted)]">Travel Cost</div>
+                  <div className="font-mono-tabular text-xs font-semibold text-[var(--text-primary)]">
+                    {formatObjective(
+                      activeSnapshot.travelCost,
+                      getObjectiveUnit(instance.coordinateSource),
+                      "table",
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {activeSnapshot.feasible ? (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--status-feasible)]">
+                  <span aria-hidden="true">✓</span>
+                  <span>Feasible</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--status-violated)]">
+                  <span aria-hidden="true">✕</span>
+                  <span>Infeasible</span>
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--status-tight-bg)] px-3.5 py-2.5 text-xs text-[var(--status-tight)]">
+              No solution snapshot is available yet. Run the solver to generate a route before
+              exporting JSON, CSV, or <code className="font-mono-tabular">.out</code> files.
+            </div>
+          )}
+
+          {activeSnapshot && !activeSnapshot.feasible && (
+            <div className="flex items-start gap-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--status-violated-bg)] px-3.5 py-2.5 text-xs text-[var(--status-violated)]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <p className="font-medium">Active snapshot violates time-window constraints</p>
+                <p className="mt-0.5 text-[var(--text-secondary)]">
+                  Exporting a standard <code className="font-mono-tabular">.out</code> route file
+                  will fail strict verification in{" "}
+                  <code className="font-mono-tabular">scripts/check_solution.cpp</code>.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Export Format Rows */}
+          <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+            {/* 1. JSON Solution Package */}
+            <div className="flex items-start justify-between gap-3 p-3.5">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-2">
+                  <FileJson className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                  <h3 className="text-xs font-semibold text-[var(--text-primary)]">
+                    JSON Solution Package
+                  </h3>
+                </div>
+                <p className="truncate text-xs text-[var(--text-secondary)]">
+                  Instance metadata, config, KPIs, route, and stop schedule.
+                </p>
+                <p className="font-mono-tabular truncate text-xs text-[var(--text-muted)]">
+                  {baseName}.json
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!hasSnapshot}
+                onClick={handleDownloadJson}
+                className={outlineButtonClass}
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>JSON</span>
+              </button>
+            </div>
+
+            {/* 2. CSV Stop Schedule */}
+            <div className="flex items-start justify-between gap-3 p-3.5">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-2">
+                  <FileSpreadsheet className="h-4 w-4 shrink-0 text-[var(--status-feasible)]" />
+                  <h3 className="text-xs font-semibold text-[var(--text-primary)]">
+                    CSV Stop Schedule
+                  </h3>
+                </div>
+                <p className="truncate text-xs text-[var(--text-secondary)]">
+                  Tabular arrival, wait, service start, finish, and slack per stop.
+                </p>
+                <p className="font-mono-tabular truncate text-xs text-[var(--text-muted)]">
+                  {baseName}.csv
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!hasSnapshot}
+                onClick={handleDownloadCsv}
+                className={outlineButtonClass}
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>CSV</span>
+              </button>
+            </div>
+
+            {/* 3. Standard .out Route File */}
+            <div className="space-y-2 p-3.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <FileCode2 className="h-4 w-4 shrink-0 text-[var(--warning)]" />
+                    <h3 className="text-xs font-semibold text-[var(--text-primary)]">
+                      Standard .out Route File
+                    </h3>
+                  </div>
+                  <p className="truncate text-xs text-[var(--text-secondary)]">
+                    Verifier-compatible N and 1-based visit sequence.
+                  </p>
+                  <p className="font-mono-tabular truncate text-xs text-[var(--text-muted)]">
+                    {baseName}.out
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!hasSnapshot}
+                  onClick={handleDownloadOut}
+                  className={
+                    activeSnapshot && !activeSnapshot.feasible
+                      ? "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-[var(--status-tight)] bg-[var(--status-tight-bg)] px-3 py-1.5 text-xs font-medium text-[var(--status-tight)] transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                      : outlineButtonClass
+                  }
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>
+                    {activeSnapshot && !activeSnapshot.feasible
+                      ? confirmInfeasibleOut
+                        ? "Confirm .out"
+                        : ".out"
+                      : ".out"}
+                  </span>
+                </button>
+              </div>
+              {activeSnapshot && !activeSnapshot.feasible && confirmInfeasibleOut && (
+                <p className="rounded-md bg-[var(--status-tight-bg)] px-2.5 py-1.5 text-xs text-[var(--status-tight)]">
+                  Click again to confirm downloading an infeasible{" "}
+                  <code className="font-mono-tabular">.out</code> route.
+                </p>
+              )}
+            </div>
+
+            {/* 4. Canvas Snapshot (PNG) */}
+            <div className="space-y-2 p-3.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <ImageIcon className="h-4 w-4 shrink-0 text-[var(--diff-added)]" />
+                    <h3 className="text-xs font-semibold text-[var(--text-primary)]">
+                      Canvas Snapshot (PNG)
+                    </h3>
+                  </div>
+                  <p className="truncate text-xs text-[var(--text-secondary)]">
+                    High-resolution PNG capture of the current route canvas.
+                  </p>
+                  <p className="font-mono-tabular truncate text-xs text-[var(--text-muted)]">
+                    {baseName}.png
+                  </p>
+                </div>
+                <button type="button" onClick={handleDownloadPng} className={outlineButtonClass}>
+                  <Download className="h-3.5 w-3.5" />
+                  <span>PNG</span>
+                </button>
+              </div>
+              {isGanttOnly && !pngNotice && (
+                <p className="rounded-md bg-[var(--status-tight-bg)] px-2.5 py-1.5 text-xs text-[var(--status-tight)]">
+                  Canvas is hidden in Gantt-only view. Switch to Route Map view to capture.
+                </p>
+              )}
+              {pngNotice && (
+                <p className="rounded-md bg-[var(--status-tight-bg)] px-2.5 py-1.5 text-xs text-[var(--status-tight)]">
+                  {pngNotice}
+                </p>
+              )}
+            </div>
+
+            {/* 5. PDF solution report */}
+            <div className="flex items-start justify-between gap-3 p-3.5">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <FileText className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                  <h3 className="text-xs font-semibold text-[var(--text-primary)]">
+                    PDF solution report
+                  </h3>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Print-ready A4 report with route map, convergence, bottlenecks, and audit.
+                </p>
+                <p className="font-mono-tabular truncate text-xs text-[var(--text-muted)]">
+                  TSPTW-Report-{sanitizeFilenameSegment(instance?.label ?? "tsptw")}.pdf
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="open-pdf-report-btn"
+                disabled={!hasSnapshot}
+                title={
+                  hasSnapshot
+                    ? "Preview and print PDF solution report"
+                    : "Run the solver first to generate a PDF solution report"
+                }
+                onClick={() => setReportModalOpen(true)}
+                className={outlineButtonClass}
+              >
+                <FileText className="h-3.5 w-3.5" />
+                <span>PDF</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <footer className="flex shrink-0 flex-col gap-2 border-t border-[var(--border-subtle)] px-5 py-3">
+          {lastExported && (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-md bg-[var(--status-feasible-bg)] px-3 py-2 text-xs font-medium text-[var(--status-feasible)]"
+            >
+              <Check className="h-3.5 w-3.5 shrink-0" />
+              <span className="font-mono-tabular truncate">Exported {lastExported}</span>
+            </div>
+          )}
+          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+            <span>Shortcut: E</span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-md px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            >
+              Close
+            </button>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+      <ExportReportModal open={reportModalOpen} onClose={() => setReportModalOpen(false)} />
+    </>
+  );
+}

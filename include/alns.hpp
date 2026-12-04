@@ -4,7 +4,9 @@
 #include "problem.hpp"
 #include "solution.hpp"
 #include "spatio_temporal_graph.hpp"
+#include "telemetry.hpp"
 #include "utils.hpp"
+#include <csignal>
 #include <cstdint>
 #include <iostream>
 #include <memory>
@@ -177,6 +179,8 @@ bool applyPartitionCrossover(const Problem &prob,
  * - Combines `SpatioTemporalGraph` (`O(N log N)` / `O(K * N)`), Incremental Waiting-Barrier
  *   `k-Regret` Repair, Directed 4-Neighborhood VND with `Selective DLB`, and Exact Zobrist
  *   Prefix-Synchronized `TW-PX` Partition Crossover (`BiSegment` + Pareto DP).
+ * - Optionally accepts a non-owning `TelemetrySink*` for zero-overhead JSONL streaming and a
+ *   signal-safe `stopFlag` for graceful `SIGINT`/`SIGTERM` cancellation without perturbing PRNG state.
  */
 struct ALNS {
     const Problem &prob;
@@ -187,11 +191,17 @@ struct ALNS {
     ElitePool elitePool;
     std::mt19937 rng;
     std::string logFilePath;
+    TelemetrySink *telemetry;
+    const volatile std::sig_atomic_t *stopFlag;
 
     std::vector<std::unique_ptr<DestroyOperator>> destroyOperators;
     std::vector<std::unique_ptr<RepairOperator>> repairOperators;
 
-    explicit ALNS(const Problem &prob, const SolverConfig &cfg = SolverConfig{}, std::string logFilePath = "");
+    explicit ALNS(const Problem &prob,
+                  const SolverConfig &cfg = SolverConfig{},
+                  std::string logFilePath = "",
+                  TelemetrySink *telemetry = nullptr,
+                  const volatile std::sig_atomic_t *stopFlag = nullptr);
 
     void addDestroy(std::unique_ptr<DestroyOperator> op) {
         destroyOperators.push_back(std::move(op));
@@ -209,6 +219,8 @@ struct ALNS {
 
 Solution solveALNS(const Problem &problem,
                    const SolverConfig &cfg = SolverConfig{},
-                   const std::string &logFilePath = "");
+                   const std::string &logFilePath = "",
+                   TelemetrySink *telemetry = nullptr,
+                   const volatile std::sig_atomic_t *stopFlag = nullptr);
 
 #endif

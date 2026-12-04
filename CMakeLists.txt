@@ -16,6 +16,7 @@ add_library(tsptw_core
     src/local_search.cpp
     src/alns.cpp
     src/utils.cpp
+    src/telemetry.cpp
 )
 target_include_directories(tsptw_core PUBLIC include)
 
@@ -44,3 +45,7 @@ if(ALNS_TEST_SIZE GREATER 0)
     target_link_libraries(alns_test PRIVATE tsptw_core)
     add_test(NAME ALNSTest COMMAND alns_test)
 endif()
+
+add_executable(telemetry_test tests/telemetry_test.cpp)
+target_link_libraries(telemetry_test PRIVATE tsptw_core)
+add_test(NAME TelemetryTest COMMAND telemetry_test)

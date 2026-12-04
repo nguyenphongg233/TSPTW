@@ -1,0 +1,67 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_REPO_ROOT = path.resolve(__dirname, "../../..");
+
+export interface ApiConfig {
+  port: number;
+  host: string;
+  corsOrigin: string;
+  solverBin: string;
+  pythonBin: string;
+  ortoolsScript: string;
+  dataRoot: string;
+  sqlitePath: string;
+  tempDir: string;
+  maxConcurrentJobs: number;
+  maxQueueDepth: number;
+  maxN: number;
+  maxTimeLimitSec: number;
+  maxStoredJobs: number;
+  bodyLimitBytes: number;
+  rateLimitMax: number;
+  rateLimitWindowMs: number;
+  osrmBaseUrl: string;
+  osrmTimeoutMs: number;
+}
+
+function parseIntEnv(key: string, fallback: number): number {
+  const raw = process.env[key];
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export function loadApiConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
+  const defaultConcurrency = Math.max(1, Math.min(2, os.cpus().length - 1));
+  const defaultPythonBin = fs.existsSync(path.join(DEFAULT_REPO_ROOT, ".venv", "bin", "python"))
+    ? path.join(DEFAULT_REPO_ROOT, ".venv", "bin", "python")
+    : "python3";
+  return {
+    port: parseIntEnv("PORT", 4000),
+    host: process.env.HOST ?? "0.0.0.0",
+    corsOrigin: process.env.CORS_ORIGIN ?? "*",
+    solverBin: process.env.SOLVER_BIN ?? path.join(DEFAULT_REPO_ROOT, "build", "tsptw"),
+    pythonBin: process.env.PYTHON_BIN ?? defaultPythonBin,
+    ortoolsScript:
+      process.env.ORTOOLS_SOLVER_SCRIPT ??
+      path.join(DEFAULT_REPO_ROOT, "scripts", "ortools_stream_solver.py"),
+    dataRoot: process.env.DATA_ROOT ?? path.join(DEFAULT_REPO_ROOT, "data"),
+    sqlitePath: process.env.SQLITE_PATH ?? path.join(DEFAULT_REPO_ROOT, "data", "tsptw_platform.sqlite"),
+    tempDir: process.env.TEMP_DIR ?? os.tmpdir(),
+    maxConcurrentJobs: parseIntEnv("MAX_CONCURRENT_JOBS", defaultConcurrency),
+    maxQueueDepth: parseIntEnv("MAX_QUEUE_DEPTH", 16),
+    maxN: parseIntEnv("MAX_N", 1000),
+    maxTimeLimitSec: parseIntEnv("MAX_TIME_LIMIT_SEC", 60),
+    maxStoredJobs: parseIntEnv("MAX_STORED_JOBS", 200),
+    bodyLimitBytes: parseIntEnv("BODY_LIMIT_BYTES", 16 * 1024 * 1024),
+    rateLimitMax: parseIntEnv("RATE_LIMIT_MAX", 120),
+    rateLimitWindowMs: parseIntEnv("RATE_LIMIT_WINDOW_MS", 60_000),
+    osrmBaseUrl: (process.env.OSRM_BASE_URL ?? "https://router.project-osrm.org").replace(/\/+$/, ""),
+    osrmTimeoutMs: parseIntEnv("OSRM_TIMEOUT_MS", 12000),
+    ...overrides,
+  };
+}

@@ -249,11 +249,21 @@ export const PresetDetailResponseSchema = PresetSummarySchema.extend({
   coords: z.array(Coordinate2DSchema),
 });
 
+export const ServerLimitsSchema = z.object({
+  maxConcurrentJobs: z.number().int().positive(),
+  maxQueueDepth: z.number().int().positive(),
+  maxN: z.number().int().positive(),
+  maxTimeLimitSec: z.number().positive(),
+  solveRateLimitMax: z.number().int().positive(),
+  solveRateLimitWindowMs: z.number().int().positive(),
+});
+
 export const HealthResponseSchema = z.object({
   status: z.enum(["ok", "degraded"]),
   solverBinaryAvailable: z.boolean(),
   activeJobs: z.number().int().nonnegative(),
   queuedJobs: z.number().int().nonnegative(),
+  limits: ServerLimitsSchema.optional(),
 });
 
 export const GeoPresetNodeSchema = z.object({
@@ -331,6 +341,7 @@ export type PresetSummary = z.infer<typeof PresetSummarySchema>;
 export type PresetCatalogResponse = z.infer<typeof PresetCatalogResponseSchema>;
 export type PresetDetailResponse = z.infer<typeof PresetDetailResponseSchema>;
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
+export type ServerLimits = z.infer<typeof ServerLimitsSchema>;
 export type GeoPresetNode = z.infer<typeof GeoPresetNodeSchema>;
 export type GeoPresetSummary = z.infer<typeof GeoPresetSummarySchema>;
 export type GeoPresetDetail = z.infer<typeof GeoPresetDetailSchema>;

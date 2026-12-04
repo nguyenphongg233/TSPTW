@@ -12,6 +12,7 @@ import {
   type JobStatus,
   type PresetCatalogResponse,
   type RoutingMeta,
+  type ServerLimits,
   type SolverConfig,
   type SummaryEvent,
   type TelemetryEvent,
@@ -82,6 +83,7 @@ export interface WorkbenchState {
   savedCustomersBeforeRelax: CustomerWindow[] | null;
   hasValidationErrors: boolean;
   config: SolverConfig;
+  serverLimits: ServerLimits;
   configFieldErrors: Record<string, string>;
   focusedConfigParam: string | null;
   focusRequestNonce: number;
@@ -130,6 +132,7 @@ export interface WorkbenchState {
   setHasValidationErrors: (hasErrors: boolean) => void;
 
   updateConfig: (patch: Partial<SolverConfig>) => void;
+  setServerLimits: (limits: ServerLimits) => void;
   resetConfig: () => void;
   setConfigFieldError: (key: string, error: string | null) => void;
   clearConfigFieldErrors: () => void;
@@ -154,6 +157,15 @@ export interface WorkbenchState {
   setHoveredCustomerId: (id: number | null) => void;
   setSelectedCustomerId: (id: number | null, requestCenter?: boolean) => void;
 }
+
+export const DEFAULT_SERVER_LIMITS: ServerLimits = {
+  maxConcurrentJobs: 1,
+  maxQueueDepth: 8,
+  maxN: 1000,
+  maxTimeLimitSec: 10,
+  solveRateLimitMax: 6,
+  solveRateLimitWindowMs: 60_000,
+};
 
 export const DEFAULT_SOLVER_CONFIG: SolverConfig = SolverConfigSchema.parse({});
 
@@ -196,6 +208,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   savedCustomersBeforeRelax: null,
   hasValidationErrors: false,
   config: DEFAULT_SOLVER_CONFIG,
+  serverLimits: DEFAULT_SERVER_LIMITS,
   configFieldErrors: {},
   focusedConfigParam: null,
   focusRequestNonce: 0,
@@ -604,6 +617,15 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
         hasValidationErrors: nextHasValErr,
       };
     }),
+
+  setServerLimits: (serverLimits) =>
+    set((state) => ({
+      serverLimits,
+      config:
+        state.config.timeLimitSec > serverLimits.maxTimeLimitSec
+          ? { ...state.config, timeLimitSec: serverLimits.maxTimeLimitSec }
+          : state.config,
+    })),
 
   resetConfig: () =>
     set((state) => {

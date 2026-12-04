@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { SolveRequestSchema, SolverConfigSchema } from "@tsptw/shared";
 import type { ApiConfig } from "../config.js";
@@ -20,23 +20,43 @@ export interface SolveRouteDeps {
   jobMatrixCache: JobMatrixCache;
 }
 
+function isAuthorizedAdmin(req: FastifyRequest, adminApiKey: string | null): boolean {
+  if (!adminApiKey) return false;
+  const headerVal = req.headers["x-tsptw-admin-key"];
+  if (typeof headerVal !== "string" || headerVal.length === 0) return false;
+  const expectedBuf = Buffer.from(adminApiKey, "utf8");
+  const actualBuf = Buffer.from(headerVal, "utf8");
+  if (expectedBuf.length !== actualBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, actualBuf);
+}
+
 export function registerSolveRoutes(app: FastifyInstance, deps: SolveRouteDeps): void {
   const typed = app.withTypeProvider<ZodTypeProvider>();
 
   typed.post(
     "/api/v1/solve",
     {
+      config: {
+        rateLimit: {
+          max: deps.config.solveRateLimitMax,
+          timeWindow: deps.config.solveRateLimitWindowMs,
+          keyGenerator: (req: FastifyRequest) => req.ip,
+        },
+      },
       schema: {
         body: SolveRequestSchema,
       },
     },
     async (req, reply) => {
       const solverCfg = SolverConfigSchema.parse(req.body.config ?? {});
-      if (solverCfg.timeLimitSec > deps.config.maxTimeLimitSec) {
+      const effectiveMaxTimeLimit = isAuthorizedAdmin(req, deps.config.adminApiKey)
+        ? deps.config.adminMaxTimeLimitSec
+        : deps.config.maxTimeLimitSec;
+      if (solverCfg.timeLimitSec > effectiveMaxTimeLimit) {
         throw new ValidationError(
           400,
           "TIME_LIMIT_EXCEEDED",
-          `timeLimitSec (${solverCfg.timeLimitSec}) exceeds server limit (${deps.config.maxTimeLimitSec}s)`,
+          `timeLimitSec (${solverCfg.timeLimitSec}s) exceeds server limit (${effectiveMaxTimeLimit}s)`,
         );
       }
 

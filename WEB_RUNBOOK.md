@@ -81,9 +81,17 @@ pnpm build      # Build shared library, Fastify API, and Next.js web bundle
 | `ORTOOLS_SOLVER_SCRIPT` | `<repo>/scripts/ortools_stream_solver.py` | Path to the streaming Google OR-Tools JSONL runner |
 | `DATA_ROOT` | `<repo>/data` | Root directory containing read-only benchmark preset suites |
 | `SQLITE_PATH` | `<repo>/data/tsptw_platform.sqlite` | Path to the SQLite database storing job history & telemetry |
-| `MAX_CONCURRENT_JOBS` | `clamp(1, cpus - 1, 2)` | Maximum number of solver processes executing simultaneously |
+| `MAX_CONCURRENT_JOBS` | `1` in prod; `clamp(1, cpus - 1, 2)` in dev | Maximum solver processes running concurrently (`1` or `2` to protect CPU) |
+| `MAX_QUEUE_DEPTH` | `8` | Maximum queued solve jobs before rejecting with HTTP `429 QUEUE_FULL` |
 | `MAX_N` | `1000` | Maximum allowed customer count `N` per solve request |
-| `MAX_TIME_LIMIT_SEC` | `60` | Maximum allowed solver time limit (seconds) per solve request |
+| `MAX_TIME_LIMIT_SEC` | `10` | Hard time limit cap (seconds) for anonymous / guest solve requests |
+| `SOLVE_RATE_LIMIT_MAX` | `6` | Maximum `POST /api/v1/solve` requests per IP per window (`SOLVE_RATE_LIMIT_WINDOW_MS`) |
+| `SOLVE_RATE_LIMIT_WINDOW_MS` | `60000` | Window (ms) for per-IP solve rate limiting |
+| `GEO_RATE_LIMIT_MAX` | `30` | Maximum `POST /api/v1/geo/route` requests per IP per minute |
+| `RATE_LIMIT_MAX` | `120` | Global read/status rate limit per IP per minute |
+| `TRUST_PROXY` | `true` | Honors `X-Forwarded-For` behind Caddy / Azure ingress for accurate per-IP limits |
+| `CORS_ORIGIN` | `*` | Allowed frontend origins (supports comma-separated list & `https://*.vercel.app`) |
+| `ADMIN_API_KEY` | unset | Optional secret (`x-tsptw-admin-key` header) allowing up to `ADMIN_MAX_TIME_LIMIT_SEC` (default `60s`) |
 | `OSRM_BASE_URL` | `https://router.project-osrm.org` | OSRM routing server used for real-road travel matrices & polylines |
 | `OSRM_TIMEOUT_MS` | `12000` | Timeout (ms) for OSRM routing HTTP requests |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:4000` | Base URL used by the Next.js browser client to reach the API |
@@ -114,3 +122,37 @@ docker compose up --build
 docker compose down        # Stop containers (preserves tsptw_data SQLite volume)
 docker compose down -v     # Stop containers and remove persisted SQLite volume
 ```
+
+---
+
+## 5. Split Production Deployment (Vercel Hobby + Azure for Students Docker)
+
+Running the Next.js UI on **Vercel Hobby (Free)** and the heavy C++20 + Google OR-Tools solver backend on an **Azure for Students** Ubuntu VM (or Container Apps) keeps UI loads instant at the edge while dedicating VM CPU/RAM to `build/tsptw` and `ortools_stream_solver.py`.
+
+### 5.1 Backend on Azure VM (`deploy/docker-compose.azure.yml`)
+
+The backend stack uses Docker target `api-runtime` (skips Next.js bundling to save RAM) behind a bundled **Caddy** reverse proxy for automatic Let's Encrypt HTTPS and unbuffered SSE (`flush_interval -1`).
+
+1. Open ports **80** and **443** (TCP) in the Azure Network Security Group (NSG) and close port 4000 externally.
+2. Point a hostname (`A` record or `<public-ip>.sslip.io`) to your Azure VM IP.
+3. Configure environment and launch:
+
+```bash
+cp deploy/.env.azure.example deploy/.env
+# Edit API_DOMAIN and CORS_ORIGIN (e.g. https://your-app.vercel.app,https://*.vercel.app)
+docker compose -f deploy/docker-compose.azure.yml --env-file deploy/.env up -d --build
+```
+
+Default CPU protections enforced in `deploy/docker-compose.azure.yml`:
+- `MAX_CONCURRENT_JOBS=1` (`cpus: "1.5"`, `mem_limit: "1536m"`).
+- `MAX_QUEUE_DEPTH=8` (`429 QUEUE_FULL` beyond 8 waiting jobs).
+- `MAX_TIME_LIMIT_SEC=10` (guest requests with `timeLimitSec > 10` receive `400 TIME_LIMIT_EXCEEDED`).
+- `SOLVE_RATE_LIMIT_MAX=6` per IP per minute on `POST /api/v1/solve` (`TRUST_PROXY=true`).
+
+### 5.2 Frontend on Vercel Hobby (Free)
+
+1. Import the repository in Vercel and set **Root Directory** to `apps/web` (`apps/web/vercel.json` is preconfigured for the `pnpm` monorepo build).
+2. Add Environment Variables in Vercel Project Settings:
+   - `NEXT_PUBLIC_API_URL=https://<API_DOMAIN>` (HTTPS required so SSE & fetch work without Mixed Content blocks)
+   - `NEXT_PUBLIC_MAP_STYLE_URL` *(optional)* — defaults to CARTO Positron GL muted vector basemap.
+3. Deploy — `apps/web` reads `/api/v1/health` on boot and automatically synchronizes the Studio quick-pick chips and Config slider ceiling to the server's `limits.maxTimeLimitSec` (`10s`).

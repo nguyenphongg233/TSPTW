@@ -40,24 +40,47 @@ export interface BuiltServer {
   jobMatrixCache: JobMatrixCache;
 }
 
+function resolveCorsOrigin(raw: string): true | Array<string | RegExp> {
+  const trimmed = raw.trim();
+  if (trimmed === "*" || trimmed.length === 0) return true;
+  return trimmed
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0)
+    .map((entry) => {
+      if (entry.includes("*")) {
+        const escaped = entry
+          .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+          .replace(/\*/g, "[^/]+");
+        return new RegExp(`^${escaped}$`);
+      }
+      return entry;
+    });
+}
+
 export async function buildServer(options: BuildServerOptions = {}): Promise<BuiltServer> {
   const config = loadApiConfig(options.config);
   const app = Fastify({
     logger: options.logger ?? true,
     bodyLimit: config.bodyLimitBytes,
+    trustProxy: config.trustProxy,
   });
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
   await app.register(cors, {
-    origin: config.corsOrigin === "*" ? true : config.corsOrigin.split(","),
+    origin: resolveCorsOrigin(config.corsOrigin),
+    methods: ["GET", "POST", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Last-Event-ID", "x-tsptw-admin-key"],
   });
 
   await app.register(rateLimit, {
     max: config.rateLimitMax,
     timeWindow: config.rateLimitWindowMs,
+    keyGenerator: (req) => req.ip,
     errorResponseBuilder: (_req, context) => ({
+      statusCode: 429,
       error: {
         code: "RATE_LIMIT_EXCEEDED",
         message: `Rate limit exceeded. Retry in ${Math.ceil(context.ttl / 1000)}s.`,
@@ -139,11 +162,12 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
         },
       });
     }
-    if (err.statusCode === 429) {
+    const rawErr = err as { statusCode?: number; error?: { code?: string; message?: string } };
+    if (rawErr.statusCode === 429 || rawErr.error?.code === "RATE_LIMIT_EXCEEDED") {
       return reply.code(429).send({
         error: {
           code: "RATE_LIMIT_EXCEEDED",
-          message: err.message,
+          message: rawErr.error?.message ?? err.message,
         },
       });
     }
@@ -166,13 +190,21 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
     return {
       status: stats.solverBinaryAvailable ? "ok" : "degraded",
       ...stats,
+      limits: {
+        maxConcurrentJobs: config.maxConcurrentJobs,
+        maxQueueDepth: config.maxQueueDepth,
+        maxN: config.maxN,
+        maxTimeLimitSec: config.maxTimeLimitSec,
+        solveRateLimitMax: config.solveRateLimitMax,
+        solveRateLimitWindowMs: config.solveRateLimitWindowMs,
+      },
     };
   });
 
   registerSolveRoutes(app, { config, repo, jobManager, presetLoader, mdsCache, geoRouting, jobMatrixCache });
   registerJobsRoutes(app, { repo, jobManager, presetLoader, jobMatrixCache });
   registerPresetsRoutes(app, { config, presetLoader, mdsCache });
-  registerGeoRoutes(app, { geoRouting });
+  registerGeoRoutes(app, { config, geoRouting });
 
   app.addHook("onClose", async () => {
     await jobManager.shutdown();

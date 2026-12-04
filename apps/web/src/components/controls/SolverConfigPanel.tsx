@@ -249,6 +249,7 @@ function NumericParamControl({
 
 export function SolverConfigPanel() {
   const config = useWorkbenchStore((s) => s.config);
+  const serverLimits = useWorkbenchStore((s) => s.serverLimits);
   const status = useWorkbenchStore((s) => s.status);
   const uiMode = useWorkbenchStore((s) => s.uiMode);
   const instance = useWorkbenchStore((s) => s.instance);
@@ -586,7 +587,15 @@ export function SolverConfigPanel() {
 
                 {isOpen && (
                   <div className="divide-y divide-[var(--border-row)] border-t border-[var(--border-subtle)]">
-                    {entries.map((entry) => {
+                    {entries.map((baseEntry) => {
+                      const entry =
+                        baseEntry.key === "timeLimitSec"
+                          ? {
+                              ...baseEntry,
+                              max: Math.min(baseEntry.max ?? 60, serverLimits.maxTimeLimitSec),
+                              helperText: `Public cap: ≤ ${serverLimits.maxTimeLimitSec}s · ${serverLimits.solveRateLimitMax} solves/min`,
+                            }
+                          : baseEntry;
                       const rawValue = entry.backendSupported
                         ? (config as Record<string, unknown>)[entry.key]
                         : (unsupportedValues[entry.key] ?? entry.defaultValue);

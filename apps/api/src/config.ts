@@ -9,6 +9,7 @@ const DEFAULT_REPO_ROOT = path.resolve(__dirname, "../../..");
 export interface ApiConfig {
   port: number;
   host: string;
+  trustProxy: boolean;
   corsOrigin: string;
   solverBin: string;
   pythonBin: string;
@@ -20,10 +21,15 @@ export interface ApiConfig {
   maxQueueDepth: number;
   maxN: number;
   maxTimeLimitSec: number;
+  adminApiKey: string | null;
+  adminMaxTimeLimitSec: number;
   maxStoredJobs: number;
   bodyLimitBytes: number;
   rateLimitMax: number;
   rateLimitWindowMs: number;
+  solveRateLimitMax: number;
+  solveRateLimitWindowMs: number;
+  geoRateLimitMax: number;
   osrmBaseUrl: string;
   osrmTimeoutMs: number;
 }
@@ -35,14 +41,35 @@ function parseIntEnv(key: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function parseFloatEnv(key: string, fallback: number): number {
+  const raw = process.env[key];
+  if (!raw) return fallback;
+  const parsed = Number.parseFloat(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function parseBoolEnv(key: string, fallback: boolean): boolean {
+  const raw = process.env[key];
+  if (!raw) return fallback;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "true" || normalized === "1" || normalized === "yes") return true;
+  if (normalized === "false" || normalized === "0" || normalized === "no") return false;
+  return fallback;
+}
+
 export function loadApiConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
-  const defaultConcurrency = Math.max(1, Math.min(2, os.cpus().length - 1));
+  const defaultConcurrency =
+    process.env.NODE_ENV === "production"
+      ? 1
+      : Math.max(1, Math.min(2, os.cpus().length - 1));
   const defaultPythonBin = fs.existsSync(path.join(DEFAULT_REPO_ROOT, ".venv", "bin", "python"))
     ? path.join(DEFAULT_REPO_ROOT, ".venv", "bin", "python")
     : "python3";
+  const rawAdminKey = process.env.ADMIN_API_KEY?.trim();
   return {
     port: parseIntEnv("PORT", 4000),
     host: process.env.HOST ?? "0.0.0.0",
+    trustProxy: parseBoolEnv("TRUST_PROXY", true),
     corsOrigin: process.env.CORS_ORIGIN ?? "*",
     solverBin: process.env.SOLVER_BIN ?? path.join(DEFAULT_REPO_ROOT, "build", "tsptw"),
     pythonBin: process.env.PYTHON_BIN ?? defaultPythonBin,
@@ -53,13 +80,18 @@ export function loadApiConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
     sqlitePath: process.env.SQLITE_PATH ?? path.join(DEFAULT_REPO_ROOT, "data", "tsptw_platform.sqlite"),
     tempDir: process.env.TEMP_DIR ?? os.tmpdir(),
     maxConcurrentJobs: parseIntEnv("MAX_CONCURRENT_JOBS", defaultConcurrency),
-    maxQueueDepth: parseIntEnv("MAX_QUEUE_DEPTH", 16),
+    maxQueueDepth: parseIntEnv("MAX_QUEUE_DEPTH", 8),
     maxN: parseIntEnv("MAX_N", 1000),
-    maxTimeLimitSec: parseIntEnv("MAX_TIME_LIMIT_SEC", 60),
+    maxTimeLimitSec: parseFloatEnv("MAX_TIME_LIMIT_SEC", 10),
+    adminApiKey: rawAdminKey && rawAdminKey.length > 0 ? rawAdminKey : null,
+    adminMaxTimeLimitSec: parseFloatEnv("ADMIN_MAX_TIME_LIMIT_SEC", 60),
     maxStoredJobs: parseIntEnv("MAX_STORED_JOBS", 200),
     bodyLimitBytes: parseIntEnv("BODY_LIMIT_BYTES", 16 * 1024 * 1024),
     rateLimitMax: parseIntEnv("RATE_LIMIT_MAX", 120),
     rateLimitWindowMs: parseIntEnv("RATE_LIMIT_WINDOW_MS", 60_000),
+    solveRateLimitMax: parseIntEnv("SOLVE_RATE_LIMIT_MAX", 6),
+    solveRateLimitWindowMs: parseIntEnv("SOLVE_RATE_LIMIT_WINDOW_MS", 60_000),
+    geoRateLimitMax: parseIntEnv("GEO_RATE_LIMIT_MAX", 30),
     osrmBaseUrl: (process.env.OSRM_BASE_URL ?? "https://router.project-osrm.org").replace(/\/+$/, ""),
     osrmTimeoutMs: parseIntEnv("OSRM_TIMEOUT_MS", 12000),
     ...overrides,

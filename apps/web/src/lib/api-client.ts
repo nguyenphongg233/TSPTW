@@ -4,6 +4,7 @@ import {
   GeoPresetDetailSchema,
   GeoPresetListResponseSchema,
   GeoRouteResponseSchema,
+  HealthResponseSchema,
   JobDetailSchema,
   JobListResponseSchema,
   PresetCatalogResponseSchema,
@@ -14,6 +15,7 @@ import {
   type GeoPresetDetail,
   type GeoPresetListResponse,
   type GeoRouteResponse,
+  type HealthResponse,
   type JobDetail,
   type JobListResponse,
   type PresetCatalogResponse,
@@ -87,6 +89,12 @@ async function requestJson<T>(
   }
 
   return parse(body);
+}
+
+export async function getHealth(): Promise<HealthResponse> {
+  return requestJson("/api/v1/health", undefined, (d) =>
+    HealthResponseSchema.parse(d),
+  );
 }
 
 export async function listPresets(): Promise<PresetCatalogResponse> {

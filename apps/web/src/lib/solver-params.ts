@@ -573,10 +573,10 @@ export const SOLVER_PRESETS: ReadonlyArray<SolverPreset> = [
   {
     id: "thorough",
     label: "Thorough",
-    description: "15s search, pool size 32, slower cooling, wider destroy range",
+    description: "10s search, pool size 32, slower cooling, wider destroy range",
     patch: {
       solver: "alns",
-      timeLimitSec: 15,
+      timeLimitSec: 10,
       elitePoolSize: 32,
       candidateListSize: 36,
       coolingRate: 0.9998,

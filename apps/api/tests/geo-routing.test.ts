@@ -158,6 +158,7 @@ describe("Geo API Routes & Solving Hanoi/HCMC Presets with Real Binary", () => {
         maxConcurrentJobs: 2,
         maxQueueDepth: 8,
         rateLimitMax: 200,
+        solveRateLimitMax: 50,
         osrmBaseUrl: "http://127.0.0.1:9",
       },
     });

@@ -196,4 +196,132 @@ describe("Fastify v5 REST & SSE API routes", () => {
     expect(missingSeqRes.statusCode).toBe(404);
     expect(missingSeqRes.json().error.code).toBe("SNAPSHOT_NOT_FOUND");
   });
+
+  it("enforces guest <=10s timeLimitSec cap, per-IP solve rate limit, trustProxy, and CORS wildcards", async () => {
+    const guardedDir = fs.mkdtempSync(path.join(os.tmpdir(), "tsptw-guard-test-"));
+    const guarded = await buildServer({
+      logger: false,
+      config: {
+        sqlitePath: path.join(guardedDir, "guard.sqlite"),
+        tempDir: guardedDir,
+        corsOrigin: "https://*.vercel.app",
+        trustProxy: true,
+        maxConcurrentJobs: 1,
+        maxQueueDepth: 4,
+        maxTimeLimitSec: 10,
+        adminApiKey: "super-secret-admin-key",
+        adminMaxTimeLimitSec: 60,
+        solveRateLimitMax: 3,
+        solveRateLimitWindowMs: 60_000,
+        rateLimitMax: 50,
+      },
+    });
+
+    try {
+      const healthRes = await guarded.app.inject({ method: "GET", url: "/api/v1/health" });
+      expect(healthRes.statusCode).toBe(200);
+      expect(healthRes.json().limits).toMatchObject({
+        maxConcurrentJobs: 1,
+        maxQueueDepth: 4,
+        maxTimeLimitSec: 10,
+        solveRateLimitMax: 3,
+      });
+
+      const overCapRes = await guarded.app.inject({
+        method: "POST",
+        url: "/api/v1/solve",
+        headers: { "x-forwarded-for": "198.51.100.10" },
+        payload: {
+          input: { kind: "preset", suite: "generated", name: "n50_01" },
+          config: { solver: "heuristic", timeLimitSec: 15 },
+        },
+      });
+      expect(overCapRes.statusCode).toBe(400);
+      expect(overCapRes.json().error.code).toBe("TIME_LIMIT_EXCEEDED");
+
+      const firstOk = await guarded.app.inject({
+        method: "POST",
+        url: "/api/v1/solve",
+        headers: { "x-forwarded-for": "198.51.100.10" },
+        payload: {
+          input: { kind: "preset", suite: "generated", name: "n50_01" },
+          config: { solver: "heuristic", timeLimitSec: 1 },
+        },
+      });
+      expect(firstOk.statusCode).toBe(202);
+
+      const secondOkWithAdmin = await guarded.app.inject({
+        method: "POST",
+        url: "/api/v1/solve",
+        headers: {
+          "x-forwarded-for": "198.51.100.10",
+          "x-tsptw-admin-key": "super-secret-admin-key",
+        },
+        payload: {
+          input: { kind: "preset", suite: "generated", name: "n50_01" },
+          config: { solver: "heuristic", timeLimitSec: 12 },
+        },
+      });
+      expect(secondOkWithAdmin.statusCode).toBe(202);
+
+      // 4th POST /api/v1/solve from the same IP exceeds solveRateLimitMax: 3 -> HTTP 429
+      const throttledRes = await guarded.app.inject({
+        method: "POST",
+        url: "/api/v1/solve",
+        headers: { "x-forwarded-for": "198.51.100.10" },
+        payload: {
+          input: { kind: "preset", suite: "generated", name: "n50_01" },
+          config: { solver: "heuristic", timeLimitSec: 1 },
+        },
+      });
+      expect(throttledRes.statusCode).toBe(429);
+      expect(throttledRes.json().error.code).toBe("RATE_LIMIT_EXCEEDED");
+
+      // Different visitor IP is unaffected by first IP's solve rate limit
+      const otherIpRes = await guarded.app.inject({
+        method: "POST",
+        url: "/api/v1/solve",
+        headers: { "x-forwarded-for": "203.0.113.20" },
+        payload: {
+          input: { kind: "preset", suite: "generated", name: "n50_01" },
+          config: { solver: "heuristic", timeLimitSec: 1 },
+        },
+      });
+      expect(otherIpRes.statusCode).toBe(202);
+
+      // Read endpoints remain available for the solve-throttled IP
+      const readAllowed = await guarded.app.inject({
+        method: "GET",
+        url: "/api/v1/health",
+        headers: { "x-forwarded-for": "198.51.100.10" },
+      });
+      expect(readAllowed.statusCode).toBe(200);
+
+      // CORS wildcard check for Vercel preview URLs
+      const allowedCors = await guarded.app.inject({
+        method: "OPTIONS",
+        url: "/api/v1/health",
+        headers: {
+          origin: "https://tsptw-git-main.vercel.app",
+          "access-control-request-method": "GET",
+        },
+      });
+      expect(allowedCors.headers["access-control-allow-origin"]).toBe(
+        "https://tsptw-git-main.vercel.app",
+      );
+
+      const blockedCors = await guarded.app.inject({
+        method: "OPTIONS",
+        url: "/api/v1/health",
+        headers: {
+          origin: "https://attacker.example.com",
+          "access-control-request-method": "GET",
+        },
+      });
+      expect(blockedCors.headers["access-control-allow-origin"]).toBeUndefined();
+    } finally {
+      await guarded.app.close();
+      fs.rmSync(guardedDir, { recursive: true, force: true });
+    }
+  });
 });

@@ -151,6 +151,7 @@ export function AppShell({
   const instance = useWorkbenchStore((s) => s.instance);
   const hasValidationErrors = useWorkbenchStore((s) => s.hasValidationErrors);
   const config = useWorkbenchStore((s) => s.config);
+  const serverLimits = useWorkbenchStore((s) => s.serverLimits);
   const configFieldErrors = useWorkbenchStore((s) => s.configFieldErrors);
   const focusRequestNonce = useWorkbenchStore((s) => s.focusRequestNonce);
   const status = useWorkbenchStore((s) => s.status);
@@ -394,10 +395,13 @@ export function AppShell({
   const statusMeta = statusIndicatorMeta(status);
 
   const handleIncreaseTimeLimit = useCallback(() => {
-    const nextLimit = Math.min(60, Number((config.timeLimitSec + 5).toFixed(1)));
+    const nextLimit = Math.min(
+      serverLimits.maxTimeLimitSec,
+      Number((config.timeLimitSec + 5).toFixed(1)),
+    );
     updateConfig({ timeLimitSec: nextLimit });
     void onSolve();
-  }, [config.timeLimitSec, updateConfig, onSolve]);
+  }, [config.timeLimitSec, serverLimits.maxTimeLimitSec, updateConfig, onSolve]);
 
   const handleTryNewSeed = useCallback(() => {
     const nextSeed = (config.seed + 137) % 1000000;
@@ -1098,7 +1102,7 @@ export function AppShell({
                       </span>
                       {hasProblem && (
                         <div className="hidden items-center rounded-md bg-[var(--bg-subtle)] p-0.5 sm:inline-flex">
-                          {[2, 5, 15].map((sec) => (
+                          {(serverLimits.maxTimeLimitSec >= 15 ? [2, 5, 15] : [2, 5, Math.min(10, Math.floor(serverLimits.maxTimeLimitSec))]).map((sec) => (
                             <button
                               key={sec}
                               type="button"

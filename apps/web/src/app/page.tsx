@@ -7,6 +7,7 @@ import {
   ApiError,
   cancelJob,
   getGeoPreset,
+  getHealth,
   getPreset,
   listGeoPresets,
   listPresets,
@@ -363,11 +364,15 @@ export default function WorkbenchPage() {
 
     const init = async () => {
       try {
-        const [catalog, geoList] = await Promise.all([
+        const [catalog, geoList, health] = await Promise.all([
           listPresets(),
           listGeoPresets().catch(() => ({ presets: [] })),
+          getHealth().catch(() => null),
         ]);
         if (cancelled) return;
+        if (health?.limits) {
+          useWorkbenchStore.getState().setServerLimits(health.limits);
+        }
         useWorkbenchStore.getState().setPresetCatalog(catalog);
         useWorkbenchStore.getState().setGeoPresets(geoList.presets);
 

@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import type { SolveRequest, SolverConfig, StructuredNode } from "@tsptw/shared";
 import { PageHeader, PageShell, ToggleSwitch } from "@/components/ui/primitives";
-import { getApiBaseUrl } from "../../lib/api-client";
+import { getDisplayApiBaseUrl } from "../../lib/api-client";
 import { buildConfigApiPayload } from "../../lib/solver-params";
 import {
   useWorkbenchStore,
@@ -321,7 +321,12 @@ export function DeveloperApiView() {
   const [keyRevealed, setKeyRevealed] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
 
-  const localBaseUrl = getApiBaseUrl();
+  const [browserOrigin, setBrowserOrigin] = useState("");
+  useEffect(() => {
+    setBrowserOrigin(window.location.origin);
+  }, []);
+
+  const localBaseUrl = getDisplayApiBaseUrl(browserOrigin);
   const isProd = env === "production";
   const solveEndpointUrl = isProd
     ? `${PRODUCTION_API_BASE}/v1/solve`

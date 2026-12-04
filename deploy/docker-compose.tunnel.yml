@@ -1,0 +1,103 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: api-runtime
+    command: ["node", "apps/api/dist/index.js"]
+    expose:
+      - "4000"
+    cpus: "2.0"
+    mem_limit: "2g"
+    environment:
+      NODE_ENV: "production"
+      PORT: "4000"
+      HOST: "0.0.0.0"
+      TRUST_PROXY: "true"
+      CORS_ORIGIN: "*"
+      SOLVER_BIN: "/app/bin/tsptw"
+      PYTHON_BIN: "/opt/ortools-venv/bin/python"
+      ORTOOLS_SOLVER_SCRIPT: "/app/scripts/ortools_stream_solver.py"
+      DATA_ROOT: "/app/data"
+      SQLITE_PATH: "/var/lib/tsptw/tsptw.sqlite"
+      MAX_CONCURRENT_JOBS: "${MAX_CONCURRENT_JOBS:-1}"
+      MAX_QUEUE_DEPTH: "${MAX_QUEUE_DEPTH:-8}"
+      MAX_N: "${MAX_N:-1000}"
+      MAX_TIME_LIMIT_SEC: "${MAX_TIME_LIMIT_SEC:-10}"
+      SOLVE_RATE_LIMIT_MAX: "${SOLVE_RATE_LIMIT_MAX:-6}"
+      SOLVE_RATE_LIMIT_WINDOW_MS: "${SOLVE_RATE_LIMIT_WINDOW_MS:-60000}"
+      GEO_RATE_LIMIT_MAX: "${GEO_RATE_LIMIT_MAX:-30}"
+      RATE_LIMIT_MAX: "${RATE_LIMIT_MAX:-120}"
+      ADMIN_API_KEY: "${ADMIN_API_KEY:-}"
+      ADMIN_MAX_TIME_LIMIT_SEC: "${ADMIN_MAX_TIME_LIMIT_SEC:-60}"
+    volumes:
+      - tsptw_tunnel_data:/var/lib/tsptw
+      - ../data:/app/data:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4000/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: web-runtime
+      args:
+        NEXT_PUBLIC_API_URL: "same-origin"
+        NEXT_PUBLIC_MAP_STYLE_URL: "${NEXT_PUBLIC_MAP_STYLE_URL:-}"
+    command: ["pnpm", "--filter", "@tsptw/web", "start"]
+    expose:
+      - "3000"
+    environment:
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      NEXT_PUBLIC_API_URL: "same-origin"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.9-alpine
+    ports:
+      - "127.0.0.1:${LOCAL_PORT:-8080}:8080"
+    volumes:
+      - ./Caddyfile.local:/etc/caddy/Caddyfile:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "--url", "http://caddy:8080"]
+    depends_on:
+      - caddy
+    restart: unless-stopped
+
+volumes:
+  tsptw_tunnel_data:

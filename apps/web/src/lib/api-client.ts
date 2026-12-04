@@ -37,7 +37,26 @@ export class ApiError extends Error {
 }
 
 export function getApiBaseUrl(): string {
-  return (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/+$/, "");
+  const raw = process.env.NEXT_PUBLIC_API_URL;
+  if (raw === undefined) {
+    return "http://localhost:4000";
+  }
+  const normalized = raw.trim().replace(/\/+$/, "");
+  if (normalized === "" || normalized === "same-origin") {
+    return "";
+  }
+  return normalized;
+}
+
+export function getDisplayApiBaseUrl(browserOrigin?: string): string {
+  const configured = getApiBaseUrl();
+  if (configured.length > 0) {
+    return configured;
+  }
+  if (browserOrigin && browserOrigin.trim().length > 0) {
+    return browserOrigin.trim().replace(/\/+$/, "");
+  }
+  return "http://localhost:8080";
 }
 
 async function requestJson<T>(

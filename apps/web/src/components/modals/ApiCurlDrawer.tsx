@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Code2, Copy, Download, ExternalLink, Terminal, X } from "lucide-react";
 import type { SolveRequest, SolverConfig, StructuredNode } from "@tsptw/shared";
-import { getApiBaseUrl } from "../../lib/api-client";
+import { getDisplayApiBaseUrl } from "../../lib/api-client";
 import { buildConfigApiPayload } from "../../lib/solver-params";
 import { useWorkbenchStore, type LoadedInstance } from "../../store/workbench-store";
 
@@ -170,7 +170,12 @@ export function ApiCurlDrawer({ open, onClose }: { open: boolean; onClose: () =>
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
-  const baseUrl = getApiBaseUrl();
+  const [browserOrigin, setBrowserOrigin] = useState("");
+  useEffect(() => {
+    setBrowserOrigin(window.location.origin);
+  }, []);
+
+  const baseUrl = getDisplayApiBaseUrl(browserOrigin);
   const streamJobId = activeJobId ?? "<jobId>";
 
   const { payload, isFallback, isPreset } = useMemo(

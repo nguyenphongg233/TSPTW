@@ -27,9 +27,10 @@ RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
 
 WORKDIR /app
 
-COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
 COPY packages/shared/package.json ./packages/shared/package.json
 COPY apps/api/package.json ./apps/api/package.json
+COPY apps/web/package.json ./apps/web/package.json
 
 RUN pnpm install --frozen-lockfile --filter @tsptw/shared --filter @tsptw/api
 
@@ -99,7 +100,7 @@ RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
 
 WORKDIR /app
 
-COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
 COPY packages/shared/package.json ./packages/shared/package.json
 COPY apps/api/package.json ./apps/api/package.json
 COPY apps/web/package.json ./apps/web/package.json
@@ -119,6 +120,45 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter @tsptw/shared build \
     && pnpm --filter @tsptw/api build \
     && pnpm --filter @tsptw/web build
+
+# ==============================================================================
+# Stage 2C: Frontend-Only Runtime Target (`target: web-runtime`)
+# ==============================================================================
+FROM node:22-bookworm-slim AS web-runtime
+
+RUN corepack enable && corepack prepare pnpm@10.0.0 --activate \
+    && groupadd --system tsptw \
+    && useradd --system --gid tsptw --create-home tsptw \
+    && mkdir -p /app \
+    && chown -R tsptw:tsptw /app
+
+WORKDIR /app
+
+COPY --from=node-builder --chown=tsptw:tsptw /app/package.json ./package.json
+COPY --from=node-builder --chown=tsptw:tsptw /app/pnpm-workspace.yaml ./pnpm-workspace.yaml
+COPY --from=node-builder --chown=tsptw:tsptw /app/pnpm-lock.yaml ./pnpm-lock.yaml
+COPY --from=node-builder --chown=tsptw:tsptw /app/node_modules ./node_modules
+
+COPY --from=node-builder --chown=tsptw:tsptw /app/packages/shared/package.json ./packages/shared/package.json
+COPY --from=node-builder --chown=tsptw:tsptw /app/packages/shared/dist ./packages/shared/dist
+COPY --from=node-builder --chown=tsptw:tsptw /app/packages/shared/node_modules ./packages/shared/node_modules
+
+COPY --from=node-builder --chown=tsptw:tsptw /app/apps/web/package.json ./apps/web/package.json
+COPY --from=node-builder --chown=tsptw:tsptw /app/apps/web/next.config.ts ./apps/web/next.config.ts
+COPY --from=node-builder --chown=tsptw:tsptw /app/apps/web/.next ./apps/web/.next
+COPY --from=node-builder --chown=tsptw:tsptw /app/apps/web/public ./apps/web/public
+COPY --from=node-builder --chown=tsptw:tsptw /app/apps/web/node_modules ./apps/web/node_modules
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
+
+USER tsptw
+
+EXPOSE 3000
+
+CMD ["pnpm", "--filter", "@tsptw/web", "start"]
 
 # ==============================================================================
 # Stage 3: Minimal Non-Root Production Runtime
@@ -162,6 +202,7 @@ COPY --from=node-builder --chown=tsptw:tsptw /app/apps/api/node_modules ./apps/a
 COPY --from=node-builder --chown=tsptw:tsptw /app/apps/web/package.json ./apps/web/package.json
 COPY --from=node-builder --chown=tsptw:tsptw /app/apps/web/next.config.ts ./apps/web/next.config.ts
 COPY --from=node-builder --chown=tsptw:tsptw /app/apps/web/.next ./apps/web/.next
+COPY --from=node-builder --chown=tsptw:tsptw /app/apps/web/public ./apps/web/public
 COPY --from=node-builder --chown=tsptw:tsptw /app/apps/web/node_modules ./apps/web/node_modules
 
 ENV NODE_ENV=production

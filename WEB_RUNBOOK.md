@@ -156,3 +156,30 @@ Default CPU protections enforced in `deploy/docker-compose.azure.yml`:
    - `NEXT_PUBLIC_API_URL=https://<API_DOMAIN>` (HTTPS required so SSE & fetch work without Mixed Content blocks)
    - `NEXT_PUBLIC_MAP_STYLE_URL` *(optional)* — defaults to CARTO Positron GL muted vector basemap.
 3. Deploy — `apps/web` reads `/api/v1/health` on boot and automatically synchronizes the Studio quick-pick chips and Config slider ceiling to the server's `limits.maxTimeLimitSec` (`10s`).
+
+---
+
+## 6. Local Machine Public Hosting (Docker + Cloudflare Tunnel)
+
+To run the entire stack on your Mac / PC in Docker and share a free public HTTPS URL (`https://*.trycloudflare.com`) without router port forwarding or paid cloud VMs:
+
+1. Start **Docker Desktop** on your machine.
+2. Run the turnkey launcher from the repository root:
+
+```bash
+./deploy/start-public-tunnel.sh
+```
+
+How it works (`deploy/docker-compose.tunnel.yml` + `deploy/Caddyfile.local`):
+- **`api`** (`target: api-runtime`): C++20 `tsptw` + OR-Tools + SQLite (`tsptw_tunnel_data` volume), capped at `MAX_CONCURRENT_JOBS=1`, `MAX_TIME_LIMIT_SEC=10`, `SOLVE_RATE_LIMIT_MAX=6` (`cpus: 2.0`, `mem_limit: 2g`).
+- **`web`** (`target: web-runtime`): built with `NEXT_PUBLIC_API_URL=same-origin` so every REST call and live SSE stream routes cleanly via relative `/api/v1/*` on whatever public `trycloudflare.com` URL is assigned—zero rebuilds or CORS mismatches.
+- **`caddy`** (`caddy:2.9-alpine`): single-origin reverse proxy routing `/api/*` to `api:4000` (`flush_interval -1` for unbuffered SSE) and `/*` to `web:3000`, trusting forwarded IPs (`TRUST_PROXY=true`).
+- **`tunnel`** (`cloudflare/cloudflared:latest`): opens a zero-config Cloudflare Quick Tunnel to `http://caddy:8080`.
+
+To stop the stack when finished:
+
+```bash
+docker compose -f deploy/docker-compose.tunnel.yml down
+```
+
+On macOS, run `caffeinate -dims` in another terminal tab to prevent sleep while others access your public link.

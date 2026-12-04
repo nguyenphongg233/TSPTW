@@ -94,6 +94,8 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
   const jobMatrixCache = new JobMatrixCache(128);
   const jobManager = new JobManager(repo, {
     solverBin: config.solverBin,
+    pythonBin: config.pythonBin,
+    ortoolsScript: config.ortoolsScript,
     tempDir: config.tempDir,
     maxConcurrentJobs: config.maxConcurrentJobs,
     maxQueueDepth: config.maxQueueDepth,

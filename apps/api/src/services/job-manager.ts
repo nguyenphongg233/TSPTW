@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   SolverEventSchema,
   type JobStatus,
@@ -9,6 +10,9 @@ import {
   type TelemetryEvent,
 } from "@tsptw/shared";
 import type { JobRepository } from "../db/repository.js";
+
+const __jmDirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_JM_REPO_ROOT = path.resolve(__jmDirname, "../../../..");
 
 const MAX_LINE_BYTES = 1024 * 1024;
 const MAX_STDERR_BYTES = 16 * 1024;
@@ -34,6 +38,8 @@ export class JobManagerError extends Error {
 
 export interface JobManagerOptions {
   solverBin: string;
+  pythonBin?: string;
+  ortoolsScript?: string;
   tempDir: string;
   maxConcurrentJobs: number;
   maxQueueDepth: number;
@@ -107,6 +113,41 @@ export function buildSolverArgv(inputFilePath: string, config: SolverConfig): st
   if (!config.enableThreeRegret) argv.push("--no-regret3");
 
   return argv;
+}
+
+export function buildSolverCommand(
+  inputFilePath: string,
+  config: SolverConfig,
+  opts: Pick<JobManagerOptions, "solverBin" | "pythonBin" | "ortoolsScript">,
+): { bin: string; argv: string[] } {
+  if (config.solver === "ortools_gls" || config.solver === "ortools_cpsat") {
+    const defaultVenvPy = path.join(DEFAULT_JM_REPO_ROOT, ".venv", "bin", "python");
+    const pythonBin =
+      opts.pythonBin ?? (fs.existsSync(defaultVenvPy) ? defaultVenvPy : "python3");
+    const ortoolsScript =
+      opts.ortoolsScript ??
+      path.join(DEFAULT_JM_REPO_ROOT, "scripts", "ortools_stream_solver.py");
+    return {
+      bin: pythonBin,
+      argv: [
+        "-u",
+        ortoolsScript,
+        inputFilePath,
+        config.solver,
+        "-t",
+        String(config.timeLimitSec),
+        "--seed",
+        String(config.seed),
+        "--telemetry-ms",
+        String(config.telemetryMs),
+      ],
+    };
+  }
+
+  return {
+    bin: opts.solverBin,
+    argv: buildSolverArgv(inputFilePath, config),
+  };
 }
 
 export class JobManager {
@@ -273,10 +314,10 @@ export class JobManager {
   }
 
   private startJob(spec: QueuedJobSpec): void {
-    const argv = buildSolverArgv(spec.inputFilePath, spec.config);
+    const cmd = buildSolverCommand(spec.inputFilePath, spec.config, this.opts);
     this.repo.markRunning(spec.jobId);
 
-    const child = spawn(this.opts.solverBin, argv, {
+    const child = spawn(cmd.bin, cmd.argv, {
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
     });

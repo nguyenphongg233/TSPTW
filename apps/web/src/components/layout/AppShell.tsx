@@ -9,6 +9,7 @@ import {
   ChevronUp,
   Code2,
   Compass,
+  Cpu,
   Database,
   Download,
   FilePlus2,
@@ -41,6 +42,7 @@ import { PresetPicker } from "@/components/controls/PresetPicker";
 import { SolverConfigPanel } from "@/components/controls/SolverConfigPanel";
 import { StopsTable } from "@/components/controls/StopsTable";
 import { RunHistoryPanel } from "@/components/history/RunHistoryPanel";
+import type { SolverConfig } from "@tsptw/shared";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { ExportDrawer } from "@/components/modals/ExportDrawer";
 import { BenchmarksView } from "@/components/views/BenchmarksView";
@@ -741,6 +743,36 @@ export function AppShell({
               <span className="rounded-full bg-[var(--warning-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--warning-soft-text)]">
                 Reconnecting…
               </span>
+            )}
+
+            {activeNav === "studio" && (
+              <Tooltip content="Select optimization solver engine" placement="bottom" wrapTrigger={isSolving}>
+                <div className="relative inline-flex items-center">
+                  <Cpu
+                    strokeWidth={1.5}
+                    className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--text-secondary)]"
+                  />
+                  <ChevronDown
+                    strokeWidth={1.5}
+                    className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-[var(--text-secondary)]"
+                  />
+                  <select
+                    aria-label="Solver engine"
+                    data-testid="header-solver-select"
+                    disabled={isSolving}
+                    value={config.solver}
+                    onChange={(e) =>
+                      updateConfig({ solver: e.target.value as SolverConfig["solver"] })
+                    }
+                    className="h-8 cursor-pointer appearance-none rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] pr-7 pl-7 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] focus:border-[var(--accent)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <option value="alns">ALNS v2</option>
+                    <option value="heuristic">Heuristic</option>
+                    <option value="ortools_gls">OR-Tools GLS</option>
+                    <option value="ortools_cpsat">OR-Tools CP-SAT</option>
+                  </select>
+                </div>
+              </Tooltip>
             )}
 
             {(activeNav === "studio" || Boolean(activeSnapshot)) && (

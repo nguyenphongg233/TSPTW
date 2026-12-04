@@ -32,6 +32,8 @@ interface MergedOperatorRow {
 function getSourceChipLabel(source: string): string {
   if (source === "alns_tw_px" || source === "tw_px_restart") return "TW-PX";
   if (source === "alns_destroy_repair") return "ALNS";
+  if (source === "ortools_gls") return "OR-Tools GLS";
+  if (source === "ortools_cpsat") return "OR-Tools CP-SAT";
   if (source.startsWith("initial")) return "Initial";
   if (source === "perturbation_restart") return "Restart";
   if (source === "feasibility_restoration") return "Restore";

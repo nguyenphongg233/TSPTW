@@ -21,7 +21,14 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import type { BestSolutionEvent, JobDetail, JobListItem, JobStatus, SolverConfig } from "@tsptw/shared";
+import {
+  formatSolverLabel,
+  type BestSolutionEvent,
+  type JobDetail,
+  type JobListItem,
+  type JobStatus,
+  type SolverConfig,
+} from "@tsptw/shared";
 import {
   Checkbox,
   PageHeader,
@@ -68,7 +75,7 @@ interface ConfigDiffParam {
 }
 
 const CONFIG_DIFF_PARAMS: ConfigDiffParam[] = [
-  { key: "solver", label: "Solver", format: (c) => c.solver.toUpperCase() },
+  { key: "solver", label: "Solver", format: (c) => formatSolverLabel(c.solver) },
   { key: "timeLimitSec", label: "Time Limit", format: (c) => `${c.timeLimitSec}s` },
   { key: "seed", label: "Seed", format: (c) => String(c.seed) },
   { key: "useLocalSearch", label: "Local Search (VND)", format: (c) => (c.useLocalSearch ? "ON" : "OFF") },
@@ -322,7 +329,7 @@ function MultiRunCompareView({ jobs, onClose }: CompareModalProps) {
     let hasNonPositiveCost = false;
 
     const series: echarts.SeriesOption[] = jobs.map((job, idx) => {
-      const label = `${RUN_LABELS[idx] ?? `Run ${idx + 1}`}: ${job.instanceLabel} (${job.solver})`;
+      const label = `${RUN_LABELS[idx] ?? `Run ${idx + 1}`}: ${job.instanceLabel} (${formatSolverLabel(job.solver)})`;
       const points: Array<[number, number]> = [];
 
       if (job.bestSolutions.length > 0) {
@@ -882,7 +889,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
 
       setToast({
         kind: "info",
-        text: `Loaded run ${job.instanceLabel} (${job.solver.toUpperCase()}) in Studio`,
+        text: `Loaded run ${job.instanceLabel} (${formatSolverLabel(job.solver)}) in Studio`,
       });
 
       if (onOpenedInStudio) {
@@ -1026,7 +1033,9 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
         <td className="font-mono-tabular px-3 py-2 text-right text-[var(--text-secondary)]">
           {item.n}
         </td>
-        <td className="px-3 py-2 uppercase text-[var(--text-secondary)]">{item.solver}</td>
+        <td className="px-3 py-2 text-[var(--text-secondary)]">
+          {formatSolverLabel(item.solver)}
+        </td>
         <td className="whitespace-nowrap px-3 py-2">{renderStatusDot(item.status)}</td>
         <td className="whitespace-nowrap px-3 py-2 text-right">{renderCostCell(item)}</td>
         <td className="whitespace-nowrap px-3 py-2 text-right">{renderDeltaPrevCell(item)}</td>
@@ -1473,7 +1482,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-tabular text-xs text-[var(--text-tertiary)]">
                           {suiteTag && <span>{suiteTag}</span>}
                           <span>N={item.n}</span>
-                          <span className="uppercase">{item.solver}</span>
+                          <span>{formatSolverLabel(item.solver)}</span>
                           <span>
                             #{item.seed} · {item.timeLimitSec}s
                           </span>

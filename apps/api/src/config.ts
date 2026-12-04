@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +11,8 @@ export interface ApiConfig {
   host: string;
   corsOrigin: string;
   solverBin: string;
+  pythonBin: string;
+  ortoolsScript: string;
   dataRoot: string;
   sqlitePath: string;
   tempDir: string;
@@ -34,11 +37,18 @@ function parseIntEnv(key: string, fallback: number): number {
 
 export function loadApiConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
   const defaultConcurrency = Math.max(1, Math.min(2, os.cpus().length - 1));
+  const defaultPythonBin = fs.existsSync(path.join(DEFAULT_REPO_ROOT, ".venv", "bin", "python"))
+    ? path.join(DEFAULT_REPO_ROOT, ".venv", "bin", "python")
+    : "python3";
   return {
     port: parseIntEnv("PORT", 4000),
     host: process.env.HOST ?? "0.0.0.0",
     corsOrigin: process.env.CORS_ORIGIN ?? "*",
     solverBin: process.env.SOLVER_BIN ?? path.join(DEFAULT_REPO_ROOT, "build", "tsptw"),
+    pythonBin: process.env.PYTHON_BIN ?? defaultPythonBin,
+    ortoolsScript:
+      process.env.ORTOOLS_SOLVER_SCRIPT ??
+      path.join(DEFAULT_REPO_ROOT, "scripts", "ortools_stream_solver.py"),
     dataRoot: process.env.DATA_ROOT ?? path.join(DEFAULT_REPO_ROOT, "data"),
     sqlitePath: process.env.SQLITE_PATH ?? path.join(DEFAULT_REPO_ROOT, "data", "tsptw_platform.sqlite"),
     tempDir: process.env.TEMP_DIR ?? os.tmpdir(),

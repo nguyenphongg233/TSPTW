@@ -1,11 +1,12 @@
-import type {
-  BestSolutionPayload,
-  Coordinate2D,
-  CustomerWindow,
-  InitEvent,
-  SolverConfig,
-  SummaryEvent,
-  TelemetryEvent,
+import {
+  formatSolverLabel,
+  type BestSolutionPayload,
+  type Coordinate2D,
+  type CustomerWindow,
+  type InitEvent,
+  type SolverConfig,
+  type SummaryEvent,
+  type TelemetryEvent,
 } from "@tsptw/shared";
 import { deriveGanttStops, type StopSlackSeverity } from "../gantt-schedule";
 import { getReferenceLabel, getTerminology, type UiMode } from "../ui-labels";
@@ -886,7 +887,7 @@ function toTableRow(r: ScheduleRow): StopTableRow {
 
 function solverLabel(init: InitEvent | null | undefined): string | null {
   if (!init) return null;
-  return init.solver === "alns" ? "ALNS v2" : "Construction heuristic";
+  return formatSolverLabel(init.solver);
 }
 
 export function buildReportModel(input: ReportInput): ReportModel {

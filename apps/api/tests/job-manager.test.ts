@@ -12,6 +12,7 @@ import { JobManager, JobManagerError } from "../src/services/job-manager.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../../..");
 const SOLVER_BIN = path.join(REPO_ROOT, "build", "tsptw");
+const SMALL_INP = path.join(REPO_ROOT, "data", "input", "n20_01.inp");
 const SAMPLE_INP = path.join(REPO_ROOT, "data", "input", "n50_01.inp");
 const MED_INP = path.join(REPO_ROOT, "data", "input", "n200_med_01.inp");
 
@@ -115,6 +116,60 @@ describe("JobManager lifecycle, cancellation, queueing, and temp cleanup", () =>
     expect(finalJ1).toBe("cancelled");
 
     await jm.shutdown();
+    db.close();
+  });
+
+  it("completes an OR-Tools GLS run via Python streaming runner and persists results", async () => {
+    const { dir, db, repo, jm } = createHarness();
+    const jobId = crypto.randomUUID();
+    const cfg = seedJobRow(
+      repo,
+      jobId,
+      SolverConfigSchema.parse({ solver: "ortools_gls", timeLimitSec: 1.5, telemetryMs: 50 }),
+    );
+    const rawInp = fs.readFileSync(SMALL_INP, "utf8");
+
+    jm.enqueueJob({ jobId, config: cfg, presetFilePath: null, rawInpToWrite: rawInp });
+    const status = await waitForTerminal(repo, jobId);
+    expect(status).toBe("completed");
+
+    const detail = repo.getJobById(jobId);
+    expect(detail).not.toBeNull();
+    expect(detail!.solver).toBe("ortools_gls");
+    expect(detail!.initEvent?.solver).toBe("ortools_gls");
+    expect(detail!.bestSolutions.length).toBeGreaterThanOrEqual(1);
+    expect(detail!.summary?.feasible).toBe(true);
+
+    await jm.shutdown();
+    const remainingTmp = fs.readdirSync(dir).filter((f) => f.endsWith(".inp"));
+    expect(remainingTmp).toEqual([]);
+    db.close();
+  });
+
+  it("completes an OR-Tools CP-SAT run via Python streaming runner and persists results", async () => {
+    const { dir, db, repo, jm } = createHarness();
+    const jobId = crypto.randomUUID();
+    const cfg = seedJobRow(
+      repo,
+      jobId,
+      SolverConfigSchema.parse({ solver: "ortools_cpsat", timeLimitSec: 1.5, telemetryMs: 50 }),
+    );
+    const rawInp = fs.readFileSync(SMALL_INP, "utf8");
+
+    jm.enqueueJob({ jobId, config: cfg, presetFilePath: null, rawInpToWrite: rawInp });
+    const status = await waitForTerminal(repo, jobId);
+    expect(status).toBe("completed");
+
+    const detail = repo.getJobById(jobId);
+    expect(detail).not.toBeNull();
+    expect(detail!.solver).toBe("ortools_cpsat");
+    expect(detail!.initEvent?.solver).toBe("ortools_cpsat");
+    expect(detail!.bestSolutions.length).toBeGreaterThanOrEqual(1);
+    expect(detail!.summary?.feasible).toBe(true);
+
+    await jm.shutdown();
+    const remainingTmp = fs.readdirSync(dir).filter((f) => f.endsWith(".inp"));
+    expect(remainingTmp).toEqual([]);
     db.close();
   });
 });

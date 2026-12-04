@@ -85,4 +85,22 @@ describe("PARAM_SCHEMA and solver config validation", () => {
     const mods = getModifiedParams(fast);
     expect(mods.some((m) => m.entry.key === "elitePoolSize" && m.value === 10)).toBe(true);
   });
+
+  it("supports all four solver engines and disables ALNS-only options outside ALNS v2", () => {
+    const engines = ["alns", "heuristic", "ortools_gls", "ortools_cpsat"] as const;
+    const solverEntry = PARAM_SCHEMA.find((e) => e.key === "solver");
+    const eliteEntry = PARAM_SCHEMA.find((e) => e.key === "useElitePool");
+    expect(solverEntry?.options?.map((o) => o.value)).toEqual([...engines]);
+
+    for (const solver of engines) {
+      const parsed = SolverConfigSchema.parse({ ...DEFAULT_CONFIG, solver });
+      const payload = buildConfigApiPayload(parsed);
+      expect(payload.solver).toBe(solver);
+      if (solver === "alns") {
+        expect(eliteEntry?.disabledWhen?.(parsed)).toBeNull();
+      } else {
+        expect(eliteEntry?.disabledWhen?.(parsed)).toBeTruthy();
+      }
+    }
+  });
 });

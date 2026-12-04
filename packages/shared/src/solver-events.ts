@@ -1,5 +1,23 @@
 import { z } from "zod";
 
+export const SolverEngineSchema = z.enum(["alns", "heuristic", "ortools_gls", "ortools_cpsat"]);
+export type SolverEngine = z.infer<typeof SolverEngineSchema>;
+
+export function formatSolverLabel(solver: string): string {
+  switch (solver) {
+    case "alns":
+      return "ALNS v2";
+    case "heuristic":
+      return "Heuristic";
+    case "ortools_gls":
+      return "OR-Tools GLS";
+    case "ortools_cpsat":
+      return "OR-Tools CP-SAT";
+    default:
+      return solver;
+  }
+}
+
 export const OperatorStatSchema = z.object({
   name: z.string(),
   uses: z.number().int().nonnegative(),
@@ -37,7 +55,7 @@ export const BestSolutionPayloadSchema = z.object({
 export const InitEventSchema = z.object({
   v: z.literal(1),
   type: z.literal("init"),
-  solver: z.enum(["alns", "heuristic"]),
+  solver: SolverEngineSchema,
   n: z.number().int().nonnegative(),
   seed: z.number().int().nonnegative(),
   timeLimitSec: z.number().positive(),

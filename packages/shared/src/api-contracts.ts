@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   BestSolutionPayloadSchema,
   InitEventSchema,
+  SolverEngineSchema,
   SummaryEventSchema,
   TelemetryEventSchema,
 } from "./solver-events.js";
@@ -58,7 +59,7 @@ export const StructuredNodeSchema = z.object({
 
 export const SolverConfigSchema = z
   .object({
-    solver: z.enum(["alns", "heuristic"]).default("alns"),
+    solver: SolverEngineSchema.default("alns"),
     ignoreTimeWindows: z.boolean().default(false),
     timeLimitSec: z.number().min(0.1).max(60).default(5.0),
     seed: z.number().int().min(0).max(0xffffffff).default(42),
@@ -178,7 +179,7 @@ export const SolveResponseSchema = z.object({
 export const JobListItemSchema = z.object({
   id: z.string(),
   status: JobStatusSchema,
-  solver: z.enum(["alns", "heuristic"]),
+  solver: SolverEngineSchema,
   inputKind: z.enum(["preset", "raw_inp", "structured"]),
   suite: z.string().nullable(),
   instanceLabel: z.string(),

@@ -701,7 +701,7 @@ export function SolverConfigPanel() {
                               role="radiogroup"
                               aria-label={entry.label}
                               title={disabledReason ?? undefined}
-                              className="mt-1.5 grid grid-cols-2 gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5"
+                              className="mt-1.5 grid grid-cols-2 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5"
                             >
                               {entry.options.map((opt) => {
                                 const active = rawValue === opt.value;
@@ -719,7 +719,7 @@ export function SolverConfigPanel() {
                                         } as Partial<SolverConfig>);
                                       }
                                     }}
-                                    className={`rounded-md py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                                    className={`rounded-md px-1.5 py-1.5 text-xs leading-tight font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                                       active
                                         ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
                                         : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"

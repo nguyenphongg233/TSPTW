@@ -55,9 +55,12 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     options: [
       { value: "alns", label: "ALNS v2" },
       { value: "heuristic", label: "Heuristic" },
+      { value: "ortools_gls", label: "OR-Tools GLS" },
+      { value: "ortools_cpsat", label: "OR-Tools CP-SAT" },
     ],
-    simpleHelp: "Choose between full optimization search and fast single-pass construction.",
-    advancedHelp: "ALNS v2 (7-ops + 4-VND + TW-PX) vs fast feasible-first insertion heuristic.",
+    simpleHelp: "Choose the optimization engine: ALNS v2, fast Heuristic, OR-Tools GLS, or OR-Tools CP-SAT.",
+    advancedHelp:
+      "ALNS v2 (C++20 7-ops + 4-VND + TW-PX), Heuristic (construction + VND), OR-Tools Routing GLS, or OR-Tools exact CP-SAT.",
     backendSupported: true,
   },
   {
@@ -123,7 +126,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     simpleHelp: "Keep a library of diverse top routes to restart from and combine.",
     advancedHelp: "Maintains a diverse ElitePool for restarts, TW-PX crossover, and edge memory.",
     backendSupported: true,
-    disabledWhen: (cfg) => (cfg.solver === "heuristic" ? "Available in ALNS mode only" : null),
+    disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
   {
     key: "elitePoolSize",
@@ -141,7 +144,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     advancedHelp: "Maximum capacity of the ElitePool archive (1–200 routes).",
     backendSupported: true,
     disabledWhen: (cfg) => {
-      if (cfg.solver === "heuristic") return "Available in ALNS mode only";
+      if (cfg.solver !== "alns") return "Available in ALNS v2 mode only";
       if (!cfg.useElitePool) return "Enable Elite Pool to adjust pool size";
       return null;
     },
@@ -160,7 +163,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     advancedHelp: "Probability of sampling an ElitePool solution upon stagnation restart (0–1).",
     backendSupported: true,
     disabledWhen: (cfg) => {
-      if (cfg.solver === "heuristic") return "Available in ALNS mode only";
+      if (cfg.solver !== "alns") return "Available in ALNS v2 mode only";
       if (!cfg.useElitePool) return "Requires Elite Pool enabled";
       return null;
     },
@@ -175,7 +178,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     advancedHelp: "Time-Window Partition Crossover (TW-PX) combining best solution with ElitePool peers.",
     backendSupported: true,
     disabledWhen: (cfg) => {
-      if (cfg.solver === "heuristic") return "Available in ALNS mode only";
+      if (cfg.solver !== "alns") return "Available in ALNS v2 mode only";
       if (!cfg.useElitePool) return "Requires Elite Pool enabled";
       return null;
     },
@@ -222,7 +225,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     simpleHelp: "Higher starting temperature lets early search accept uphill detours to escape local traps.",
     advancedHelp: "Simulated Annealing initial temperature T0 (1–100,000).",
     backendSupported: true,
-    disabledWhen: (cfg) => (cfg.solver === "heuristic" ? "Available in ALNS mode only" : null),
+    disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
   {
     key: "coolingRate",
@@ -237,7 +240,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     simpleHelp: "Controls how rapidly the search shifts from exploration to strict hill-climbing.",
     advancedHelp: "Multiplicative SA cooling factor per iteration (0.90–0.99999).",
     backendSupported: true,
-    disabledWhen: (cfg) => (cfg.solver === "heuristic" ? "Available in ALNS mode only" : null),
+    disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
   {
     key: "minTemp",
@@ -266,7 +269,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     simpleHelp: "Smallest fraction of stops removed in each destroy step.",
     advancedHelp: "Lower bound for randomized ruin size q = ratio * N (0.01–0.50).",
     backendSupported: true,
-    disabledWhen: (cfg) => (cfg.solver === "heuristic" ? "Available in ALNS mode only" : null),
+    disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
   {
     key: "maxDestroyRatio",
@@ -281,7 +284,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     simpleHelp: "Largest fraction of stops removed in each destroy step.",
     advancedHelp: "Upper bound for randomized ruin size q = ratio * N (0.02–0.60).",
     backendSupported: true,
-    disabledWhen: (cfg) => (cfg.solver === "heuristic" ? "Available in ALNS mode only" : null),
+    disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
   {
     key: "enableRandomRemoval",
@@ -292,7 +295,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     simpleHelp: "Pick unrelated stops at random to re-insert.",
     advancedHelp: "Destroy operator: uniform random customer removal.",
     backendSupported: true,
-    disabledWhen: (cfg) => (cfg.solver === "heuristic" ? "Available in ALNS mode only" : null),
+    disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
   {
     key: "enableSegmentRemoval",
@@ -303,7 +306,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     simpleHelp: "Remove a contiguous stretch of consecutive stops.",
     advancedHelp: "Destroy operator: contiguous sub-route block removal.",
     backendSupported: true,
-    disabledWhen: (cfg) => (cfg.solver === "heuristic" ? "Available in ALNS mode only" : null),
+    disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
   {
     key: "enableRelatedRemoval",
@@ -314,7 +317,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     simpleHelp: "Remove clusters of nearby stops with overlapping time windows.",
     advancedHelp: "Destroy operator: Shaw spatio-temporal relatedness removal.",
     backendSupported: true,
-    disabledWhen: (cfg) => (cfg.solver === "heuristic" ? "Available in ALNS mode only" : null),
+    disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
   {
     key: "enableEliteEdgeRemoval",
@@ -326,7 +329,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     advancedHelp: "Destroy operator: inverse elite-consensus edge disruption.",
     backendSupported: true,
     disabledWhen: (cfg) => {
-      if (cfg.solver === "heuristic") return "Available in ALNS mode only";
+      if (cfg.solver !== "alns") return "Available in ALNS v2 mode only";
       if (!cfg.useElitePool) return "Requires Elite Pool enabled";
       return null;
     },
@@ -340,7 +343,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     simpleHelp: "Insert each removed stop into its lowest-cost valid slot.",
     advancedHelp: "Repair operator: minimum delta-cost feasible insertion.",
     backendSupported: true,
-    disabledWhen: (cfg) => (cfg.solver === "heuristic" ? "Available in ALNS mode only" : null),
+    disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
   {
     key: "enableTwoRegret",
@@ -351,7 +354,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     simpleHelp: "Prioritize stops whose second-best slot is much worse than the best.",
     advancedHelp: "Repair operator: 2-regret lookahead insertion.",
     backendSupported: true,
-    disabledWhen: (cfg) => (cfg.solver === "heuristic" ? "Available in ALNS mode only" : null),
+    disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
   {
     key: "enableThreeRegret",
@@ -362,7 +365,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     simpleHelp: "Prioritize stops across their top three insertion options.",
     advancedHelp: "Repair operator: 3-regret lookahead insertion.",
     backendSupported: true,
-    disabledWhen: (cfg) => (cfg.solver === "heuristic" ? "Available in ALNS mode only" : null),
+    disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
   {
     key: "initialOperatorWeight",
@@ -387,7 +390,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     simpleHelp: "Automatically favor destroy and repair strategies that produce wins.",
     advancedHelp: "Updates operator selection probabilities per segment via exponential smoothing.",
     backendSupported: true,
-    disabledWhen: (cfg) => (cfg.solver === "heuristic" ? "Available in ALNS mode only" : null),
+    disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
   {
     key: "reactionFactor",
@@ -465,7 +468,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     simpleHelp: "Polish improved routes using fast neighborhood moves.",
     advancedHelp: "Selective DLB 4-VND local search (relocate, swap, 2-opt, or-opt).",
     backendSupported: true,
-    disabledWhen: (cfg) => (cfg.solver === "heuristic" ? "Available in ALNS mode only" : null),
+    disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
   {
     key: "candidateListSize",
@@ -482,7 +485,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     advancedHelp: "K-nearest spatio-temporal neighbors pruned per customer in VND (4–128).",
     backendSupported: true,
     disabledWhen: (cfg) => {
-      if (cfg.solver === "heuristic") return "Available in ALNS mode only";
+      if (cfg.solver !== "alns") return "Available in ALNS v2 mode only";
       if (!cfg.useLocalSearch) return "Enable Local Search (4-VND) to edit candidate size";
       return null;
     },

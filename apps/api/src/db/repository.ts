@@ -10,6 +10,7 @@ import {
   type JobListItem,
   type JobStatus,
   type SolverConfig,
+  type SolverEngine,
   type SummaryEvent,
   type TelemetryEvent,
 } from "@tsptw/shared";
@@ -17,7 +18,7 @@ import { runInTransaction } from "./client.js";
 
 export interface CreateJobInput {
   id: string;
-  solver: "alns" | "heuristic";
+  solver: SolverEngine;
   inputKind: "preset" | "raw_inp" | "structured";
   suite: string | null;
   instanceLabel: string;
@@ -52,7 +53,7 @@ function mapJobListItem(row: DbRow): JobListItem {
   return {
     id: String(row.id),
     status: row.status as JobStatus,
-    solver: row.solver as "alns" | "heuristic",
+    solver: row.solver as SolverEngine,
     inputKind: row.input_kind as "preset" | "raw_inp" | "structured",
     suite: row.suite === null ? null : String(row.suite),
     instanceLabel: String(row.instance_label),

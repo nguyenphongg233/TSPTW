@@ -30,6 +30,14 @@ export interface ReportInstanceInput {
   bks?: number | null;
   isAsymmetric?: boolean;
   coordinateSource?: string;
+  geoMeta?: {
+    distanceMetric: "osrm" | "haversine";
+    routeMode: RouteMode;
+    startTimeSec: number;
+    speedKmh: number;
+    circuity?: number;
+    stopNames?: Record<number, string>;
+  } | null;
 }
 
 export interface ConvergencePoint {
@@ -70,6 +78,14 @@ export interface ReportInput {
   config?: Partial<SolverConfig> | null;
   run?: { runId?: string | null; createdAt?: string | null; generatedAt?: string | null };
   meta?: { routeMode?: RouteMode | null; tightness?: string | null };
+  geo?: {
+    distanceMetric: "osrm" | "haversine";
+    startTimeSec: number;
+    speedKmh: number;
+    totalDistanceMeters?: number | null;
+    stopNames?: Record<number, string>;
+    routeCoordinates?: ReadonlyArray<[number, number]> | null;
+  } | null;
   uiMode?: UiMode;
 }
 
@@ -206,6 +222,14 @@ export interface AuditCheck {
 export interface ReportModel {
   generatedAt: string | null;
   uiMode: UiMode;
+  geo: {
+    distanceMetric: "osrm" | "haversine";
+    startTimeSec: number;
+    speedKmh: number;
+    totalDistanceMeters: number | null;
+    stopNames: Record<number, string>;
+    routeCoordinates?: ReadonlyArray<[number, number]> | null;
+  } | null;
   terms: { buffer: string; wait: string; opens: string; closes: string; service: string };
   dataQuality: { arrivalsExact: boolean; warnings: string[] };
 
@@ -378,6 +402,7 @@ function clamp(v: number, lo: number, hi: number): number {
 
 export function resolveRouteMode(input: Pick<ReportInput, "instance" | "meta">): RouteMode {
   if (input.meta?.routeMode) return input.meta.routeMode;
+  if (input.instance.geoMeta?.routeMode) return input.instance.geoMeta.routeMode;
   return input.instance.presetRef?.suite.toLowerCase().includes("closed") ? "closed" : "open";
 }
 
@@ -869,13 +894,28 @@ export function buildReportModel(input: ReportInput): ReportModel {
   const uiMode: UiMode = input.uiMode ?? "simple";
   const t = getTerminology(uiMode);
   const routeMode = resolveRouteMode(input);
+  const lastRouteId = solution.route.length > 0 ? solution.route[solution.route.length - 1]! : null;
+  const hasSyntheticSink =
+    routeMode === "closed" &&
+    lastRouteId !== null &&
+    lastRouteId === instance.n + 1 &&
+    !instance.customers.some((c) => c.id === lastRouteId);
   const sinkId =
-    routeMode === "closed" && instance.customers.some((c) => c.id === instance.n) ? instance.n : null;
+    routeMode === "closed"
+      ? hasSyntheticSink
+        ? lastRouteId
+        : instance.customers.some((c) => c.id === instance.n)
+          ? instance.n
+          : null
+      : null;
+  const effectiveCustomers = hasSyntheticSink
+    ? [...instance.customers, { id: lastRouteId, e: 0, l: 1_000_000, s: 0 }]
+    : instance.customers;
   const warnings: string[] = [];
 
   const { rows, arrivalsExact } = buildScheduleRows(
     solution,
-    instance.customers,
+    effectiveCustomers,
     sinkId,
     input.legTravel,
     input.schedule,
@@ -1168,9 +1208,22 @@ export function buildReportModel(input: ReportInput): ReportModel {
 
   const minBuffer = customers.length > 0 ? Math.min(...customers.map((r) => r.buffer)) : null;
 
+  const isGeo = instance.coordinateSource === "geo";
+  const geoModel: ReportModel["geo"] = isGeo
+    ? {
+        distanceMetric: input.geo?.distanceMetric ?? instance.geoMeta?.distanceMetric ?? "osrm",
+        startTimeSec: input.geo?.startTimeSec ?? instance.geoMeta?.startTimeSec ?? 28800,
+        speedKmh: input.geo?.speedKmh ?? instance.geoMeta?.speedKmh ?? 30,
+        totalDistanceMeters: input.geo?.totalDistanceMeters ?? null,
+        stopNames: input.geo?.stopNames ?? instance.geoMeta?.stopNames ?? {},
+        routeCoordinates: input.geo?.routeCoordinates ?? null,
+      }
+    : null;
+
   return {
     generatedAt: input.run?.generatedAt ?? null,
     uiMode,
+    geo: geoModel,
     terms: { buffer: t.slack, wait: t.waiting, opens: t.earliest, closes: t.latest, service: t.service },
     dataQuality: { arrivalsExact, warnings },
 

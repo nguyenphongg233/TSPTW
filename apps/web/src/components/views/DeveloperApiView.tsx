@@ -17,6 +17,7 @@ import {
 import type { SolveRequest, SolverConfig, StructuredNode } from "@tsptw/shared";
 import { PageHeader, PageShell, ToggleSwitch } from "@/components/ui/primitives";
 import { getApiBaseUrl } from "../../lib/api-client";
+import { buildConfigApiPayload } from "../../lib/solver-params";
 import {
   useWorkbenchStore,
   type LoadedInstance,
@@ -61,8 +62,9 @@ const ENDPOINT_REFERENCE: ReadonlyArray<{
 
 function buildSolvePayload(
   instance: LoadedInstance | null,
-  config: SolverConfig,
+  rawConfig: SolverConfig,
 ): { payload: SolveRequest; isFallback: boolean; inputKind: "preset" | "raw_inp" | "structured" } {
+  const config = buildConfigApiPayload(rawConfig) as SolverConfig;
   if (!instance) {
     return {
       isFallback: true,
@@ -625,7 +627,7 @@ export function DeveloperApiView() {
                       className={`h-7 rounded-md px-3 font-medium transition-colors ${
                         selected
                           ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
                       }`}
                     >
                       {item.label}
@@ -720,7 +722,7 @@ export function DeveloperApiView() {
                           className={`rounded px-2.5 py-0.5 font-medium transition-colors ${
                             selected
                               ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                              : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
                           }`}
                         >
                           {tab.label}

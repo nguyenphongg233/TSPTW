@@ -4,14 +4,16 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, Code2, Copy, Download, ExternalLink, Terminal, X } from "lucide-react";
 import type { SolveRequest, SolverConfig, StructuredNode } from "@tsptw/shared";
 import { getApiBaseUrl } from "../../lib/api-client";
+import { buildConfigApiPayload } from "../../lib/solver-params";
 import { useWorkbenchStore, type LoadedInstance } from "../../store/workbench-store";
 
 type SnippetTab = "curl" | "typescript" | "python";
 
 function buildSolvePayload(
   instance: LoadedInstance | null,
-  config: SolverConfig,
+  rawConfig: SolverConfig,
 ): { payload: SolveRequest; isFallback: boolean; isPreset: boolean } {
+  const config = buildConfigApiPayload(rawConfig) as SolverConfig;
   if (!instance) {
     return {
       isFallback: true,
@@ -444,7 +446,7 @@ export function ApiCurlDrawer({ open, onClose }: { open: boolean; onClose: () =>
           </div>
 
           {isLargeNonPreset && !expandInlineJson && (
-            <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+            <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--warning-soft-bg)] px-3 py-2 text-xs text-[var(--warning-soft-text)]">
               Large custom instance (
               <span className="font-mono-tabular">N={instance?.n}</span>). Defaulting to{" "}
               <code className="font-mono-tabular">--data-binary @instance.json</code> to keep the

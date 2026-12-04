@@ -33,6 +33,15 @@ bool parseStrictInt(const std::string &text, int &outVal) {
     return true;
 }
 
+bool parseStrictDouble(const std::string &text, double &outVal) {
+    if (text.empty()) return false;
+    char *endPtr = nullptr;
+    const double parsed = std::strtod(text.c_str(), &endPtr);
+    if (endPtr == nullptr || *endPtr != '\0') return false;
+    outVal = parsed;
+    return true;
+}
+
 }
 
 Solution solveInstance(const Problem &problem,
@@ -288,9 +297,62 @@ int main(int argc, char *argv[]) {
             baseCfg.enableThreeRegret = false;
         } else if (a == "--no-twpx") {
             baseCfg.enablePartitionCrossover = false;
+        } else if (a == "--elite-pool-size" && i + 1 < argc) {
+            int val = 0;
+            if (!parseStrictInt(argv[++i], val)) {
+                std::cerr << "Error: Invalid integer for --elite-pool-size\n";
+                return 1;
+            }
+            baseCfg.elitePoolSize = std::clamp(val, 1, 200);
+        } else if (a == "--candidate-k" && i + 1 < argc) {
+            int val = 0;
+            if (!parseStrictInt(argv[++i], val)) {
+                std::cerr << "Error: Invalid integer for --candidate-k\n";
+                return 1;
+            }
+            baseCfg.candidateListSize = std::clamp(val, 4, 128);
+        } else if (a == "--initial-temp" && i + 1 < argc) {
+            double val = 0.0;
+            if (!parseStrictDouble(argv[++i], val)) {
+                std::cerr << "Error: Invalid number for --initial-temp\n";
+                return 1;
+            }
+            baseCfg.initialTemp = std::clamp(val, 1.0, 100000.0);
+        } else if (a == "--cooling-rate" && i + 1 < argc) {
+            double val = 0.0;
+            if (!parseStrictDouble(argv[++i], val)) {
+                std::cerr << "Error: Invalid number for --cooling-rate\n";
+                return 1;
+            }
+            baseCfg.coolingRate = std::clamp(val, 0.9, 0.99999);
+        } else if (a == "--min-destroy" && i + 1 < argc) {
+            double val = 0.0;
+            if (!parseStrictDouble(argv[++i], val)) {
+                std::cerr << "Error: Invalid number for --min-destroy\n";
+                return 1;
+            }
+            baseCfg.minDestroyRatio = std::clamp(val, 0.01, 0.5);
+        } else if (a == "--max-destroy" && i + 1 < argc) {
+            double val = 0.0;
+            if (!parseStrictDouble(argv[++i], val)) {
+                std::cerr << "Error: Invalid number for --max-destroy\n";
+                return 1;
+            }
+            baseCfg.maxDestroyRatio = std::clamp(val, 0.02, 0.6);
+        } else if (a == "--elite-restart-prob" && i + 1 < argc) {
+            double val = 0.0;
+            if (!parseStrictDouble(argv[++i], val)) {
+                std::cerr << "Error: Invalid number for --elite-restart-prob\n";
+                return 1;
+            }
+            baseCfg.eliteRestartProb = std::clamp(val, 0.0, 1.0);
         } else {
             args.push_back(a);
         }
+    }
+
+    if (baseCfg.minDestroyRatio > baseCfg.maxDestroyRatio) {
+        baseCfg.minDestroyRatio = baseCfg.maxDestroyRatio;
     }
 
     if (!args.empty() && args[0] == "--gen") {

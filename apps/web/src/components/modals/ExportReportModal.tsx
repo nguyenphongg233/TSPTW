@@ -111,6 +111,7 @@ export function ExportReportModal({ open, onClose }: ExportReportModalProps) {
   const activeJobId = useWorkbenchStore((s) => s.activeJobId);
   const replayIndex = useWorkbenchStore((s) => s.replayIndex);
   const uiMode = useWorkbenchStore((s) => s.uiMode);
+  const geoRouteGeometry = useWorkbenchStore((s) => s.geoRouteGeometry);
   const presetCatalog = useWorkbenchStore((s) => s.presetCatalog);
   const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
 
@@ -214,6 +215,7 @@ export function ExportReportModal({ open, onClose }: ExportReportModalProps) {
         bks: instance.bks,
         isAsymmetric: instance.isAsymmetric,
         coordinateSource: instance.coordinateSource,
+        geoMeta: instance.coordinateSource === "geo" ? (instance.geoMeta ?? null) : null,
       },
       solution: selectedSolution,
       solutionKind: effectiveMode,
@@ -233,7 +235,23 @@ export function ExportReportModal({ open, onClose }: ExportReportModalProps) {
             routeMode: presetMeta.routeMode,
             tightness: presetMeta.tightness,
           }
-        : undefined,
+        : instance.coordinateSource === "geo" && instance.geoMeta
+          ? {
+              routeMode: instance.geoMeta.routeMode,
+              tightness: null,
+            }
+          : undefined,
+      geo:
+        instance.coordinateSource === "geo"
+          ? {
+              distanceMetric: instance.geoMeta?.distanceMetric ?? "osrm",
+              startTimeSec: instance.geoMeta?.startTimeSec ?? 28800,
+              speedKmh: instance.geoMeta?.speedKmh ?? 30,
+              totalDistanceMeters: geoRouteGeometry?.distanceMeters ?? null,
+              stopNames: instance.geoMeta?.stopNames ?? {},
+              routeCoordinates: geoRouteGeometry?.geometry?.coordinates ?? null,
+            }
+          : null,
       uiMode,
     });
   }, [
@@ -250,6 +268,7 @@ export function ExportReportModal({ open, onClose }: ExportReportModalProps) {
     activeJobId,
     generatedAt,
     presetMeta,
+    geoRouteGeometry,
     uiMode,
   ]);
 
@@ -424,6 +443,37 @@ export function ExportReportModal({ open, onClose }: ExportReportModalProps) {
     mountPrintRoot();
     if (document.fonts?.ready) {
       await document.fonts.ready;
+    }
+    const printRoot = document.getElementById(PRINT_ROOT_ID);
+    if (printRoot) {
+      const htmlImgs = Array.from(printRoot.querySelectorAll("img"));
+      const svgImageHrefs = Array.from(printRoot.querySelectorAll("image"))
+        .map((el) => el.getAttribute("href") ?? el.getAttributeNS("http://www.w3.org/1999/xlink", "href"))
+        .filter((u): u is string => Boolean(u));
+      const uniqueHrefs = Array.from(new Set(svgImageHrefs));
+      if (htmlImgs.length > 0 || uniqueHrefs.length > 0) {
+        const waitHtml = htmlImgs.map((img) =>
+          img.complete
+            ? Promise.resolve()
+            : new Promise<void>((res) => {
+                img.addEventListener("load", () => res(), { once: true });
+                img.addEventListener("error", () => res(), { once: true });
+              }),
+        );
+        const waitSvg = uniqueHrefs.map(
+          (src) =>
+            new Promise<void>((res) => {
+              const loader = new window.Image();
+              loader.onload = () => res();
+              loader.onerror = () => res();
+              loader.src = src;
+            }),
+        );
+        await Promise.race([
+          Promise.all([...waitHtml, ...waitSvg]),
+          new Promise<void>((res) => window.setTimeout(res, 2500)),
+        ]);
+      }
     }
     await nextRaf();
     await nextRaf();

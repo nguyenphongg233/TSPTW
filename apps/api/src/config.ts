@@ -21,6 +21,8 @@ export interface ApiConfig {
   bodyLimitBytes: number;
   rateLimitMax: number;
   rateLimitWindowMs: number;
+  osrmBaseUrl: string;
+  osrmTimeoutMs: number;
 }
 
 function parseIntEnv(key: string, fallback: number): number {
@@ -48,6 +50,8 @@ export function loadApiConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
     bodyLimitBytes: parseIntEnv("BODY_LIMIT_BYTES", 16 * 1024 * 1024),
     rateLimitMax: parseIntEnv("RATE_LIMIT_MAX", 120),
     rateLimitWindowMs: parseIntEnv("RATE_LIMIT_WINDOW_MS", 60_000),
+    osrmBaseUrl: (process.env.OSRM_BASE_URL ?? "https://router.project-osrm.org").replace(/\/+$/, ""),
+    osrmTimeoutMs: parseIntEnv("OSRM_TIMEOUT_MS", 12000),
     ...overrides,
   };
 }

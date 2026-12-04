@@ -3,8 +3,15 @@
 import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Info, Lock, Search, Trash2, X } from "lucide-react";
-import type { CustomerWindow } from "@tsptw/shared";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { NO_TIME_WINDOW_INF, type CustomerWindow } from "@tsptw/shared";
 import { deriveGanttStops, type GanttStop } from "../../lib/gantt-schedule";
+import {
+  formatClockTime,
+  formatDurationCompact,
+  formatSignedDurationCompact,
+  parseClockTime,
+} from "../../lib/geo-time";
 import { getTerminology } from "../../lib/ui-labels";
 import {
   selectActiveSnapshot,
@@ -38,15 +45,31 @@ function formatSlack(slack: number): string {
   return "0";
 }
 
+function parseServiceDraft(raw: string): number | null {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return null;
+  if (trimmed.endsWith("m")) {
+    const mins = Number(trimmed.slice(0, -1).trim());
+    return Number.isFinite(mins) && mins >= 0 ? Math.round(mins * 60) : null;
+  }
+  if (trimmed.endsWith("s")) {
+    const secs = Number(trimmed.slice(0, -1).trim());
+    return Number.isFinite(secs) && secs >= 0 ? Math.round(secs) : null;
+  }
+  const num = Number(trimmed);
+  return Number.isFinite(num) && num >= 0 ? Math.round(num) : null;
+}
+
 function getSeverityIcon(severity: GanttStop["severity"]): string {
   if (severity === "violated") return "✕";
-  if (severity === "tight") return "⚠";
-  return "✓";
+  if (severity === "tight") return "▲";
+  return "";
 }
 
 export function StopsTable() {
   const instance = useWorkbenchStore((s) => s.instance);
   const status = useWorkbenchStore((s) => s.status);
+  const ignoreTimeWindows = useWorkbenchStore((s) => s.config.ignoreTimeWindows);
   const uiMode = useWorkbenchStore((s) => s.uiMode);
   const stopsFilter = useWorkbenchStore((s) => s.stopsFilter);
   const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
@@ -68,6 +91,9 @@ export function StopsTable() {
 
   const terms = useMemo(() => getTerminology(uiMode), [uiMode]);
   const isLocked = status === "running" || status === "queued";
+  const isGeo = instance?.coordinateSource === "geo";
+  const startTimeSec = instance?.geoMeta?.startTimeSec ?? 28800;
+  const stopNames = instance?.geoMeta?.stopNames;
 
   const ganttByCustomer = useMemo(() => {
     const map = new Map<number, GanttStop>();
@@ -93,18 +119,21 @@ export function StopsTable() {
 
   const filteredCustomers = useMemo(() => {
     if (!instance) return [];
-    const trimmed = jumpQuery.trim();
+    const trimmed = jumpQuery.trim().toLowerCase();
     return instance.customers.filter((c) => {
       if (stopsFilter !== "all") {
         const g = ganttByCustomer.get(c.id);
         if (!g || g.severity !== stopsFilter) return false;
       }
-      if (trimmed.length > 0 && !String(c.id).includes(trimmed)) {
-        return false;
+      if (trimmed.length > 0) {
+        const name = stopNames?.[c.id]?.toLowerCase() ?? "";
+        if (!String(c.id).includes(trimmed) && !name.includes(trimmed)) {
+          return false;
+        }
       }
       return true;
     });
-  }, [instance, jumpQuery, stopsFilter, ganttByCustomer]);
+  }, [instance, jumpQuery, stopsFilter, ganttByCustomer, stopNames]);
 
   const rowVirtualizer = useVirtualizer({
     count: filteredCustomers.length,
@@ -135,7 +164,19 @@ export function StopsTable() {
     if (isLocked) return;
     const currentVal = customer[field];
     setEditingCell({ customerId: customer.id, field });
-    setEditDraft(Number.isFinite(currentVal) ? String(currentVal) : "");
+    if (!Number.isFinite(currentVal)) {
+      setEditDraft("");
+      return;
+    }
+    if (isGeo) {
+      setEditDraft(
+        field === "s"
+          ? formatDurationCompact(currentVal)
+          : formatClockTime(currentVal, startTimeSec),
+      );
+      return;
+    }
+    setEditDraft(String(currentVal));
   };
 
   const commitEdit = () => {
@@ -147,6 +188,14 @@ export function StopsTable() {
     const trimmed = editDraft.trim();
     if (trimmed === "") {
       updateCustomerWindow(customerId, { [field]: Number.NaN });
+    } else if (isGeo) {
+      const parsed =
+        field === "s"
+          ? parseServiceDraft(trimmed)
+          : parseClockTime(trimmed, startTimeSec);
+      if (parsed !== null && Number.isFinite(parsed)) {
+        updateCustomerWindow(customerId, { [field]: Math.max(0, Math.round(parsed)) });
+      }
     } else {
       const parsed = Number(trimmed);
       if (Number.isFinite(parsed)) {
@@ -189,7 +238,7 @@ export function StopsTable() {
             onKeyDown={handleJumpKeyDown}
             placeholder="Jump to Stop # (/)"
             aria-label="Jump to Stop #"
-            className="font-mono-tabular w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-app)] py-1.5 pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-brand)] focus:outline-none"
+            className="font-mono-tabular w-full rounded-md border border-[var(--border-control)] bg-[var(--bg-app)] py-1.5 pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent-brand)] focus:outline-none"
           />
           {jumpQuery.length > 0 && (
             <button
@@ -220,11 +269,11 @@ export function StopsTable() {
                 className={`flex cursor-pointer items-center justify-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium transition-colors ${
                   active
                     ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 <span>{chip.label}</span>
-                <span className="font-mono-tabular text-[var(--text-secondary)]">({chip.count})</span>
+                <span className="font-mono-tabular text-[var(--text-secondary-on-subtle)]">({chip.count})</span>
               </button>
             );
           })}
@@ -234,6 +283,13 @@ export function StopsTable() {
           <div className="flex items-center gap-1.5 rounded-md bg-[var(--warning-soft-bg)] px-2 py-1 text-xs text-[var(--warning-soft-text)]">
             <Lock className="h-3.5 w-3.5 shrink-0" />
             <span>Editing paused while solving</span>
+          </div>
+        )}
+
+        {ignoreTimeWindows && (
+          <div className="flex items-center gap-1.5 rounded-md bg-[var(--accent-soft-bg)] px-2 py-1 text-xs text-[var(--accent-soft-text)]">
+            <Info className="h-3.5 w-3.5 shrink-0" />
+            <span>Pure TSP active (s = 0, e = 0, l = ∞)</span>
           </div>
         )}
 
@@ -258,8 +314,9 @@ export function StopsTable() {
         <div className="flex flex-1 flex-col items-center justify-center px-4 text-center text-[var(--text-muted)]">
           <p className="text-xs font-medium text-[var(--text-secondary)]">No stops loaded</p>
           <p className="mt-1 text-xs leading-relaxed">
-            Click on the 2D canvas to place the Depot and stops, load a preset, or use{" "}
-            <span className="font-medium text-[var(--text-primary)]">New 2D</span> in the top bar.
+            Click on the canvas to place the Depot and stops, load a preset, or use{" "}
+            <span className="font-medium text-[var(--text-primary)]">New 2D</span> /{" "}
+            <span className="font-medium text-[var(--text-primary)]">New Map</span> in the top bar.
           </p>
         </div>
       ) : (
@@ -295,18 +352,22 @@ export function StopsTable() {
                   : "hover:bg-[var(--bg-subtle)]"
             }`}
           >
-            <span className="font-mono-tabular inline-flex h-5 w-6 items-center justify-center rounded bg-[var(--accent-soft-bg)] text-xs font-semibold text-[var(--accent-soft-text)]">
+            <span className="font-mono-tabular inline-flex h-5 w-6 items-center justify-center rounded bg-[var(--geo-depot-fill)] text-xs font-semibold text-[var(--geo-depot-text)]">
               0
             </span>
-            <span className="col-span-2 truncate font-medium text-[var(--text-primary)]">
-              Depot
-              {depotCoord && instance.coordinateSource === "explicit" && (
-                <span className="font-mono-tabular ml-1 text-xs font-normal text-[var(--text-muted)]">
-                  ({Math.round(depotCoord.x)},{Math.round(depotCoord.y)})
-                </span>
-              )}
+            <Tooltip content={stopNames?.[0] ?? "Depot"} placement="left">
+              <span className="col-span-2 truncate font-medium text-[var(--text-primary)]">
+                {stopNames?.[0] ?? "Depot"}
+                {depotCoord && instance.coordinateSource === "explicit" && (
+                  <span className="font-mono-tabular ml-1 text-xs font-normal text-[var(--text-muted)]">
+                    ({Math.round(depotCoord.x)},{Math.round(depotCoord.y)})
+                  </span>
+                )}
+              </span>
+            </Tooltip>
+            <span className="font-mono-tabular text-right text-[var(--text-muted)]">
+              {isGeo ? formatClockTime(0, startTimeSec) : "t=0"}
             </span>
-            <span className="font-mono-tabular text-right text-[var(--text-muted)]">t=0</span>
             <span className="font-mono-tabular text-right text-[var(--text-muted)]">—</span>
             <span />
           </div>
@@ -336,22 +397,33 @@ export function StopsTable() {
 
                 const slackColorClass =
                   gantt?.severity === "violated"
-                    ? "text-[var(--danger-soft-text)]"
+                    ? "font-semibold text-[var(--danger-soft-text)]"
                     : gantt?.severity === "tight"
-                      ? "text-[var(--warning-soft-text)]"
+                      ? "font-medium text-[var(--warning-soft-text)]"
                       : gantt?.severity === "feasible"
-                        ? "text-[var(--success-soft-text)]"
-                        : "text-[var(--text-muted)]";
+                        ? "font-normal text-[var(--text-secondary-on-subtle)]"
+                        : "font-normal text-[var(--text-muted)]";
 
                 const renderEditableCell = (field: EditableField, label: string) => {
                   const isEditing =
                     editingCell?.customerId === customer.id && editingCell.field === field;
                   const value = customer[field];
+                  const isUnboundedL = field === "l" && value >= NO_TIME_WINDOW_INF;
+                  const displayValue = !Number.isFinite(value)
+                    ? "—"
+                    : isUnboundedL
+                      ? "∞"
+                      : isGeo
+                        ? field === "s"
+                          ? formatDurationCompact(value)
+                          : formatClockTime(value, startTimeSec)
+                        : String(value);
+                  const cellLocked = isLocked || ignoreTimeWindows;
 
-                  if (isEditing) {
+                  if (isEditing && !cellLocked) {
                     return (
                       <input
-                        type="number"
+                        type={isGeo ? "text" : "number"}
                         autoFocus
                         value={editDraft}
                         aria-label={`Stop ${customer.id} ${label}`}
@@ -368,17 +440,25 @@ export function StopsTable() {
                   return (
                     <button
                       type="button"
-                      disabled={isLocked}
+                      disabled={cellLocked}
                       onClick={(e) => {
                         e.stopPropagation();
                         beginEdit(customer, field);
                       }}
                       title={
                         validationError ??
-                        (isLocked ? "Editing paused while solving" : `Click to edit ${label}`)
+                        (ignoreTimeWindows
+                          ? "Disable No Time Windows in Config to edit windows"
+                          : isLocked
+                            ? "Editing paused while solving"
+                            : isGeo && field === "s"
+                              ? "Click to edit service time (e.g. 5m or 120s)"
+                              : isGeo
+                                ? `Click to edit ${label} (HH:MM)`
+                                : `Click to edit ${label}`)
                       }
                       className={`font-mono-tabular w-full truncate rounded px-1 py-0.5 text-right text-[13px] transition-colors ${
-                        isLocked
+                        cellLocked
                           ? "cursor-default text-[var(--text-secondary)]"
                           : "cursor-text hover:bg-[var(--bg-subtle)]"
                       } ${
@@ -387,10 +467,12 @@ export function StopsTable() {
                           : "text-[var(--text-primary)]"
                       }`}
                     >
-                      {Number.isFinite(value) ? value : "—"}
+                      {displayValue}
                     </button>
                   );
                 };
+
+                const stopName = stopNames?.[customer.id];
 
                 return (
                   <div
@@ -406,7 +488,7 @@ export function StopsTable() {
                     onMouseEnter={() => setHoveredCustomerId(customer.id)}
                     onMouseLeave={() => setHoveredCustomerId(null)}
                     onClick={() => setSelectedCustomerId(customer.id, true)}
-                    title={validationError ?? undefined}
+                    title={validationError ?? (stopName ? `#${customer.id} · ${stopName}` : undefined)}
                     className={`group grid cursor-pointer grid-cols-[32px_62px_62px_42px_minmax(74px,1fr)_24px] items-center gap-1 border-b border-[var(--border-subtle)] px-2.5 text-[13px] transition-colors ${
                       isSelected
                         ? "bg-[var(--accent-soft-bg)]"
@@ -415,7 +497,10 @@ export function StopsTable() {
                           : "hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
-                    <span className="font-mono-tabular text-[13px] font-medium text-[var(--text-secondary)]">
+                    <span
+                      title={stopName ? `#${customer.id} · ${stopName}` : `#${customer.id}`}
+                      className="font-mono-tabular text-[13px] font-medium text-[var(--text-secondary)]"
+                    >
                       {customer.id}
                     </span>
 
@@ -426,15 +511,27 @@ export function StopsTable() {
                     <span
                       title={
                         gantt
-                          ? `Finish ${gantt.finishTime} / ${terms.latest} ${gantt.latest} (${terms.waiting} ${gantt.waitingTime})`
+                          ? gantt.latest >= NO_TIME_WINDOW_INF
+                            ? `Finish ${isGeo ? formatClockTime(gantt.finishTime, startTimeSec) : gantt.finishTime} / ${terms.latest} ∞`
+                            : isGeo
+                              ? `Finish ${formatClockTime(gantt.finishTime, startTimeSec)} / ${terms.latest} ${formatClockTime(gantt.latest, startTimeSec)} (${terms.waiting} ${formatDurationCompact(gantt.waitingTime)})`
+                              : `Finish ${gantt.finishTime} / ${terms.latest} ${gantt.latest} (${terms.waiting} ${gantt.waitingTime})`
                           : `Run solver to inspect ${terms.slack.toLowerCase()}`
                       }
-                      className={`font-mono-tabular inline-flex items-center justify-end gap-1 truncate text-right text-[13px] font-medium ${slackColorClass}`}
+                      className={`font-mono-tabular inline-flex items-center justify-end gap-1 truncate text-right text-[13px] ${slackColorClass}`}
                     >
                       {gantt ? (
                         <>
-                          <span aria-hidden="true">{getSeverityIcon(gantt.severity)}</span>
-                          <span>{formatSlack(gantt.slackToLatest)}</span>
+                          {getSeverityIcon(gantt.severity) && (
+                            <span aria-hidden="true">{getSeverityIcon(gantt.severity)}</span>
+                          )}
+                          <span>
+                            {gantt.latest >= NO_TIME_WINDOW_INF
+                              ? "∞"
+                              : isGeo
+                                ? formatSignedDurationCompact(gantt.slackToLatest)
+                                : formatSlack(gantt.slackToLatest)}
+                          </span>
                         </>
                       ) : (
                         "—"

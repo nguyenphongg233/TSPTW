@@ -16,15 +16,17 @@
   --bg-workbench: #FFFFFF;
   --bg-elevated: #F1F5F9;
 
-  /* Strictly two border strengths + accent active border + softer row separator */
+  /* Strictly two border strengths + control border (>=3:1) + accent active border + softer row separator */
   --border-subtle: #E2E8F0;
   --border-strong: #CBD5E1;
+  --border-control: #848EA0;
   --border-accent: rgba(5, 150, 105, 0.35);
   --border-row: rgba(226, 232, 240, 0.6);
 
   /* Ink hierarchy (never pure #000; WCAG AA >= 4.5:1 on white, #F8FAFC & #F1F5F9) */
   --text-primary: #1E293B;
   --text-secondary: #5B6B82;
+  --text-secondary-on-subtle: #475569;
   --text-tertiary: #94A3B8;
   --text-muted: #5B6B82;
 
@@ -76,17 +78,58 @@
   /* Visualization & Light code theme */
   --depot-fill: #0F172A;
   --depot-ring: #FFFFFF;
+  --geo-depot-fill: #0F172A;
+  --geo-depot-text: #F8FAFC;
+  --geo-depot-ring: #FFFFFF;
+  --node-ok: #4338CA;
+  --route: #475569;
+  --route-solid: #4338CA;
+  --route-gradient-start: #818CF8;
+  --route-gradient-end: #312E81;
+  --route-estimate: #64748B;
+  --diff-added-line: #3B82F6;
+  --diff-removed-line: #FB7185;
   --gantt-rail: #CBD5E1;
-  --gantt-wait: #F59E0B;
-  --gantt-service: #10B981;
-  --gantt-overflow: #F43F5E;
+  --gantt-wait: #D97706;
+  --gantt-service: #059669;
+  --gantt-overflow: #E11D48;
   --floating-surface: rgba(255, 255, 255, 0.92);
+
+  /* Map overlay, pin, and route tokens */
+  --map-overlay-bg: rgba(255, 255, 255, 0.92);
+  --map-overlay-border: #E2E8F0;
+  --map-overlay-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.08);
+  --pin-fill: #FCFDFF;
+  --pin-fill-warn: #FFFBEB;
+  --pin-fill-bad: #FFF1F2;
+  --pin-digit: #0F172A;
+  --pin-digit-neutral: #1E293B;
+  --pin-ring-neutral: #64748B;
+  --pin-ring-ok: #4338CA;
+  --pin-ring-warn: #D97706;
+  --pin-ring-bad: #E11D48;
+  --pin-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+  --route-casing: #FFFFFF;
+  --tooltip-bg: #1E293B;
+  --tooltip-text: #F8FAFC;
+  --tooltip-border: rgba(255, 255, 255, 0.08);
+
+  /* Operator & chart palette (cool for Destroy 1..4, violet for Repair 5..7; zero emerald/amber/rose) */
+  --series-1: #2563EB;
+  --series-2: #0284C7;
+  --series-3: #0D9488;
+  --series-4: #4F46E5;
+  --series-5: #7C3AED;
+  --series-6: #9333EA;
+  --series-7: #C026D3;
+  --series-muted: #CBD5E1;
+  --chart-grid: rgba(148, 163, 184, 0.15);
 
   --code-bg: #F1F5F9;
   --code-header: #F8FAFC;
   --code-border: #E2E8F0;
   --code-text: #334155;
-  --code-muted: #5B6B82;
+  --code-muted: #475569;
   --code-key: #1E293B;
   --code-string: #047857;
   --code-number: #B45309;
@@ -108,24 +151,26 @@
 
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.14);
+  --border-control: rgba(255, 255, 255, 0.36);
   --border-accent: rgba(52, 211, 153, 0.38);
   --border-row: rgba(255, 255, 255, 0.06);
 
   --text-primary: #E2E8F0;
   --text-secondary: #94A3B8;
+  --text-secondary-on-subtle: #94A3B8;
   --text-tertiary: #64748B;
   --text-muted: #94A3B8;
 
   --accent: #34D399;
   --accent-brand: #34D399;
   --accent-brand-hover: #10B981;
-  --accent-solid: #059669;
-  --accent-solid-hover: #10B981;
+  --accent-solid: #047857;
+  --accent-solid-hover: #065F46;
   --accent-soft-bg: rgba(16, 185, 129, 0.13);
   --accent-soft-text: #6EE7B7;
-  --cta-primary: #059669;
-  --cta-primary-hover: #10B981;
-  --cta-primary-text: #F8FAFC;
+  --cta-primary: #047857;
+  --cta-primary-hover: #065F46;
+  --cta-primary-text: #FFFFFF;
 
   --success: #34D399;
   --success-soft-bg: rgba(16, 185, 129, 0.14);
@@ -159,11 +204,50 @@
 
   --depot-fill: #E2E8F0;
   --depot-ring: #0E1523;
+  --geo-depot-fill: #0F172A;
+  --geo-depot-text: #F8FAFC;
+  --geo-depot-ring: #FFFFFF;
+  --node-ok: #818CF8;
+  --route: #94A3B8;
+  --route-solid: #4338CA;
+  --route-gradient-start: #818CF8;
+  --route-gradient-end: #312E81;
+  --route-estimate: #64748B;
+  --diff-added-line: #3B82F6;
+  --diff-removed-line: #FB7185;
   --gantt-rail: #475569;
   --gantt-wait: #F59E0B;
   --gantt-service: #10B981;
   --gantt-overflow: #F43F5E;
   --floating-surface: rgba(17, 24, 39, 0.88);
+
+  --map-overlay-bg: rgba(17, 24, 39, 0.88);
+  --map-overlay-border: rgba(255, 255, 255, 0.10);
+  --map-overlay-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 12px rgba(0, 0, 0, 0.34);
+  --pin-fill: #FCFDFF;
+  --pin-fill-warn: #FFFBEB;
+  --pin-fill-bad: #FFF1F2;
+  --pin-digit: #0F172A;
+  --pin-digit-neutral: #1E293B;
+  --pin-ring-neutral: #64748B;
+  --pin-ring-ok: #4338CA;
+  --pin-ring-warn: #D97706;
+  --pin-ring-bad: #E11D48;
+  --pin-shadow: 0 1px 2px rgba(15, 23, 42, 0.35);
+  --route-casing: #FFFFFF;
+  --tooltip-bg: #1E293B;
+  --tooltip-text: #E2E8F0;
+  --tooltip-border: rgba(255, 255, 255, 0.12);
+
+  --series-1: #60A5FA;
+  --series-2: #38BDF8;
+  --series-3: #2DD4BF;
+  --series-4: #818CF8;
+  --series-5: #A78BFA;
+  --series-6: #C084FC;
+  --series-7: #E879F9;
+  --series-muted: #475569;
+  --chart-grid: rgba(148, 163, 184, 0.15);
 
   --code-bg: #0F172A;
   --code-header: #162032;
@@ -239,6 +323,11 @@ body {
 
 input[type="range"] {
   accent-color: var(--accent);
+}
+
+*:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
 }
 
 *:focus-visible {

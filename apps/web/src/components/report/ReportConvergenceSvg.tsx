@@ -1,4 +1,5 @@
 import React from "react";
+import { formatDurationCompact } from "@/lib/geo-time";
 import { fmtDurationMs, fmtInt } from "@/lib/report/reportFormat";
 import { hasConvergenceCurve, type ReportConvergenceSvgProps } from "./reportTokens";
 
@@ -301,12 +302,15 @@ export function ReportConvergenceSvg({
   };
   const occupiedBoxes: Box2D[] = [];
 
+  const formatObjectiveVal = (val: number): string =>
+    model.geo ? formatDurationCompact(val) : fmtInt(val);
+
   // Reference line & right-aligned label
   const refInfo =
     showReference && model.quality.referenceValue !== null
       ? (() => {
           const ry = yOf(model.quality.referenceValue);
-          const text = `${model.quality.referenceLabel}: ${fmtInt(model.quality.referenceValue)}`;
+          const text = `${model.quality.referenceLabel}: ${formatObjectiveVal(model.quality.referenceValue)}`;
           const estW = text.length * 5.75 + 6;
           const placeAbove = ry - 14 >= labelBounds.y1;
           const textY = placeAbove ? ry - 4 : Math.min(labelBounds.y2 - 2, ry + 11);
@@ -341,8 +345,8 @@ export function ReportConvergenceSvg({
 
   const milestonesClose = ffPos !== null && Math.abs(bestPos.x - ffPos.x) <= 130;
 
-  const ffLabelText = ff ? `First feasible: ${fmtInt(ff.travelCost)}` : null;
-  const bestLabelText = `Best: ${fmtInt(best.travelCost)} (${fmtDurationMs(best.elapsedMs)})`;
+  const ffLabelText = ff ? `First feasible: ${formatObjectiveVal(ff.travelCost)}` : null;
+  const bestLabelText = `Best: ${formatObjectiveVal(best.travelCost)} (${fmtDurationMs(best.elapsedMs)})`;
 
   const ffPlaced =
     ffPos && ffLabelText
@@ -431,7 +435,7 @@ export function ReportConvergenceSvg({
               fontSize={10}
               fill="var(--rpt-label)"
             >
-              {fmtInt(tv)}
+              {formatObjectiveVal(tv)}
             </text>
           </g>
         );

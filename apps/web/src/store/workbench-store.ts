@@ -1,13 +1,17 @@
 import { create } from "zustand";
 import {
+  NO_TIME_WINDOW_INF,
   SolverConfigSchema,
   type BestSolutionEvent,
   type Coordinate2D,
   type CoordinateSource,
   type CustomerWindow,
+  type GeoPresetSummary,
+  type GeoRouteResponse,
   type InitEvent,
   type JobStatus,
   type PresetCatalogResponse,
+  type RoutingMeta,
   type SolverConfig,
   type SummaryEvent,
   type TelemetryEvent,
@@ -24,6 +28,18 @@ export type StopsFilterMode = "all" | "tight" | "violated";
 export type UiMode = "simple" | "advanced";
 export type AppNavView = "studio" | "schedule" | "analytics" | "benchmarks" | "history" | "api";
 
+export interface GeoInstanceMeta {
+  startTimeSec: number;
+  distanceMetric: "osrm" | "haversine";
+  speedKmh: number;
+  circuity: number;
+  routeMode: "open" | "closed";
+  city?: string;
+  center?: [number, number];
+  zoom?: number;
+  stopNames?: Record<number, string>;
+}
+
 export interface LoadedInstance {
   label: string;
   n: number;
@@ -35,6 +51,7 @@ export interface LoadedInstance {
   isAsymmetric?: boolean;
   rawInp?: string;
   dirty?: boolean;
+  geoMeta?: GeoInstanceMeta;
 }
 
 export interface StreamBatchPayload {
@@ -57,12 +74,17 @@ export interface WorkbenchState {
   centerView: CenterViewMode;
   rightTab: RightTabMode;
   presetCatalog: PresetCatalogResponse | null;
+  geoPresets: GeoPresetSummary[];
   onboardingBanner: string | null;
   toastMessage: { kind: "info" | "amber" | "error"; text: string } | null;
 
   instance: LoadedInstance | null;
+  savedCustomersBeforeRelax: CustomerWindow[] | null;
   hasValidationErrors: boolean;
   config: SolverConfig;
+  configFieldErrors: Record<string, string>;
+  focusedConfigParam: string | null;
+  focusRequestNonce: number;
 
   activeJobId: string | null;
   status: WorkbenchStatus;
@@ -72,6 +94,8 @@ export interface WorkbenchState {
   summary: SummaryEvent | null;
   replayIndex: number;
   showEdgeDiff: boolean;
+  geoRouteGeometry: (GeoRouteResponse & { seq: number }) | null;
+  routingMeta: RoutingMeta | null;
 
   hoveredCustomerId: number | null;
   selectedCustomerId: number | null;
@@ -90,26 +114,36 @@ export interface WorkbenchState {
   setCenterView: (view: CenterViewMode) => void;
   setRightTab: (tab: RightTabMode) => void;
   setPresetCatalog: (catalog: PresetCatalogResponse) => void;
+  setGeoPresets: (presets: GeoPresetSummary[]) => void;
   dismissOnboardingBanner: () => void;
   setToast: (toast: WorkbenchState["toastMessage"]) => void;
 
   setInstance: (instance: LoadedInstance | null, onboardingBanner?: string | null) => void;
+  updateGeoMeta: (patch: Partial<GeoInstanceMeta>) => void;
   updateCustomerWindow: (id: number, patch: Partial<Pick<CustomerWindow, "e" | "l" | "s">>) => void;
   updateNodeCoord: (id: number, x: number, y: number) => void;
   addExplicitNode: (x: number, y: number) => void;
+  addGeoNode: (lng: number, lat: number, name?: string) => void;
+  createBlankGeoCanvas: (city?: "hanoi" | "hcmc") => void;
   deleteCustomer: (id: number) => void;
   clearToEmptyCanvas: () => void;
   setHasValidationErrors: (hasErrors: boolean) => void;
 
   updateConfig: (patch: Partial<SolverConfig>) => void;
   resetConfig: () => void;
+  setConfigFieldError: (key: string, error: string | null) => void;
+  clearConfigFieldErrors: () => void;
+  requestFocusConfigParam: (paramKey: string) => void;
+  clearFocusedConfigParam: () => void;
 
   startJobSession: (params: {
     jobId: string;
     status: WorkbenchStatus;
     coords?: Coordinate2D[];
     coordinateSource?: CoordinateSource;
+    routingMeta?: RoutingMeta | null;
   }) => void;
+  setGeoRouteGeometry: (geom: (GeoRouteResponse & { seq: number }) | null) => void;
   applyStreamBatch: (batch: StreamBatchPayload) => void;
   setConnectionState: (state: ConnectionState) => void;
   setLastError: (err: ApiError | { code: string; message: string; status?: number } | null) => void;
@@ -139,6 +173,10 @@ function computeValidationErrorFlag(customers: CustomerWindow[]): boolean {
   return false;
 }
 
+function relaxCustomerWindows(customers: CustomerWindow[]): CustomerWindow[] {
+  return customers.map((c) => ({ ...c, e: 0, s: 0, l: NO_TIME_WINDOW_INF }));
+}
+
 export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   theme: "light",
   uiMode: "simple",
@@ -150,12 +188,17 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   centerView: "split",
   rightTab: "convergence",
   presetCatalog: null,
+  geoPresets: [],
   onboardingBanner: null,
   toastMessage: null,
 
   instance: null,
+  savedCustomersBeforeRelax: null,
   hasValidationErrors: false,
   config: DEFAULT_SOLVER_CONFIG,
+  configFieldErrors: {},
+  focusedConfigParam: null,
+  focusRequestNonce: 0,
 
   activeJobId: null,
   status: "idle",
@@ -165,6 +208,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   summary: null,
   replayIndex: -1,
   showEdgeDiff: true,
+  geoRouteGeometry: null,
+  routingMeta: null,
 
   hoveredCustomerId: null,
   selectedCustomerId: null,
@@ -206,26 +251,61 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   setCenterView: (centerView) => set({ centerView }),
   setRightTab: (rightTab) => set({ rightTab }),
   setPresetCatalog: (presetCatalog) => set({ presetCatalog }),
+  setGeoPresets: (geoPresets) => set({ geoPresets }),
   dismissOnboardingBanner: () => set({ onboardingBanner: null }),
   setToast: (toastMessage) => set({ toastMessage }),
 
   setInstance: (instance, onboardingBanner) =>
-    set((state) => ({
-      instance,
-      workspaceTab: "map",
-      hasValidationErrors: instance ? computeValidationErrorFlag(instance.customers) : false,
-      activeJobId: null,
-      status: "idle",
-      initEvent: null,
-      snapshots: [],
-      telemetry: [],
-      summary: null,
-      replayIndex: -1,
-      hoveredCustomerId: null,
-      selectedCustomerId: null,
-      lastError: null,
-      onboardingBanner: onboardingBanner !== undefined ? onboardingBanner : state.onboardingBanner,
-    })),
+    set((state) => {
+      const relaxTW = state.config.ignoreTimeWindows;
+      const savedCustomersBeforeRelax =
+        instance && relaxTW ? instance.customers : null;
+      const nextInstance =
+        instance && relaxTW
+          ? { ...instance, customers: relaxCustomerWindows(instance.customers) }
+          : instance;
+      return {
+        instance: nextInstance,
+        savedCustomersBeforeRelax,
+        workspaceTab: "map",
+        hasValidationErrors: nextInstance
+          ? computeValidationErrorFlag(nextInstance.customers)
+          : false,
+        activeJobId: null,
+        status: "idle",
+        initEvent: null,
+        snapshots: [],
+        telemetry: [],
+        summary: null,
+        replayIndex: -1,
+        hoveredCustomerId: null,
+        selectedCustomerId: null,
+        lastError: null,
+        geoRouteGeometry: null,
+        routingMeta: null,
+        onboardingBanner: onboardingBanner !== undefined ? onboardingBanner : state.onboardingBanner,
+      };
+    }),
+
+  updateGeoMeta: (patch) =>
+    set((state) => {
+      if (!state.instance || state.instance.coordinateSource !== "geo") return state;
+      const base: GeoInstanceMeta = state.instance.geoMeta ?? {
+        startTimeSec: 28800,
+        distanceMetric: "osrm",
+        speedKmh: 30,
+        circuity: 1.3,
+        routeMode: "closed",
+      };
+      return {
+        instance: {
+          ...state.instance,
+          geoMeta: { ...base, ...patch },
+          dirty: true,
+        },
+        geoRouteGeometry: null,
+      };
+    }),
 
   updateCustomerWindow: (id, patch) =>
     set((state) => {
@@ -247,9 +327,22 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
 
   updateNodeCoord: (id, x, y) =>
     set((state) => {
-      if (!state.instance || state.instance.coordinateSource !== "explicit") return state;
+      if (
+        !state.instance ||
+        (state.instance.coordinateSource !== "explicit" &&
+          state.instance.coordinateSource !== "geo")
+      ) {
+        return state;
+      }
+      const precision = state.instance.coordinateSource === "geo" ? 100_000 : 100;
       const coords = state.instance.coords.map((pt) =>
-        pt.id === id ? { ...pt, x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 } : pt,
+        pt.id === id
+          ? {
+              ...pt,
+              x: Math.round(x * precision) / precision,
+              y: Math.round(y * precision) / precision,
+            }
+          : pt,
       );
       return {
         instance: {
@@ -259,7 +352,125 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
           rawInp: undefined,
           dirty: true,
         },
+        geoRouteGeometry: null,
       };
+    }),
+
+  addGeoNode: (lng, lat, name) =>
+    set((state) => {
+      const rx = Math.round(lng * 100_000) / 100_000;
+      const ry = Math.round(lat * 100_000) / 100_000;
+      if (!state.instance || state.instance.coordinateSource !== "geo") {
+        return {
+          instance: {
+            label: "custom_geo_map",
+            n: 0,
+            customers: [],
+            coords: [{ id: 0, x: rx, y: ry }],
+            coordinateSource: "geo",
+            dirty: true,
+            geoMeta: {
+              startTimeSec: 28800,
+              distanceMetric: "osrm",
+              speedKmh: 30,
+              circuity: 1.3,
+              routeMode: "closed",
+              center: [rx, ry],
+              zoom: 12.2,
+              stopNames: { 0: name ?? "Depot #0" },
+            },
+          },
+          hasValidationErrors: false,
+          geoRouteGeometry: null,
+          routingMeta: null,
+        };
+      }
+
+      const prevMeta = state.instance.geoMeta ?? {
+        startTimeSec: 28800,
+        distanceMetric: "osrm" as const,
+        speedKmh: 30,
+        circuity: 1.3,
+        routeMode: "closed" as const,
+      };
+      const hasTrailingSink =
+        prevMeta.routeMode === "closed" &&
+        state.instance.customers.length > 0 &&
+        state.instance.customers[state.instance.customers.length - 1]?.s === 0 &&
+        !prevMeta.stopNames?.[state.instance.customers[state.instance.customers.length - 1]!.id];
+
+      const realCustomers = hasTrailingSink
+        ? state.instance.customers.slice(0, -1)
+        : state.instance.customers;
+      const realIds = new Set([0, ...realCustomers.map((c) => c.id)]);
+      const realCoords = state.instance.coords.filter((pt) => realIds.has(pt.id));
+
+      if (realCustomers.length >= 999) return state;
+      const nextId = realCustomers.length + 1;
+      const newCustomer: CustomerWindow = state.config.ignoreTimeWindows
+        ? { id: nextId, e: 0, l: NO_TIME_WINDOW_INF, s: 0 }
+        : { id: nextId, e: 0, l: 32400, s: 300 };
+      const customers = [...realCustomers, newCustomer];
+      const coords = [...realCoords, { id: nextId, x: rx, y: ry }];
+      const stopNames = {
+        ...(prevMeta.stopNames ?? {}),
+        [nextId]: name ?? `Stop #${nextId}`,
+      };
+      return {
+        instance: {
+          ...state.instance,
+          n: nextId,
+          customers,
+          coords,
+          presetRef: undefined,
+          rawInp: undefined,
+          dirty: true,
+          geoMeta: {
+            ...prevMeta,
+            stopNames,
+          },
+        },
+        hasValidationErrors: computeValidationErrorFlag(customers),
+        geoRouteGeometry: null,
+      };
+    }),
+
+  createBlankGeoCanvas: (city = "hanoi") =>
+    set({
+      instance: {
+        label: city === "hcmc" ? "custom_hcmc_map" : "custom_hanoi_map",
+        n: 0,
+        customers: [],
+        coords: [],
+        coordinateSource: "geo",
+        dirty: true,
+        geoMeta: {
+          startTimeSec: 28800,
+          distanceMetric: "osrm",
+          speedKmh: 30,
+          circuity: 1.3,
+          routeMode: "closed",
+          city: city === "hcmc" ? "TP. Hồ Chí Minh" : "Hà Nội",
+          center: city === "hcmc" ? [106.7009, 10.7769] : [105.8342, 21.0278],
+          zoom: 12.2,
+          stopNames: {},
+        },
+      },
+      workspaceTab: "map",
+      hasValidationErrors: false,
+      activeJobId: null,
+      status: "idle",
+      initEvent: null,
+      snapshots: [],
+      telemetry: [],
+      summary: null,
+      replayIndex: -1,
+      hoveredCustomerId: null,
+      selectedCustomerId: null,
+      lastError: null,
+      geoRouteGeometry: null,
+      routingMeta: null,
+      onboardingBanner: null,
     }),
 
   addExplicitNode: (x, y) =>
@@ -286,12 +497,14 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
       const nextId = state.instance.n + 1;
       const depot = state.instance.coords[0] ?? { id: 0, x: 500, y: 500 };
       const dist = Math.round(Math.hypot(rx - depot.x, ry - depot.y));
-      const newCustomer: CustomerWindow = {
-        id: nextId,
-        e: Math.max(0, dist),
-        l: Math.max(dist + 300, 1000),
-        s: 10,
-      };
+      const newCustomer: CustomerWindow = state.config.ignoreTimeWindows
+        ? { id: nextId, e: 0, l: NO_TIME_WINDOW_INF, s: 0 }
+        : {
+            id: nextId,
+            e: Math.max(0, dist),
+            l: Math.max(dist + 300, 1000),
+            s: 10,
+          };
       const customers = [...state.instance.customers, newCustomer];
       const coords = [...state.instance.coords, { id: nextId, x: rx, y: ry }];
       return {
@@ -339,6 +552,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   clearToEmptyCanvas: () =>
     set({
       instance: null,
+      savedCustomersBeforeRelax: null,
       hasValidationErrors: false,
       activeJobId: null,
       status: "idle",
@@ -356,13 +570,88 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   setHasValidationErrors: (hasValidationErrors) => set({ hasValidationErrors }),
 
   updateConfig: (patch) =>
+    set((state) => {
+      const nextErrors = { ...state.configFieldErrors };
+      for (const k of Object.keys(patch)) {
+        delete nextErrors[k];
+      }
+      const nextConfig = { ...state.config, ...patch };
+      const prevRelax = state.config.ignoreTimeWindows;
+      const nextRelax = nextConfig.ignoreTimeWindows;
+
+      let nextInstance = state.instance;
+      let nextSaved = state.savedCustomersBeforeRelax;
+      let nextHasValErr = state.hasValidationErrors;
+
+      if (!prevRelax && nextRelax && state.instance) {
+        nextSaved = state.instance.customers;
+        const relaxed = relaxCustomerWindows(state.instance.customers);
+        nextInstance = { ...state.instance, customers: relaxed };
+        nextHasValErr = false;
+      } else if (prevRelax && !nextRelax && state.instance) {
+        if (nextSaved && nextSaved.length === state.instance.customers.length) {
+          nextInstance = { ...state.instance, customers: nextSaved };
+          nextHasValErr = computeValidationErrorFlag(nextSaved);
+        }
+        nextSaved = null;
+      }
+
+      return {
+        config: nextConfig,
+        configFieldErrors: nextErrors,
+        instance: nextInstance,
+        savedCustomersBeforeRelax: nextSaved,
+        hasValidationErrors: nextHasValErr,
+      };
+    }),
+
+  resetConfig: () =>
+    set((state) => {
+      let nextInstance = state.instance;
+      let nextHasValErr = state.hasValidationErrors;
+      if (
+        state.config.ignoreTimeWindows &&
+        state.instance &&
+        state.savedCustomersBeforeRelax &&
+        state.savedCustomersBeforeRelax.length === state.instance.customers.length
+      ) {
+        nextInstance = { ...state.instance, customers: state.savedCustomersBeforeRelax };
+        nextHasValErr = computeValidationErrorFlag(state.savedCustomersBeforeRelax);
+      }
+      return {
+        config: DEFAULT_SOLVER_CONFIG,
+        configFieldErrors: {},
+        instance: nextInstance,
+        savedCustomersBeforeRelax: null,
+        hasValidationErrors: nextHasValErr,
+      };
+    }),
+
+  setConfigFieldError: (key, error) =>
+    set((state) => {
+      const next = { ...state.configFieldErrors };
+      if (error) {
+        next[key] = error;
+      } else {
+        delete next[key];
+      }
+      return { configFieldErrors: next };
+    }),
+
+  clearConfigFieldErrors: () => set({ configFieldErrors: {} }),
+
+  requestFocusConfigParam: (paramKey) =>
     set((state) => ({
-      config: { ...state.config, ...patch },
+      activeNav: "studio",
+      workspaceTab: "map",
+      leftTab: "config",
+      focusedConfigParam: paramKey,
+      focusRequestNonce: state.focusRequestNonce + 1,
     })),
 
-  resetConfig: () => set({ config: DEFAULT_SOLVER_CONFIG }),
+  clearFocusedConfigParam: () => set({ focusedConfigParam: null }),
 
-  startJobSession: ({ jobId, status, coords, coordinateSource }) =>
+  startJobSession: ({ jobId, status, coords, coordinateSource, routingMeta }) =>
     set((state) => ({
       activeJobId: jobId,
       status,
@@ -372,6 +661,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
       summary: null,
       replayIndex: -1,
       lastError: null,
+      geoRouteGeometry: null,
+      routingMeta: routingMeta !== undefined ? routingMeta : state.routingMeta,
       instance:
         state.instance && coords
           ? {
@@ -381,6 +672,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
             }
           : state.instance,
     })),
+  setGeoRouteGeometry: (geoRouteGeometry) => set({ geoRouteGeometry }),
 
   applyStreamBatch: (batch) =>
     set((state) => {

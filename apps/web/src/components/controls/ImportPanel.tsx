@@ -8,6 +8,7 @@ import {
   type Coordinate2D,
   type CustomerWindow,
 } from "@tsptw/shared";
+import { parseClockTime } from "@/lib/geo-time";
 import { useWorkbenchStore, type LoadedInstance } from "../../store/workbench-store";
 
 type ParsePreviewResult =
@@ -52,6 +53,219 @@ function parseCsvInstance(content: string, label: string): ParsePreviewResult {
   const dataLines = rawLines.slice(startIndex);
   if (dataLines.length === 0) {
     return { ok: false, error: "CSV has a header row but no customer data rows." };
+  }
+
+  const normalizedHeaders = firstCols.map((h) => h.toLowerCase());
+  const latIdx = normalizedHeaders.findIndex((h) => h === "lat" || h === "latitude");
+  const lngIdx = normalizedHeaders.findIndex(
+    (h) => h === "lng" || h === "lon" || h === "longitude",
+  );
+
+  if (looksLikeHeader && latIdx >= 0 && lngIdx >= 0) {
+    const idIdx = normalizedHeaders.findIndex((h) => h === "id" || h === "stop_id");
+    const nameIdx = normalizedHeaders.findIndex(
+      (h) => h === "name" || h === "label" || h === "stop" || h === "address",
+    );
+    const openIdx = normalizedHeaders.findIndex(
+      (h) => h === "e" || h === "opens" || h === "open" || h === "earliest" || h === "start",
+    );
+    const closeIdx = normalizedHeaders.findIndex(
+      (h) => h === "l" || h === "closes" || h === "close" || h === "latest" || h === "end",
+    );
+    const svcIdx = normalizedHeaders.findIndex(
+      (h) =>
+        h === "s" ||
+        h === "service" ||
+        h === "service_sec" ||
+        h === "service_s" ||
+        h === "service_min" ||
+        h === "svc",
+    );
+    const serviceInMinutes = svcIdx >= 0 && normalizedHeaders[svcIdx] === "service_min";
+
+    const rawGeoRows: Array<{
+      id: number;
+      name?: string;
+      lat: number;
+      lng: number;
+      openRaw: string;
+      closeRaw: string;
+      serviceSec: number;
+      lineNum: number;
+    }> = [];
+
+    for (let i = 0; i < dataLines.length; i++) {
+      const lineNum = i + startIndex + 1;
+      const cols = dataLines[i]!.split(",").map((c) => c.trim());
+      if (cols.length <= Math.max(latIdx, lngIdx)) {
+        return { ok: false, error: `Geo CSV line ${lineNum}: missing lat/lng column.` };
+      }
+      const id = idIdx >= 0 ? Number(cols[idIdx]) : i;
+      const lat = Number(cols[latIdx]);
+      const lng = Number(cols[lngIdx]);
+      const name = nameIdx >= 0 ? cols[nameIdx] || undefined : undefined;
+      if (!Number.isInteger(id) || id < 0) {
+        return { ok: false, error: `Geo CSV line ${lineNum}: invalid stop id '${cols[idIdx] ?? ""}'.` };
+      }
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+        return { ok: false, error: `Geo CSV line ${lineNum}: latitude '${cols[latIdx] ?? ""}' must be between -90 and 90.` };
+      }
+      if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+        return { ok: false, error: `Geo CSV line ${lineNum}: longitude '${cols[lngIdx] ?? ""}' must be between -180 and 180.` };
+      }
+
+      const openRaw = openIdx >= 0 ? (cols[openIdx] ?? "0") : "0";
+      const closeRaw = closeIdx >= 0 ? (cols[closeIdx] ?? "28800") : "28800";
+      const svcRaw = svcIdx >= 0 ? Number(cols[svcIdx] ?? "0") : 0;
+      if (!Number.isFinite(svcRaw) || svcRaw < 0) {
+        return { ok: false, error: `Geo CSV line ${lineNum}: invalid service time.` };
+      }
+
+      rawGeoRows.push({
+        id,
+        ...(name ? { name } : {}),
+        lat,
+        lng,
+        openRaw,
+        closeRaw,
+        serviceSec: Math.round(serviceInMinutes ? svcRaw * 60 : svcRaw),
+        lineNum,
+      });
+    }
+
+    let startTimeSec = 28800;
+    const explicitDepotRow = rawGeoRows.find((r) => r.id === 0);
+    if (explicitDepotRow && explicitDepotRow.openRaw.includes(":")) {
+      const depotClock = parseClockTime(explicitDepotRow.openRaw, 0);
+      if (depotClock !== null) {
+        startTimeSec = depotClock;
+      }
+    }
+
+    let geoDepot: Coordinate2D | null = null;
+    const stopNames: Record<number, string> = {};
+    const geoRows: Array<{
+      id: number;
+      name?: string;
+      lat: number;
+      lng: number;
+      e: number;
+      l: number;
+      s: number;
+    }> = [];
+
+    for (const row of rawGeoRows) {
+      if (row.id === 0) {
+        geoDepot = {
+          id: 0,
+          x: row.lng,
+          y: row.lat,
+        };
+        if (row.name) stopNames[0] = row.name;
+        continue;
+      }
+
+      const eParsed = row.openRaw.includes(":")
+        ? parseClockTime(row.openRaw, startTimeSec)
+        : Number(row.openRaw);
+      const lParsed = row.closeRaw.includes(":")
+        ? parseClockTime(row.closeRaw, startTimeSec)
+        : Number(row.closeRaw);
+
+      if (eParsed === null || !Number.isFinite(eParsed) || eParsed < 0) {
+        return {
+          ok: false,
+          error: `Geo CSV line ${row.lineNum}: invalid opening time '${row.openRaw}'.`,
+        };
+      }
+      if (lParsed === null || !Number.isFinite(lParsed) || lParsed < 0) {
+        return {
+          ok: false,
+          error: `Geo CSV line ${row.lineNum}: invalid closing time '${row.closeRaw}'.`,
+        };
+      }
+
+      const e = Math.round(eParsed);
+      const l = Math.round(lParsed);
+      const s = row.serviceSec;
+      if (e + s > l) {
+        return {
+          ok: false,
+          error: `Geo CSV line ${row.lineNum} (stop #${row.id}): opens + service (${e + s}s) > closes (${l}s).`,
+        };
+      }
+      geoRows.push({
+        id: row.id,
+        ...(row.name ? { name: row.name } : {}),
+        lat: row.lat,
+        lng: row.lng,
+        e,
+        l,
+        s,
+      });
+    }
+
+    if (geoRows.length === 0) {
+      return { ok: false, error: "Geo CSV must contain at least 1 customer stop (id >= 1)." };
+    }
+    if (geoRows.length > 1000) {
+      return { ok: false, error: `Geo CSV exceeds maximum N = 1000 (got ${geoRows.length}).` };
+    }
+
+    geoRows.sort((a, b) => a.id - b.id);
+    const finalGeoDepot: Coordinate2D =
+      geoDepot ??
+      (() => {
+        const avgLat = geoRows.reduce((sum, r) => sum + r.lat, 0) / geoRows.length;
+        const avgLng = geoRows.reduce((sum, r) => sum + r.lng, 0) / geoRows.length;
+        return {
+          id: 0,
+          x: Math.round(avgLng * 100000) / 100000,
+          y: Math.round(avgLat * 100000) / 100000,
+        };
+      })();
+    if (!stopNames[0]) {
+      stopNames[0] = "Depot";
+    }
+
+    const customers: CustomerWindow[] = [];
+    const coords: Coordinate2D[] = [finalGeoDepot];
+    for (let idx = 0; idx < geoRows.length; idx++) {
+      const row = geoRows[idx]!;
+      const seqId = idx + 1;
+      customers.push({ id: seqId, e: row.e, l: row.l, s: row.s });
+      coords.push({
+        id: seqId,
+        x: row.lng,
+        y: row.lat,
+      });
+      if (row.name) {
+        stopNames[seqId] = row.name;
+      }
+    }
+
+    return {
+      ok: true,
+      modeLabel: "Geo Coordinates (Lat/Lng)",
+      instance: {
+        label,
+        n: customers.length,
+        customers,
+        coords,
+        coordinateSource: "geo",
+        bks: null,
+        isAsymmetric: true,
+        dirty: true,
+        geoMeta: {
+          distanceMetric: "osrm",
+          routeMode: "closed",
+          startTimeSec,
+          speedKmh: 30,
+          circuity: 1.3,
+          stopNames,
+        },
+      },
+    };
   }
 
   let depotCoord: Coordinate2D | null = null;
@@ -525,8 +739,8 @@ export function ImportPanel() {
           value={rawText}
           onChange={(e) => setRawText(e.target.value)}
           spellCheck={false}
-          placeholder={`Paste .inp matrix, CSV (id,x,y,e,l,s), or JSON...\n\nExample CSV:\nid,x,y,e,l,s\n0,500,500,0,0,0\n1,320,410,120,380,15`}
-          className="font-mono-tabular min-h-[160px] flex-1 resize-none rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-2.5 text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-brand)] focus:outline-none"
+          placeholder={`Paste .inp matrix, CSV, Geo CSV (lat/lng), or JSON...\n\nGeo CSV Example:\nid,name,lat,lng,opens,closes,service_min\n0,Depot,21.0285,105.8542,08:00,18:00,0\n1,Stop A,21.0338,105.8501,08:30,10:00,5`}
+          className="font-mono-tabular min-h-[160px] flex-1 resize-none rounded-md border border-[var(--border-control)] bg-[var(--bg-canvas)] p-2.5 text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent-brand)] focus:outline-none"
         />
       </div>
 

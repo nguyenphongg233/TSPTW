@@ -75,6 +75,25 @@ export function buildSolverArgv(inputFilePath: string, config: SolverConfig): st
     String(config.telemetryMs),
   ];
 
+  if (config.solver === "alns") {
+    argv.push(
+      "--elite-pool-size",
+      String(config.elitePoolSize),
+      "--candidate-k",
+      String(config.candidateListSize),
+      "--initial-temp",
+      String(config.initialTemp),
+      "--cooling-rate",
+      String(config.coolingRate),
+      "--min-destroy",
+      String(config.minDestroyRatio),
+      "--max-destroy",
+      String(config.maxDestroyRatio),
+      "--elite-restart-prob",
+      String(config.eliteRestartProb),
+    );
+  }
+
   if (!config.useLocalSearch) argv.push("--no-ls");
   if (!config.useAdaptiveWeights) argv.push("--no-adaptive");
   if (!config.useElitePool) argv.push("--no-elite");

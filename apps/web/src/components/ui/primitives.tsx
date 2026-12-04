@@ -57,7 +57,7 @@ export function SelectListbox({
         aria-haspopup="listbox"
         aria-label={ariaLabel}
         onClick={() => setOpen((prev) => !prev)}
-        className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent)]/60"
+        className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--accent)]"
       >
         <span className="truncate">{active ? active.label : placeholder}</span>
         <ChevronDown
@@ -133,7 +133,7 @@ export function Checkbox({
       className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
         checked
           ? "border-[var(--accent)] bg-[var(--accent)] text-white"
-          : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-transparent hover:border-[var(--accent)]"
+          : "border-[var(--border-control)] bg-[var(--bg-surface)] text-transparent hover:border-[var(--accent)]"
       }`}
     >
       <Check strokeWidth={2.5} className="h-3 w-3" />
@@ -168,7 +168,7 @@ export function ToggleSwitch({
         if (!disabled) onChange(!checked);
       }}
       className={`relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
-        checked ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]"
+        checked ? "bg-[var(--accent)]" : "bg-[var(--border-control)]"
       }`}
     >
       <span

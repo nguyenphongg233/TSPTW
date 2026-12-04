@@ -13,6 +13,8 @@ import {
   X,
 } from "lucide-react";
 import { deriveGanttStops } from "../../lib/gantt-schedule";
+import { formatObjective, getObjectiveUnit } from "../../lib/chart-format";
+import { buildConfigApiPayload } from "../../lib/solver-params";
 import { selectActiveSnapshot, useWorkbenchStore } from "../../store/workbench-store";
 import { ExportReportModal } from "./ExportReportModal";
 
@@ -121,7 +123,7 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
         bks: instance.bks ?? null,
         isAsymmetric: instance.isAsymmetric ?? false,
       },
-      config,
+      config: buildConfigApiPayload(config),
       snapshot: {
         seq: activeSnapshot.seq,
         iter: activeSnapshot.iter,
@@ -259,7 +261,11 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
                 <div>
                   <div className="text-xs text-[var(--text-muted)]">Travel Cost</div>
                   <div className="font-mono-tabular text-xs font-semibold text-[var(--text-primary)]">
-                    {activeSnapshot.travelCost.toLocaleString()}
+                    {formatObjective(
+                      activeSnapshot.travelCost,
+                      getObjectiveUnit(instance.coordinateSource),
+                      "table",
+                    )}
                   </div>
                 </div>
               </div>

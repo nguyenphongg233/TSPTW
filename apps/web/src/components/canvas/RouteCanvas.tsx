@@ -170,15 +170,15 @@ const LIGHT_PALETTE: CanvasPalette = {
   depotText: "#FFFFFF",
   unsolvedFill: "#64748B",
   unsolvedStroke: "#FFFFFF",
-  feasible: "#10B981",
+  feasible: "#4338CA",
   feasibleStroke: "#FFFFFF",
-  tightFill: "#FFFFFF",
-  tightStroke: "#F59E0B",
-  violated: "#F43F5E",
+  tightFill: "#FFFBEB",
+  tightStroke: "#D97706",
+  violated: "#E11D48",
   violatedStroke: "#FFFFFF",
   clusterFill: "#FFFFFF",
   clusterText: "#0F172A",
-  halo: "#10B981",
+  halo: "#059669",
   haloGlow: "rgba(16, 185, 129, 0.18)",
   edgeDefault: "#475569",
   candidateEdge: "rgba(203, 213, 225, 0.4)",
@@ -231,9 +231,9 @@ function temporalColorForRatio(t: number): string {
 
 function routeTemporalColor(t: number): string {
   const c = clamp(t, 0, 1);
-  const r = Math.round(20 + (99 - 20) * c);
-  const g = Math.round(184 + (102 - 184) * c);
-  const b = Math.round(166 + (241 - 166) * c);
+  const r = Math.round(129 + (49 - 129) * c);
+  const g = Math.round(140 + (46 - 140) * c);
+  const b = Math.round(248 + (129 - 248) * c);
   return `rgb(${r}, ${g}, ${b})`;
 }
 
@@ -2467,7 +2467,12 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
                         : ""
                   }`}
                 >
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#10B981]" />
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 border-[var(--pin-ring-ok)] bg-[var(--pin-fill)] text-[var(--pin-ring-ok)]"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--pin-ring-ok)]" />
+                  </span>
                   <span className="font-mono-tabular">Feasible ({statusCounts.feasible})</span>
                 </button>
                 <button
@@ -2485,7 +2490,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
                         : ""
                   }`}
                 >
-                  <span className="h-2.5 w-2.5 rounded-full border-2 border-[#F59E0B] bg-[var(--bg-surface)]" />
+                  <span className="h-3 w-3 rounded-full border-2 border-[var(--pin-ring-warn)] bg-[var(--pin-fill-warn)]" />
                   <span className="font-mono-tabular">Tight ({statusCounts.tight})</span>
                 </button>
                 <button
@@ -2503,7 +2508,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
                         : ""
                   }`}
                 >
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#F43F5E]" />
+                  <span className="h-3 w-3 rounded-full border-2 border-[var(--pin-ring-bad)] bg-[var(--pin-fill-bad)]" />
                   <span className="font-mono-tabular">Violated ({statusCounts.violated})</span>
                 </button>
                 {colorRouteByTime && routeLength > 0 && (
@@ -2523,8 +2528,8 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
                       >
                         <defs>
                           <linearGradient id="route-time-legend-grad" x1="0" y1="0" x2="1" y2="0">
-                            <stop offset="0%" stopColor="#14B8A6" />
-                            <stop offset="100%" stopColor="#6366F1" />
+                            <stop offset="0%" stopColor="#818CF8" />
+                            <stop offset="100%" stopColor="#312E81" />
                           </linearGradient>
                         </defs>
                         <rect x="0" y="0" width="36" height="6" rx="3" fill="url(#route-time-legend-grad)" />
@@ -2799,7 +2804,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
                       className={`cursor-pointer rounded px-2 py-1 text-center text-xs font-medium transition-colors ${
                         bgMode === opt.id
                           ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
                       }`}
                     >
                       {opt.label}

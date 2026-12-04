@@ -59,6 +59,28 @@ function f1(n: number): string {
   return n.toFixed(1);
 }
 
+function lngToMercX(lng: number): number {
+  return (lng + 180) / 360;
+}
+
+function latToMercY(lat: number): number {
+  const clamped = clamp(lat, -85.0511, 85.0511);
+  const rad = (clamped * Math.PI) / 180;
+  return (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2;
+}
+
+function formatStopCallout(
+  stopId: number,
+  geo: { stopNames?: Record<number, string> } | null | undefined,
+): string {
+  const raw = geo?.stopNames?.[stopId];
+  if (raw && raw.trim().length > 0) {
+    const clean = raw.trim();
+    return clean.length > 18 ? `${clean.slice(0, 17)}…` : clean;
+  }
+  return `#${stopId}`;
+}
+
 /**
  * Pure inline-SVG static 2D route visualization for the TSPTW Solution Report.
  * Batches customer edges into <= 16 progression <path> buckets, clamps spatial outliers
@@ -156,10 +178,85 @@ export function ReportRouteSvg({ model, heightPx = 360, className }: ReportRoute
   const vpCenterX = (vpLeft + vpRight) / 2;
   const vpCenterY = (vpTop + vpBottom) / 2;
 
-  const projectRaw = (x: number, y: number): { sx: number; sy: number } => ({
-    sx: vpLeft + ((x - domMinX) / domSpanX) * (vpRight - vpLeft),
-    sy: vpBottom - ((y - domMinY) / domSpanY) * (vpBottom - vpTop),
-  });
+  const isGeoProjection = model.profile.coordinateSource === "geo";
+  const allGeoPoints = isGeoProjection
+    ? [
+        ...validCoords.map((c) => ({ x: c.x, y: c.y })),
+        ...(model.geo?.routeCoordinates ?? []).map(([x, y]) => ({ x, y })),
+      ]
+    : [];
+
+  let worldPx = 1;
+  let centerMx = 0.5;
+  let centerMy = 0.5;
+  let geoZoom = 6;
+  const basemapTiles: Array<{
+    key: string;
+    href: string;
+    x: number;
+    y: number;
+    size: number;
+  }> = [];
+
+  if (isGeoProjection && allGeoPoints.length > 0) {
+    const mxs = allGeoPoints.map((p) => lngToMercX(p.x)).sort((a, b) => a - b);
+    const mys = allGeoPoints.map((p) => latToMercY(p.y)).sort((a, b) => a - b);
+    const rawMinMx = mxs[0]!;
+    const rawMaxMx = mxs[mxs.length - 1]!;
+    const rawMinMy = mys[0]!;
+    const rawMaxMy = mys[mys.length - 1]!;
+    const padMx = Math.max(1e-4, (rawMaxMx - rawMinMx) * 0.12);
+    const padMy = Math.max(1e-4, (rawMaxMy - rawMinMy) * 0.12);
+    const spanMx = Math.max(2e-4, rawMaxMx - rawMinMx + 2 * padMx);
+    const spanMy = Math.max(2e-4, rawMaxMy - rawMinMy + 2 * padMy);
+
+    centerMx = (rawMinMx + rawMaxMx) / 2;
+    centerMy = (rawMinMy + rawMaxMy) / 2;
+    worldPx = Math.min((vpRight - vpLeft) / spanMx, (vpBottom - vpTop) / spanMy);
+    geoZoom = Math.round(clamp(Math.log2(worldPx / 256), 4, 15));
+
+    const numTiles = 1 << geoZoom;
+    const tilePx = worldPx / numTiles;
+    const mxLeft = centerMx + (0 - vpCenterX) / worldPx;
+    const mxRight = centerMx + (VB_W - vpCenterX) / worldPx;
+    const myTop = centerMy + (0 - vpCenterY) / worldPx;
+    const myBottom = centerMy + (mapH - vpCenterY) / worldPx;
+
+    const txMin = Math.floor(mxLeft * numTiles);
+    const txMax = Math.floor(mxRight * numTiles);
+    const tyMin = Math.max(0, Math.floor(myTop * numTiles));
+    const tyMax = Math.min(numTiles - 1, Math.floor(myBottom * numTiles));
+
+    if ((txMax - txMin + 1) * (tyMax - tyMin + 1) <= 48) {
+      for (let tx = txMin; tx <= txMax; tx++) {
+        const wrappedTx = ((tx % numTiles) + numTiles) % numTiles;
+        for (let ty = tyMin; ty <= tyMax; ty++) {
+          const x = vpCenterX + (tx / numTiles - centerMx) * worldPx;
+          const y = vpCenterY + (ty / numTiles - centerMy) * worldPx;
+          basemapTiles.push({
+            key: `${geoZoom}-${wrappedTx}-${ty}`,
+            href: `https://tile.openstreetmap.org/${geoZoom}/${wrappedTx}/${ty}.png`,
+            x,
+            y,
+            size: tilePx + 0.6,
+          });
+        }
+      }
+    }
+  }
+
+  const projectRaw = (x: number, y: number): { sx: number; sy: number } => {
+    if (isGeoProjection) {
+      return {
+        sx: vpCenterX + (lngToMercX(x) - centerMx) * worldPx,
+        sy: vpCenterY + (latToMercY(y) - centerMy) * worldPx,
+      };
+    }
+    return {
+      sx: vpLeft + ((x - domMinX) / domSpanX) * (vpRight - vpLeft),
+      sy: vpBottom - ((y - domMinY) / domSpanY) * (vpBottom - vpTop),
+    };
+  };
 
   const clampRayToPerimeter = (rawSx: number, rawSy: number) => {
     const dx = rawSx - vpCenterX;
@@ -214,13 +311,33 @@ export function ReportRouteSvg({ model, heightPx = 360, className }: ReportRoute
     });
   }
 
-  // Build ordered route edges: 0 -> stop_1 -> ... -> stop_N
+  // Build ordered route edges: either OSRM street polyline or straight stop-to-stop
+  const rawStreetCoords =
+    isGeoProjection &&
+    model.geo?.distanceMetric === "osrm" &&
+    model.geo.routeCoordinates &&
+    model.geo.routeCoordinates.length >= 2
+      ? model.geo.routeCoordinates
+      : null;
+
   const waypoints: Array<{ sx: number; sy: number }> = [];
-  if (depotPoint) {
-    waypoints.push(depotPoint);
-  }
-  for (const s of projectedStops) {
-    waypoints.push({ sx: s.sx, sy: s.sy });
+  if (rawStreetCoords) {
+    const stride = Math.max(1, Math.ceil(rawStreetCoords.length / 450));
+    for (let i = 0; i < rawStreetCoords.length; i += stride) {
+      const [lng, lat] = rawStreetCoords[i]!;
+      waypoints.push(projectRaw(lng, lat));
+    }
+    const lastPt = rawStreetCoords[rawStreetCoords.length - 1]!;
+    if ((rawStreetCoords.length - 1) % stride !== 0) {
+      waypoints.push(projectRaw(lastPt[0], lastPt[1]));
+    }
+  } else {
+    if (depotPoint) {
+      waypoints.push(depotPoint);
+    }
+    for (const s of projectedStops) {
+      waypoints.push({ sx: s.sx, sy: s.sy });
+    }
   }
 
   const edges: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
@@ -265,10 +382,17 @@ export function ReportRouteSvg({ model, heightPx = 360, className }: ReportRoute
     }
   }
 
-  const edgeStrokeWidth = stopCount < 150 ? 1.7 : stopCount < 400 ? 1.35 : 1.0;
+  const fullRouteStrokeD =
+    rawStreetCoords && waypoints.length >= 2
+      ? waypoints
+          .map((w, idx) => `${idx === 0 ? "M" : "L"}${f1(w.sx)} ${f1(w.sy)}`)
+          .join("")
+      : null;
+
+  const edgeStrokeWidth = stopCount < 150 ? (rawStreetCoords ? 2.1 : 1.7) : stopCount < 400 ? 1.35 : 1.0;
 
   const returnPathD =
-    isClosed && depotPoint && projectedStops.length > 0
+    !rawStreetCoords && isClosed && depotPoint && projectedStops.length > 0
       ? (() => {
           const last = projectedStops[projectedStops.length - 1]!;
           return `M${f1(last.sx)} ${f1(last.sy)}L${f1(depotPoint.sx)} ${f1(depotPoint.sy)}`;
@@ -381,7 +505,7 @@ export function ReportRouteSvg({ model, heightPx = 360, className }: ReportRoute
           ? "var(--rpt-status-tight-ink)"
           : "var(--rpt-ink-muted)";
 
-    const label = `#${s.row.stopId}`;
+    const label = formatStopCallout(s.row.stopId, model.geo);
     const estW = label.length * 6.0 + 4;
     const estH = 12;
     const inwardX = clamp(s.sx - s.ux * (estW / 2 + 6), 6 + estW / 2, VB_W - 6 - estW / 2);
@@ -452,7 +576,7 @@ export function ReportRouteSvg({ model, heightPx = 360, className }: ReportRoute
 
   for (const cand of priorityCandidates) {
     if (placedLabels.length >= 12) break;
-    const label = `#${cand.row.stopId}`;
+    const label = formatStopCallout(cand.row.stopId, model.geo);
     const estW = label.length * 6.0 + 4;
     const estH = 12;
     const offsets: Array<{ dx: number; dy: number; anchor: "start" | "end" }> = [
@@ -545,6 +669,36 @@ export function ReportRouteSvg({ model, heightPx = 360, className }: ReportRoute
         <rect x={0} y={0} width={VB_W} height={vbH} fill="#FFFFFF" />
 
         <g clipPath={`url(#${clipId})`}>
+          {/* Real-world OpenStreetMap / CARTO basemap tiles for Geo instances */}
+          {basemapTiles.length > 0 && (
+            <g opacity={0.86}>
+              {basemapTiles.map((tile) => (
+                <image
+                  key={tile.key}
+                  href={tile.href}
+                  x={f1(tile.x)}
+                  y={f1(tile.y)}
+                  width={f1(tile.size)}
+                  height={f1(tile.size)}
+                  preserveAspectRatio="none"
+                />
+              ))}
+            </g>
+          )}
+
+          {/* Crisp white halo under OSRM road route for map readability */}
+          {fullRouteStrokeD && (
+            <path
+              d={fullRouteStrokeD}
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth={edgeStrokeWidth + 2.0}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              opacity={0.9}
+            />
+          )}
+
           {/* Batched progression route buckets (<= 16 <path> elements even for N = 1000) */}
           {bucketPaths.map((bp) => (
             <path
@@ -747,6 +901,22 @@ export function ReportRouteSvg({ model, heightPx = 360, className }: ReportRoute
               {lbl.label}
             </text>
           ))}
+
+          {basemapTiles.length > 0 && (
+            <text
+              x={VB_W - 6}
+              y={mapH - 5}
+              textAnchor="end"
+              fontSize={8.5}
+              fill="var(--rpt-label)"
+              stroke="var(--rpt-paper)"
+              strokeWidth={2.5}
+              strokeLinejoin="round"
+              style={{ paintOrder: "stroke" }}
+            >
+              © OpenStreetMap contributors
+            </text>
+          )}
         </g>
 
         {/* Bottom 26px legend strip */}

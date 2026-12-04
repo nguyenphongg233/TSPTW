@@ -8,6 +8,7 @@ import {
 
 export const PRESET_SUITE_REGEX = /^[A-Za-z0-9_-]{1,64}$/;
 export const PRESET_NAME_REGEX = /^[A-Za-z0-9._-]{1,128}$/;
+export const NO_TIME_WINDOW_INF = 10_000_000;
 
 export const ErrorResponseSchema = z.object({
   error: z.object({
@@ -23,7 +24,20 @@ export const Coordinate2DSchema = z.object({
   y: z.number().finite(),
 });
 
-export const CoordinateSourceSchema = z.enum(["mds", "explicit"]);
+export const CoordinateSourceSchema = z.enum(["mds", "explicit", "geo"]);
+
+export const GeoOptionsSchema = z.object({
+  startTimeSec: z.number().int().min(0).max(86399).default(28800),
+  speedKmh: z.number().min(5).max(120).default(30),
+  circuity: z.number().min(1.0).max(2.5).default(1.3),
+  routeMode: z.enum(["open", "closed"]).default("open"),
+});
+
+export const RoutingMetaSchema = z.object({
+  provider: z.enum(["osrm", "haversine", "haversine_fallback"]),
+  fallbackReason: z.string().optional(),
+  unit: z.enum(["seconds", "abstract"]),
+});
 
 export const CustomerWindowSchema = z.object({
   id: z.number().int().positive(),
@@ -34,6 +48,7 @@ export const CustomerWindowSchema = z.object({
 
 export const StructuredNodeSchema = z.object({
   id: z.number().int().nonnegative(),
+  name: z.string().max(120).optional(),
   e: z.number().int().nonnegative().default(0),
   l: z.number().int().nonnegative().default(0),
   s: z.number().int().nonnegative().default(0),
@@ -41,23 +56,36 @@ export const StructuredNodeSchema = z.object({
   y: z.number().finite().optional(),
 });
 
-export const SolverConfigSchema = z.object({
-  solver: z.enum(["alns", "heuristic"]).default("alns"),
-  timeLimitSec: z.number().min(0.1).max(60).default(5.0),
-  seed: z.number().int().min(0).max(0xffffffff).default(42),
-  telemetryMs: z.number().int().min(20).max(5000).default(100),
-  useLocalSearch: z.boolean().default(true),
-  useAdaptiveWeights: z.boolean().default(true),
-  useElitePool: z.boolean().default(true),
-  enablePartitionCrossover: z.boolean().default(true),
-  enableRandomRemoval: z.boolean().default(true),
-  enableSegmentRemoval: z.boolean().default(true),
-  enableRelatedRemoval: z.boolean().default(true),
-  enableEliteEdgeRemoval: z.boolean().default(true),
-  enableGreedyInsertion: z.boolean().default(true),
-  enableTwoRegret: z.boolean().default(true),
-  enableThreeRegret: z.boolean().default(true),
-});
+export const SolverConfigSchema = z
+  .object({
+    solver: z.enum(["alns", "heuristic"]).default("alns"),
+    ignoreTimeWindows: z.boolean().default(false),
+    timeLimitSec: z.number().min(0.1).max(60).default(5.0),
+    seed: z.number().int().min(0).max(0xffffffff).default(42),
+    telemetryMs: z.number().int().min(20).max(5000).default(100),
+    elitePoolSize: z.number().int().min(1).max(200).default(20),
+    candidateListSize: z.number().int().min(4).max(128).default(24),
+    initialTemp: z.number().min(1).max(100000).default(1000),
+    coolingRate: z.number().min(0.9).max(0.99999).default(0.9995),
+    minDestroyRatio: z.number().min(0.01).max(0.5).default(0.02),
+    maxDestroyRatio: z.number().min(0.02).max(0.6).default(0.15),
+    eliteRestartProb: z.number().min(0).max(1).default(0.3),
+    useLocalSearch: z.boolean().default(true),
+    useAdaptiveWeights: z.boolean().default(true),
+    useElitePool: z.boolean().default(true),
+    enablePartitionCrossover: z.boolean().default(true),
+    enableRandomRemoval: z.boolean().default(true),
+    enableSegmentRemoval: z.boolean().default(true),
+    enableRelatedRemoval: z.boolean().default(true),
+    enableEliteEdgeRemoval: z.boolean().default(true),
+    enableGreedyInsertion: z.boolean().default(true),
+    enableTwoRegret: z.boolean().default(true),
+    enableThreeRegret: z.boolean().default(true),
+  })
+  .refine((cfg) => cfg.minDestroyRatio <= cfg.maxDestroyRatio, {
+    message: "minDestroyRatio must be <= maxDestroyRatio",
+    path: ["minDestroyRatio"],
+  });
 
 export const PresetInputSchema = z.object({
   kind: z.literal("preset"),
@@ -75,8 +103,9 @@ export const StructuredInputSchema = z.object({
   kind: z.literal("structured"),
   label: z.string().min(1).max(128).optional(),
   nodes: z.array(StructuredNodeSchema).min(2).max(1001),
-  distanceMetric: z.enum(["euclidean", "matrix"]).default("euclidean"),
+  distanceMetric: z.enum(["euclidean", "matrix", "osrm", "haversine"]).default("euclidean"),
   travelMatrix: z.array(z.array(z.number().int().nonnegative())).optional(),
+  geoOptions: GeoOptionsSchema.optional(),
 });
 
 export const SolveInputSchema = z
@@ -95,17 +124,27 @@ export const SolveInputSchema = z
           path: ["travelMatrix"],
         });
       }
-    } else {
-      for (let i = 0; i < val.nodes.length; i++) {
-        const node = val.nodes[i];
-        if (node && (node.x === undefined || node.y === undefined)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: `Node ${node.id} must have x and y coordinates when distanceMetric is 'euclidean'`,
-            path: ["nodes", i],
-          });
-          break;
-        }
+      return;
+    }
+
+    const isGeoMetric = val.distanceMetric === "osrm" || val.distanceMetric === "haversine";
+    for (let i = 0; i < val.nodes.length; i++) {
+      const node = val.nodes[i];
+      if (!node || node.x === undefined || node.y === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Node ${node?.id ?? i} must have x and y coordinates when distanceMetric is '${val.distanceMetric}'`,
+          path: ["nodes", i],
+        });
+        break;
+      }
+      if (isGeoMetric && (node.x < -180 || node.x > 180 || node.y < -90 || node.y > 90)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Node ${node.id} coordinates (${node.x}, ${node.y}) are outside valid WGS84 bounds`,
+          path: ["nodes", i],
+        });
+        break;
       }
     }
   });
@@ -133,6 +172,7 @@ export const SolveResponseSchema = z.object({
   n: z.number().int().positive(),
   coordinateSource: CoordinateSourceSchema,
   coords: z.array(Coordinate2DSchema),
+  routingMeta: RoutingMetaSchema.optional(),
 });
 
 export const JobListItemSchema = z.object({
@@ -157,6 +197,7 @@ export const JobListItemSchema = z.object({
   startedAt: z.string().nullable(),
   finishedAt: z.string().nullable(),
   errorMessage: z.string().nullable(),
+  config: SolverConfigSchema.optional(),
 });
 
 export const JobDetailSchema = JobListItemSchema.extend({
@@ -214,9 +255,67 @@ export const HealthResponseSchema = z.object({
   queuedJobs: z.number().int().nonnegative(),
 });
 
+export const GeoPresetNodeSchema = z.object({
+  id: z.number().int().nonnegative(),
+  name: z.string(),
+  e: z.number().int().nonnegative(),
+  l: z.number().int().nonnegative(),
+  s: z.number().int().nonnegative(),
+  x: z.number().finite(),
+  y: z.number().finite(),
+});
+
+export const GeoPresetSummarySchema = z.object({
+  name: z.string(),
+  title: z.string(),
+  city: z.string(),
+  description: z.string(),
+  n: z.number().int().positive(),
+  routeMode: z.enum(["open", "closed"]),
+  startTimeSec: z.number().int().min(0).max(86399),
+  center: z.tuple([z.number().finite(), z.number().finite()]),
+  zoom: z.number().finite(),
+});
+
+export const GeoPresetDetailSchema = GeoPresetSummarySchema.extend({
+  defaultSpeedKmh: z.number().min(5).max(120).optional(),
+  defaultCircuity: z.number().min(1.0).max(2.5).optional(),
+  nodes: z.array(GeoPresetNodeSchema),
+});
+
+export const GeoPresetListResponseSchema = z.object({
+  presets: z.array(GeoPresetSummarySchema),
+});
+
+export const GeoRouteRequestSchema = z.object({
+  coords: z
+    .array(
+      z.object({
+        x: z.number().finite().min(-180).max(180),
+        y: z.number().finite().min(-90).max(90),
+      }),
+    )
+    .min(2)
+    .max(1001),
+  profile: z.enum(["driving"]).default("driving"),
+});
+
+export const GeoRouteResponseSchema = z.object({
+  provider: z.enum(["osrm", "straight"]),
+  fallbackReason: z.string().optional(),
+  distanceMeters: z.number().int().nonnegative(),
+  durationSeconds: z.number().int().nonnegative(),
+  geometry: z.object({
+    type: z.literal("LineString"),
+    coordinates: z.array(z.tuple([z.number().finite(), z.number().finite()])),
+  }),
+});
+
 export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
 export type Coordinate2D = z.infer<typeof Coordinate2DSchema>;
 export type CoordinateSource = z.infer<typeof CoordinateSourceSchema>;
+export type GeoOptions = z.infer<typeof GeoOptionsSchema>;
+export type RoutingMeta = z.infer<typeof RoutingMetaSchema>;
 export type CustomerWindow = z.infer<typeof CustomerWindowSchema>;
 export type StructuredNode = z.infer<typeof StructuredNodeSchema>;
 export type SolverConfig = z.infer<typeof SolverConfigSchema>;
@@ -231,3 +330,9 @@ export type PresetSummary = z.infer<typeof PresetSummarySchema>;
 export type PresetCatalogResponse = z.infer<typeof PresetCatalogResponseSchema>;
 export type PresetDetailResponse = z.infer<typeof PresetDetailResponseSchema>;
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
+export type GeoPresetNode = z.infer<typeof GeoPresetNodeSchema>;
+export type GeoPresetSummary = z.infer<typeof GeoPresetSummarySchema>;
+export type GeoPresetDetail = z.infer<typeof GeoPresetDetailSchema>;
+export type GeoPresetListResponse = z.infer<typeof GeoPresetListResponseSchema>;
+export type GeoRouteRequest = z.infer<typeof GeoRouteRequestSchema>;
+export type GeoRouteResponse = z.infer<typeof GeoRouteResponseSchema>;

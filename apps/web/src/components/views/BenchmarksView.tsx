@@ -137,7 +137,7 @@ function tightnessPillClass(tightness: string): string {
   if (t.includes("wide") || t.includes("loose")) {
     return "bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]";
   }
-  return "bg-[var(--bg-subtle)] text-[var(--text-secondary)]";
+  return "bg-[var(--bg-subtle)] text-[var(--text-secondary-on-subtle)]";
 }
 
 export interface BenchmarksViewProps {
@@ -479,7 +479,7 @@ export function BenchmarksView({
                         value={lbQuery}
                         onChange={(e) => setLbQuery(e.target.value)}
                         placeholder="Filter instance or N..."
-                        className="h-8 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none"
+                        className="h-8 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none"
                       />
                       {lbQuery && (
                         <button
@@ -835,7 +835,7 @@ export function BenchmarksView({
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Search by instance name..."
                     aria-label="Search benchmark instances"
-                    className="h-8 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none"
+                    className="h-8 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none"
                   />
                   {query.length > 0 && (
                     <button
@@ -874,7 +874,7 @@ export function BenchmarksView({
                         className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
                           active
                             ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                            : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
                         }`}
                       >
                         {pill.label}

@@ -30,6 +30,8 @@ import {
   ToggleSwitch,
 } from "@/components/ui/primitives";
 import { ApiError, getJob, listJobs } from "../../lib/api-client";
+import { formatObjective, getObjectiveUnit } from "../../lib/chart-format";
+import { getModifiedParams } from "../../lib/solver-params";
 import { formatReferenceGap, getReferenceTooltip } from "../../lib/ui-labels";
 import { useWorkbenchStore, type LoadedInstance } from "../../store/workbench-store";
 
@@ -940,6 +942,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
 
   const renderCostCell = (item: JobListItem) => {
     const { suiteTag } = parseInstanceDisplay(item);
+    const unit = getObjectiveUnit(item.coordinateSource);
     const refCost = lookupRefCost(item);
     const gap = formatReferenceGap(item.bestCost, refCost, suiteTag ?? "generated");
     const badge = getGapBadge(gap);
@@ -947,7 +950,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
     return (
       <div className="inline-flex items-center justify-end gap-1.5">
         <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
-          {formatNumber(item.bestCost)}
+          {formatObjective(item.bestCost, unit, "table")}
         </span>
         {badge && (
           <span
@@ -991,6 +994,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
     const isBusy = busyJobId === item.id;
     const { shortName, suiteTag } = parseInstanceDisplay(item);
     const created = formatCreatedAt(item.createdAt);
+    const modParams = getModifiedParams(item.config);
 
     return (
       <tr
@@ -1029,8 +1033,30 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
         <td className="font-mono-tabular whitespace-nowrap px-3 py-2 text-right text-[var(--text-secondary)]">
           {formatMs(item.totalMs)}
         </td>
-        <td className="font-mono-tabular whitespace-nowrap px-3 py-2 text-right text-xs text-[var(--text-secondary)]">
-          #{item.seed} · {item.timeLimitSec}s
+        <td className="font-mono-tabular px-3 py-2 text-right text-xs text-[var(--text-secondary)]">
+          <div>
+            #{item.seed} · {item.timeLimitSec}s
+          </div>
+          {modParams.length > 0 && (
+            <div
+              className="mt-0.5 flex flex-wrap justify-end gap-1"
+              title={modParams.map((m) => `${m.entry.key}=${m.formatted}`).join(", ")}
+            >
+              {modParams.slice(0, 2).map((m) => (
+                <span
+                  key={m.entry.key}
+                  className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-primary)]"
+                >
+                  {m.entry.key}={m.formatted}
+                </span>
+              ))}
+              {modParams.length > 2 && (
+                <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-secondary-on-subtle)]">
+                  +{modParams.length - 2}
+                </span>
+              )}
+            </div>
+          )}
         </td>
         <td className="whitespace-nowrap px-3 py-2 text-xs text-[var(--text-secondary)]">
           <span title={created.full}>{created.label}</span>
@@ -1096,7 +1122,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
               }}
               placeholder="Filter suite..."
               aria-label="Filter runs by suite"
-              className="h-8 w-44 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] pl-8 pr-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none"
+              className="h-8 w-44 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
         )}
@@ -1452,6 +1478,20 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
                             #{item.seed} · {item.timeLimitSec}s
                           </span>
                         </div>
+                        {getModifiedParams(item.config).length > 0 && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {getModifiedParams(item.config)
+                              .slice(0, 3)
+                              .map((m) => (
+                                <span
+                                  key={m.entry.key}
+                                  className="font-mono-tabular rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-primary)]"
+                                >
+                                  {m.entry.key}={m.formatted}
+                                </span>
+                              ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                     <div className="shrink-0">{renderStatusDot(item.status)}</div>
@@ -1460,7 +1500,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
                   <div className="mt-2 flex items-center justify-between border-t border-[var(--border-row)] pt-2 font-mono-tabular text-xs">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-[var(--text-primary)]">
-                        {formatNumber(item.bestCost)}
+                        {formatObjective(item.bestCost, getObjectiveUnit(item.coordinateSource), "table")}
                       </span>
                       {badge && (
                         <span

@@ -3,6 +3,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { JobStatusSchema } from "@tsptw/shared";
 import type { JobRepository } from "../db/repository.js";
+import type { JobMatrixCache } from "../services/geo-routing.js";
 import { ValidationError } from "../services/inp-validator.js";
 import type { JobManager, StreamEvent } from "../services/job-manager.js";
 import type { PresetLoader } from "../services/preset-loader.js";
@@ -11,6 +12,7 @@ export interface JobsRouteDeps {
   repo: JobRepository;
   jobManager: JobManager;
   presetLoader?: PresetLoader;
+  jobMatrixCache?: JobMatrixCache;
 }
 
 const ListJobsQuerySchema = z.object({
@@ -132,6 +134,13 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
         if (loaded && loaded.problem.n === job.n) {
           travelMatrix = loaded.problem.travelMatrix;
           totalNodes = loaded.problem.n + 1;
+        }
+      }
+      if (!travelMatrix && deps.jobMatrixCache) {
+        const cachedMatrix = deps.jobMatrixCache.get(job.id);
+        if (cachedMatrix && cachedMatrix.n === job.n) {
+          travelMatrix = cachedMatrix.travelMatrix;
+          totalNodes = cachedMatrix.n + 1;
         }
       }
 

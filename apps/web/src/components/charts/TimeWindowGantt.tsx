@@ -11,6 +11,7 @@ import {
   Search,
   SlidersHorizontal,
 } from "lucide-react";
+import { NO_TIME_WINDOW_INF } from "@tsptw/shared";
 import {
   deriveGanttStops,
   filterAndSortGanttStops,
@@ -19,6 +20,11 @@ import {
   type GanttStop,
 } from "@/lib/gantt-schedule";
 import { SelectListbox } from "@/components/ui/primitives";
+import {
+  formatClockTime,
+  formatDurationCompact,
+  formatSignedDurationCompact,
+} from "@/lib/geo-time";
 import { getTerminology } from "@/lib/ui-labels";
 import { selectActiveSnapshot, useWorkbenchStore } from "@/store/workbench-store";
 
@@ -62,6 +68,9 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
   const setSelectedCustomerId = useWorkbenchStore((s) => s.setSelectedCustomerId);
 
   const terms = useMemo(() => getTerminology(uiMode), [uiMode]);
+  const isGeo = instance?.coordinateSource === "geo";
+  const startTimeSec = instance?.geoMeta?.startTimeSec ?? 28800;
+  const stopNames = instance?.geoMeta?.stopNames;
 
   const [sortMode, setSortMode] = useState<GanttSortMode>("route");
   const [filterMode, setFilterMode] = useState<GanttFilterMode>("all");
@@ -113,7 +122,7 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
     for (const stop of allStops) {
       if (stop.earliest < minT) minT = stop.earliest;
       if (stop.arrivalTime < minT) minT = stop.arrivalTime;
-      if (stop.latest > maxT) maxT = stop.latest;
+      if (stop.latest < NO_TIME_WINDOW_INF && stop.latest > maxT) maxT = stop.latest;
       if (stop.finishTime > maxT) maxT = stop.finishTime;
     }
     if (!Number.isFinite(minT) || !Number.isFinite(maxT) || maxT <= minT) {
@@ -136,10 +145,13 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
     for (let i = 0; i <= tickCount; i++) {
       const ratio = i / tickCount;
       const value = viewRange.start + (viewRange.end - viewRange.start) * ratio;
-      ticks.push({ pct: ratio * 100, label: formatTime(value) });
+      ticks.push({
+        pct: ratio * 100,
+        label: isGeo ? formatClockTime(value, startTimeSec) : formatTime(value),
+      });
     }
     return ticks;
-  }, [viewRange]);
+  }, [viewRange, isGeo, startTimeSec]);
 
   const rowVirtualizer = useVirtualizer({
     count: visibleStops.length,
@@ -279,7 +291,7 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
             onKeyDown={handleJumpKeyDown}
             placeholder="Jump to Stop #"
             aria-label="Jump to Stop #"
-            className="w-32 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-0.5 pl-7 pr-2 text-xs tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-brand)] focus:outline-none"
+            className="w-32 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] py-0.5 pl-7 pr-2 text-xs tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent-brand)] focus:outline-none"
           />
         </div>
 
@@ -408,8 +420,9 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
               const isSelected = selectedCustomerId === stop.customerId;
               const isHovered = hoveredCustomerId === stop.customerId;
 
+              const isUnbounded = stop.latest >= NO_TIME_WINDOW_INF;
               const railLeft = Math.max(0, Math.min(100, toPct(stop.earliest)));
-              const railRight = Math.max(0, Math.min(100, toPct(stop.latest)));
+              const railRight = isUnbounded ? 100 : Math.max(0, Math.min(100, toPct(stop.latest)));
               const railWidth = Math.max(0.4, railRight - railLeft);
 
               const arrivalPct = toPct(stop.arrivalTime);
@@ -470,7 +483,13 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
                     height: `${ROW_HEIGHT}px`,
                     transform: `translateY(${virtualRow.start}px)`,
                   }}
-                  title={`Stop #${stop.customerId} (Order ${stop.order}) | ${terms.earliest}–${terms.latest} [${stop.earliest}, ${stop.latest}] | Arrival ${stop.arrivalTime} | ${terms.waiting} ${stop.waitingTime} | ${terms.service} ${stop.service} | Finish ${stop.finishTime} | ${terms.slack} ${formatSlack(stop)}`}
+                  title={
+                    isUnbounded
+                      ? `Stop #${stop.customerId}${stopNames?.[stop.customerId] ? ` (${stopNames[stop.customerId]})` : ""} (Order ${stop.order}) | Pure TSP [0, ∞] | Arrival ${isGeo ? formatClockTime(stop.arrivalTime, startTimeSec) : stop.arrivalTime} | Finish ${isGeo ? formatClockTime(stop.finishTime, startTimeSec) : stop.finishTime}`
+                      : isGeo
+                        ? `Stop #${stop.customerId}${stopNames?.[stop.customerId] ? ` (${stopNames[stop.customerId]})` : ""} (Order ${stop.order}) | ${terms.earliest}–${terms.latest} [${formatClockTime(stop.earliest, startTimeSec)}, ${formatClockTime(stop.latest, startTimeSec)}] | Arrival ${formatClockTime(stop.arrivalTime, startTimeSec)} | ${terms.waiting} ${formatDurationCompact(stop.waitingTime)} | ${terms.service} ${formatDurationCompact(stop.service)} | Finish ${formatClockTime(stop.finishTime, startTimeSec)} | ${terms.slack} ${formatSignedDurationCompact(stop.slackToLatest)}`
+                        : `Stop #${stop.customerId} (Order ${stop.order}) | ${terms.earliest}–${terms.latest} [${stop.earliest}, ${stop.latest}] | Arrival ${stop.arrivalTime} | ${terms.waiting} ${stop.waitingTime} | ${terms.service} ${stop.service} | Finish ${stop.finishTime} | ${terms.slack} ${formatSlack(stop)}`
+                  }
                   className={`flex cursor-pointer items-center border-b border-[var(--border-subtle)]/40 px-2.5 text-xs transition-colors ${
                     isSelected
                       ? "bg-[var(--accent-soft-bg)] ring-1 ring-inset ring-[var(--accent-brand)]/50"
@@ -551,7 +570,13 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
                     className={`inline-flex w-[82px] shrink-0 items-center justify-end gap-1 text-right text-xs tabular-nums ${slackColor}`}
                   >
                     <span aria-hidden="true">{getSeverityIcon(stop.severity)}</span>
-                    <span>{formatSlack(stop)}</span>
+                    <span>
+                      {isUnbounded
+                        ? "∞"
+                        : isGeo
+                          ? formatSignedDurationCompact(stop.slackToLatest)
+                          : formatSlack(stop)}
+                    </span>
                   </div>
                 </div>
               );

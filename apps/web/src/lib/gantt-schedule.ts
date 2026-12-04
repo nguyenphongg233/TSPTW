@@ -30,11 +30,15 @@ export function deriveGanttStops(
     customerMap.set(c.id, c);
   }
 
-  const stops: GanttStop[] = new Array<GanttStop>(snapshot.route.length);
+  const stops: GanttStop[] = [];
   let prevFinish = 0;
 
   for (let i = 0; i < snapshot.route.length; i++) {
     const u = snapshot.route[i]!;
+    if (customerMap.size > 0 && !customerMap.has(u) && i === snapshot.route.length - 1) {
+      prevFinish = snapshot.finishTime[i] ?? prevFinish;
+      continue;
+    }
     const cust = customerMap.get(u) ?? { id: u, e: 0, l: 0, s: 0 };
     const finish = snapshot.finishTime[i] ?? prevFinish + cust.s;
     const serviceStart = finish - cust.s;
@@ -59,8 +63,8 @@ export function deriveGanttStops(
       severity = "tight";
     }
 
-    stops[i] = {
-      order: i + 1,
+    stops.push({
+      order: stops.length + 1,
       customerId: u,
       earliest: cust.e,
       latest: cust.l,
@@ -72,7 +76,7 @@ export function deriveGanttStops(
       slackToLatest,
       windowWidth,
       severity,
-    };
+    });
 
     prevFinish = finish;
   }

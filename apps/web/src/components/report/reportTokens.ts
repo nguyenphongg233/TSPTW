@@ -111,7 +111,9 @@ export function resolveHeroVisualMode(
 ): "timeline" | "map" {
   if (requested === "timeline") return "timeline";
   if (requested === "map") return model.map.hasCoords ? "map" : "timeline";
-  const hasNativeCoords = model.profile.coordinateSource === "explicit" && model.map.hasCoords;
+  const hasNativeCoords =
+    (model.profile.coordinateSource === "explicit" || model.profile.coordinateSource === "geo") &&
+    model.map.hasCoords;
   return hasNativeCoords && model.header.n <= 200 ? "map" : "timeline";
 }
 

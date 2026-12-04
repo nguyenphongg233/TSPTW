@@ -5,6 +5,7 @@ import { SolveRequestSchema, SolverConfigSchema } from "@tsptw/shared";
 import type { ApiConfig } from "../config.js";
 import type { JobRepository } from "../db/repository.js";
 import { prepareSolveInput, ValidationError } from "../services/inp-validator.js";
+import type { GeoRoutingService, JobMatrixCache } from "../services/geo-routing.js";
 import type { JobManager } from "../services/job-manager.js";
 import type { MdsCache } from "../services/mds-projector.js";
 import type { PresetLoader } from "../services/preset-loader.js";
@@ -15,6 +16,8 @@ export interface SolveRouteDeps {
   jobManager: JobManager;
   presetLoader: PresetLoader;
   mdsCache: MdsCache;
+  geoRouting: GeoRoutingService;
+  jobMatrixCache: JobMatrixCache;
 }
 
 export function registerSolveRoutes(app: FastifyInstance, deps: SolveRouteDeps): void {
@@ -37,13 +40,18 @@ export function registerSolveRoutes(app: FastifyInstance, deps: SolveRouteDeps):
         );
       }
 
-      const prepared = prepareSolveInput(req.body, {
+      const prepared = await prepareSolveInput(req.body, {
         presetLoader: deps.presetLoader,
         mdsCache: deps.mdsCache,
+        geoRouting: deps.geoRouting,
         maxN: deps.config.maxN,
       });
 
       const jobId = crypto.randomUUID();
+      deps.jobMatrixCache.set(jobId, {
+        n: prepared.problem.n,
+        travelMatrix: prepared.problem.travelMatrix,
+      });
 
       deps.repo.createJob({
         id: jobId,
@@ -80,6 +88,7 @@ export function registerSolveRoutes(app: FastifyInstance, deps: SolveRouteDeps):
         n: prepared.problem.n,
         coordinateSource: prepared.coordinateSource,
         coords: prepared.coords,
+        ...(prepared.routingMeta ? { routingMeta: prepared.routingMeta } : {}),
       });
     },
   );

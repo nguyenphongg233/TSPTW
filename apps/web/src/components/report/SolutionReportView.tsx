@@ -3,11 +3,18 @@
 // TODO(server-render): Presentational component taking only ReportModel + ReportSectionFlags so future Playwright SSR PDF rendering requires no refactor.
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { NO_TIME_WINDOW_INF } from "@tsptw/shared";
 import type {
   AuditStatus,
   ReportModel,
   ScheduleRow,
 } from "@/lib/report/reportAnalytics";
+import {
+  formatClockTime,
+  formatDistanceKm,
+  formatDurationCompact,
+  formatSignedDurationCompact,
+} from "@/lib/geo-time";
 import {
   fmtDurationMs,
   fmtInt,
@@ -155,10 +162,50 @@ function auditGlyphTokens(status: AuditStatus): {
 
 function formatTripleStat(
   stat: { min: number; median: number; max: number } | null,
+  geo?: ReportModel["geo"],
 ): string | null {
   if (!stat) return null;
+  if (stat.max >= NO_TIME_WINDOW_INF) {
+    return "∞ (Pure TSP)";
+  }
+  if (geo) {
+    return `${formatDurationCompact(stat.min)} / ${formatDurationCompact(Math.round(stat.median))} / ${formatDurationCompact(stat.max)}`;
+  }
   const medDigits = Number.isInteger(stat.median) ? 0 : 1;
   return `${fmtInt(stat.min)} / ${fmtNum(stat.median, medDigits)} / ${fmtInt(stat.max)}`;
+}
+
+function fmtRptClock(val: number, geo: ReportModel["geo"]): string {
+  if (val >= NO_TIME_WINDOW_INF) return "∞";
+  return geo ? formatClockTime(val, geo.startTimeSec) : fmtInt(val);
+}
+
+function fmtRptDur(val: number, geo: ReportModel["geo"]): string {
+  if (val >= NO_TIME_WINDOW_INF) return "∞";
+  return geo ? formatDurationCompact(val) : fmtInt(val);
+}
+
+function fmtRptSignedDur(val: number | null, geo: ReportModel["geo"]): string {
+  if (val === null) return "—";
+  if (val >= NO_TIME_WINDOW_INF / 2) return "∞";
+  return geo ? formatSignedDurationCompact(val) : fmtSigned(val);
+}
+
+function fmtStopName(
+  stopId: number,
+  geo: ReportModel["geo"] | null | undefined,
+  maxLen?: number,
+): string {
+  if (stopId === 0) {
+    const depotName = geo?.stopNames?.[0]?.trim();
+    if (!depotName) return "Depot";
+    return maxLen && depotName.length > maxLen ? `${depotName.slice(0, maxLen - 1)}…` : depotName;
+  }
+  const named = geo?.stopNames?.[stopId]?.trim();
+  if (named && named.length > 0) {
+    return maxLen && named.length > maxLen ? `${named.slice(0, maxLen - 1)}…` : named;
+  }
+  return `#${stopId}`;
 }
 
 function isSameMeasuredLayout(a: MeasuredLayout | null, b: MeasuredLayout): boolean {
@@ -185,7 +232,7 @@ function ExecutiveOverviewBlock({
   model: ReportModel;
   isMeasurer?: boolean;
 }) {
-  const { header, kpis, quality, time, economics, terms } = model;
+  const { header, kpis, quality, time, economics, terms, geo } = model;
   const p = header.provenance;
 
   const patternId = isMeasurer ? "rpt-wait-hatch-measurer" : "rpt-wait-hatch";
@@ -194,6 +241,7 @@ function ExecutiveOverviewBlock({
   const subtitleParts = [
     `N = ${fmtInt(header.n)}`,
     header.routeModeLabel,
+    geo ? (geo.distanceMetric === "osrm" ? "OSRM Street" : "Haversine") : null,
     header.tightness && header.tightness.trim().length > 0 ? header.tightness.trim() : null,
     header.solutionKind === "snapshot" ? `Snapshot #${header.snapshotSeq}` : null,
   ].filter((part): part is string => Boolean(part));
@@ -215,6 +263,9 @@ function ExecutiveOverviewBlock({
     : null;
 
   const travelSubParts: string[] = [];
+  if (geo && geo.totalDistanceMeters !== null) {
+    travelSubParts.push(`${formatDistanceKm(geo.totalDistanceMeters)} street`);
+  }
   if (refComparison) travelSubParts.push(refComparison);
   if (header.feasible && quality.improvementOverFirstFeasiblePct !== null) {
     travelSubParts.push(`${fmtSignedPct(quality.improvementOverFirstFeasiblePct, 1)} vs init`);
@@ -224,8 +275,9 @@ function ExecutiveOverviewBlock({
   const slaPct =
     ((header.n - kpis.violatedCount) / Math.max(1, header.n)) * 100;
   const slaValue = fmtPct(slaPct, kpis.violatedCount === 0 ? 0 : 1);
-  const slaSubline = `Min ${terms.buffer.toLowerCase()}: ${fmtSigned(
+  const slaSubline = `Min ${terms.buffer.toLowerCase()}: ${fmtRptSignedDur(
     kpis.minBuffer,
+    geo,
   )} · ${fmtInt(kpis.tightCount)} tight · ${fmtInt(kpis.violatedCount)} violated`;
 
   const runtimeHeadline = fmtDurationMs(kpis.runtimeMs ?? kpis.timeToBestMs);
@@ -252,14 +304,14 @@ function ExecutiveOverviewBlock({
 
   const leg = economics.longestLeg;
   const longestLegText = leg
-    ? `${fmtInt(leg.travel)} (${leg.fromStopId === 0 ? "Depot" : `#${leg.fromStopId}`} → ${
-        leg.isReturnLeg ? "Depot" : `#${leg.toStopId}`
-      })`
+    ? `${fmtRptDur(leg.travel, geo)} (${
+        leg.fromStopId === 0 ? "Depot" : fmtStopName(leg.fromStopId, geo, 18)
+      } → ${leg.isReturnLeg ? "Depot" : fmtStopName(leg.toStopId, geo, 18)})`
     : "0";
 
   const pw = economics.peakWaitStop;
   const peakWaitText = pw
-    ? `${fmtInt(pw.waitTime)} (Stop #${pw.stopId}, Seq ${pw.seq})`
+    ? `${fmtRptDur(pw.waitTime, geo)} (${fmtStopName(pw.stopId, geo, 20)}, Seq ${pw.seq})`
     : "0";
 
   const kpiColumns: Array<{
@@ -269,14 +321,16 @@ function ExecutiveOverviewBlock({
     subline: string;
   }> = [
     {
-      kicker: "Travel Cost",
-      value: fmtInt(kpis.travelCost),
+      kicker: geo ? "Travel Time" : "Travel Cost",
+      value: fmtRptDur(kpis.travelCost, geo),
       subline: travelSubline,
     },
     {
       kicker: "Makespan",
-      value: fmtInt(kpis.completionTime),
-      subline: `${fmtNum(kpis.avgCostPerStop, 1)} avg cost / stop`,
+      value: fmtRptClock(kpis.completionTime, geo),
+      subline: geo
+        ? `${fmtRptDur(Math.round(kpis.avgCostPerStop), geo)} avg / stop`
+        : `${fmtNum(kpis.avgCostPerStop, 1)} avg cost / stop`,
     },
     {
       kicker: "On-Time SLA",
@@ -520,7 +574,7 @@ function ExecutiveOverviewBlock({
                   display: "inline-block",
                 }}
               />
-              {`Driving ${fmtInt(time.display.driving)} (${fmtPct(drvPct, 1)})`}
+              {`Driving ${fmtRptDur(time.display.driving, geo)} (${fmtPct(drvPct, 1)})`}
             </span>
             <span style={{ color: "var(--rpt-label)" }}>·</span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
@@ -533,7 +587,7 @@ function ExecutiveOverviewBlock({
                   display: "inline-block",
                 }}
               />
-              {`Service ${fmtInt(time.display.service)} (${fmtPct(svcPct, 1)})`}
+              {`Service ${fmtRptDur(time.display.service, geo)} (${fmtPct(svcPct, 1)})`}
             </span>
             <span style={{ color: "var(--rpt-label)" }}>·</span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
@@ -547,7 +601,7 @@ function ExecutiveOverviewBlock({
                   display: "inline-block",
                 }}
               />
-              {`Waiting ${fmtInt(time.display.waiting)} (${fmtPct(waitPct, 1)})`}
+              {`Waiting ${fmtRptDur(time.display.waiting, geo)} (${fmtPct(waitPct, 1)})`}
             </span>
           </div>
 
@@ -583,7 +637,7 @@ function ExecutiveOverviewBlock({
               {`Avg ${terms.wait.toLowerCase()} / stop: `}
             </span>
             <strong style={{ fontWeight: 600, color: "var(--rpt-ink)" }}>
-              {fmtNum(economics.avgWaitPerStop, 1)}
+              {geo ? fmtRptDur(Math.round(economics.avgWaitPerStop), geo) : fmtNum(economics.avgWaitPerStop, 1)}
             </strong>
           </span>
           <span>
@@ -641,7 +695,9 @@ function RouteAndConvergenceBlock({
         >
           {isTimeline
             ? `${model.header.routeModeLabel} · Seq 1 → ${fmtInt(model.header.n)}`
-            : `${model.header.routeModeLabel} · ${fmtInt(model.header.n)} stops`}
+            : model.geo
+              ? `${model.header.routeModeLabel} · ${fmtInt(model.header.n)} stops · Geographic (${model.geo.distanceMetric === "osrm" ? "OSRM Street" : "Haversine"})`
+              : `${model.header.routeModeLabel} · ${fmtInt(model.header.n)} stops`}
         </div>
       </div>
 
@@ -721,16 +777,18 @@ function ViolationsCalloutBlock({ model }: { model: ReportModel }) {
       >
         {topViolations.map((v) => (
           <li key={`${v.seq}-${v.stopId}`}>
-            {`Stop #${v.stopId} (Seq ${v.seq}): finished ${fmtInt(v.finish)} vs closes ${fmtInt(
+            {`${fmtStopName(v.stopId, model.geo)} (Seq ${v.seq}): finished ${fmtRptClock(v.finish, model.geo)} vs closes ${fmtRptClock(
               v.closes,
-            )} (+${fmtInt(v.lateness)} late)`}
+              model.geo,
+            )} (+${fmtRptDur(v.lateness, model.geo)} late)`}
           </li>
         ))}
         {depotBreach && (
           <li>
-            {`Depot return: arrived ${fmtInt(depotBreach.arrival)} vs closes ${fmtInt(
+            {`Depot return: arrived ${fmtRptClock(depotBreach.arrival, model.geo)} vs closes ${fmtRptClock(
               depotBreach.closes,
-            )} (+${fmtInt(depotBreach.lateness)} late)`}
+              model.geo,
+            )} (+${fmtRptDur(depotBreach.lateness, model.geo)} late)`}
           </li>
         )}
       </ul>
@@ -764,9 +822,10 @@ function HeadroomAndCascadeBlock({ model }: { model: ReportModel }) {
           : `breaches ${c.downstreamViolations} later window${
               c.downstreamViolations === 1 ? "" : "s"
             }`;
-    cascadeSentence = `Cascade check: a +${fmtInt(c.delta)} delay at Stop #${
-      c.triggerStopId
-    } (Seq ${c.triggerSeq}, worst case) ${breachClause} (max +${fmtInt(c.maxNewLateness)} late).`;
+    cascadeSentence = `Cascade check: a +${fmtRptDur(c.delta, model.geo)} delay at ${fmtStopName(
+      c.triggerStopId,
+      model.geo,
+    )} (Seq ${c.triggerSeq}, worst case) ${breachClause} (max +${fmtRptDur(c.maxNewLateness, model.geo)} late).`;
   }
 
   return (
@@ -815,9 +874,12 @@ function HeadroomAndCascadeBlock({ model }: { model: ReportModel }) {
               : "var(--rpt-status-tight-ink)",
           }}
         >
-          {c.robust
-            ? `Robust: a +${fmtInt(c.delta)} delay at any single stop causes no time-window breach.`
-            : cascadeSentence}
+          {c.delta >= NO_TIME_WINDOW_INF / 2 ||
+          (model.kpis.minBuffer !== null && model.kpis.minBuffer >= NO_TIME_WINDOW_INF / 2)
+            ? "Pure TSP mode active: unbounded time windows (s = 0, e = 0, l = ∞) across all stops."
+            : c.robust
+              ? `Robust: a +${fmtRptDur(c.delta, model.geo)} delay at any single stop causes no time-window breach.`
+              : cascadeSentence}
         </div>
       )}
     </div>
@@ -887,33 +949,53 @@ function BottleneckTablesBlock({ model }: { model: ReportModel }) {
             No customer stops in schedule
           </div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
             <thead>
               <tr>
-                <th style={{ ...thStyle, textAlign: "right" }}>Seq</th>
-                <th style={{ ...thStyle, textAlign: "left" }}>Stop</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>Window</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>Finish</th>
-                <th style={{ ...thStyle, textAlign: "left" }}>Window Fit</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>{terms.buffer}</th>
+                <th style={{ ...thStyle, textAlign: "right", width: "9%" }}>Seq</th>
+                <th style={{ ...thStyle, textAlign: "left", width: "22%" }}>Stop</th>
+                <th style={{ ...thStyle, textAlign: "right", width: "20%" }}>Window</th>
+                <th style={{ ...thStyle, textAlign: "right", width: "16%", paddingRight: "8px" }}>Finish</th>
+                <th style={{ ...thStyle, textAlign: "left", width: "14%" }}>Fit</th>
+                <th style={{ ...thStyle, textAlign: "right", width: "19%" }}>{terms.buffer}</th>
               </tr>
             </thead>
             <tbody>
               {tables.tightest.slice(0, 8).map((row) => {
                 const sev = severityStatusTokens(row.status);
+                const stopText = fmtStopName(row.stopId, model.geo);
+                const isInf = row.closes >= NO_TIME_WINDOW_INF;
                 return (
                   <tr key={`${row.seq}-${row.stopId}`}>
                     <td style={{ ...tdStyle, textAlign: "right", color: "var(--rpt-label)" }}>
                       {fmtInt(row.seq)}
                     </td>
-                    <td style={{ ...tdStyle, textAlign: "left", fontWeight: 600 }}>
-                      {`#${row.stopId}`}
+                    <td
+                      title={stopText}
+                      style={{
+                        ...tdStyle,
+                        textAlign: "left",
+                        fontWeight: 600,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {stopText}
                     </td>
-                    <td style={{ ...tdStyle, textAlign: "right" }}>
-                      {`${fmtInt(row.opens)}–${fmtInt(row.closes)}`}
+                    <td
+                      style={{
+                        ...tdStyle,
+                        textAlign: "right",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {`${fmtRptClock(row.opens, model.geo)}–${fmtRptClock(row.closes, model.geo)}`}
                     </td>
-                    <td style={{ ...tdStyle, textAlign: "right" }}>{fmtInt(row.finish)}</td>
-                    <td style={{ ...tdStyle, textAlign: "left", minWidth: "56px" }}>
+                    <td style={{ ...tdStyle, textAlign: "right", paddingRight: "8px" }}>
+                      {fmtRptClock(row.finish, model.geo)}
+                    </td>
+                    <td style={{ ...tdStyle, textAlign: "left", overflow: "hidden" }}>
                       <WindowFitBar fit={row.fit} />
                     </td>
                     <td
@@ -924,7 +1006,7 @@ function BottleneckTablesBlock({ model }: { model: ReportModel }) {
                         color: sev.ink,
                       }}
                     >
-                      {fmtSigned(row.buffer)}
+                      {isInf ? "∞" : fmtRptSignedDur(row.buffer, model.geo)}
                     </td>
                   </tr>
                 );
@@ -968,36 +1050,48 @@ function BottleneckTablesBlock({ model }: { model: ReportModel }) {
             Zero waiting across the entire route
           </div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
             <thead>
               <tr>
-                <th style={{ ...thStyle, textAlign: "right" }}>Seq</th>
-                <th style={{ ...thStyle, textAlign: "left" }}>Stop</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>Arrival</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>{terms.opens}</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>{terms.wait}</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>% Wait</th>
+                <th style={{ ...thStyle, textAlign: "right", width: "9%" }}>Seq</th>
+                <th style={{ ...thStyle, textAlign: "left", width: "26%" }}>Stop</th>
+                <th style={{ ...thStyle, textAlign: "right", width: "16%" }}>Arrival</th>
+                <th style={{ ...thStyle, textAlign: "right", width: "16%" }}>{terms.opens}</th>
+                <th style={{ ...thStyle, textAlign: "right", width: "14%" }}>{terms.wait}</th>
+                <th style={{ ...thStyle, textAlign: "right", width: "19%" }}>% Wait</th>
               </tr>
             </thead>
             <tbody>
-              {tables.longestWaits.slice(0, 8).map((row) => (
-                <tr key={`${row.seq}-${row.stopId}`}>
-                  <td style={{ ...tdStyle, textAlign: "right", color: "var(--rpt-label)" }}>
-                    {fmtInt(row.seq)}
-                  </td>
-                  <td style={{ ...tdStyle, textAlign: "left", fontWeight: 600 }}>
-                    {`#${row.stopId}`}
-                  </td>
-                  <td style={{ ...tdStyle, textAlign: "right" }}>{fmtInt(row.arrival)}</td>
-                  <td style={{ ...tdStyle, textAlign: "right" }}>{fmtInt(row.opens)}</td>
-                  <td style={{ ...tdStyle, textAlign: "right", fontWeight: 600 }}>
-                    {fmtInt(row.wait)}
-                  </td>
-                  <td style={{ ...tdStyle, textAlign: "right", minWidth: "78px" }}>
-                    <WaitShareMiniBar pct={row.pctOfTotalWait} />
-                  </td>
-                </tr>
-              ))}
+              {tables.longestWaits.slice(0, 8).map((row) => {
+                const stopText = fmtStopName(row.stopId, model.geo);
+                return (
+                  <tr key={`${row.seq}-${row.stopId}`}>
+                    <td style={{ ...tdStyle, textAlign: "right", color: "var(--rpt-label)" }}>
+                      {fmtInt(row.seq)}
+                    </td>
+                    <td
+                      title={stopText}
+                      style={{
+                        ...tdStyle,
+                        textAlign: "left",
+                        fontWeight: 600,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {stopText}
+                    </td>
+                    <td style={{ ...tdStyle, textAlign: "right" }}>{fmtRptClock(row.arrival, model.geo)}</td>
+                    <td style={{ ...tdStyle, textAlign: "right" }}>{fmtRptClock(row.opens, model.geo)}</td>
+                    <td style={{ ...tdStyle, textAlign: "right", fontWeight: 600 }}>
+                      {fmtRptDur(row.wait, model.geo)}
+                    </td>
+                    <td style={{ ...tdStyle, textAlign: "right" }}>
+                      <WaitShareMiniBar pct={row.pctOfTotalWait} />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -1007,7 +1101,7 @@ function BottleneckTablesBlock({ model }: { model: ReportModel }) {
 }
 
 function AuditAndDiagnosticsBlock({ model }: { model: ReportModel }) {
-  const { audit, solver, profile, sequence, operators, uiMode } = model;
+  const { audit, solver, profile, sequence, operators, uiMode, geo } = model;
   const showOperatorAttribution = uiMode === "advanced" && operators.length > 0;
   const topOperators = showOperatorAttribution ? operators.slice(0, 3) : [];
   const maxSaved =
@@ -1015,8 +1109,8 @@ function AuditAndDiagnosticsBlock({ model }: { model: ReportModel }) {
       ? Math.max(1, ...topOperators.map((op) => op.totalSaved))
       : 1;
 
-  const windowWidthText = formatTripleStat(profile.windowWidth);
-  const serviceText = formatTripleStat(profile.service);
+  const windowWidthText = formatTripleStat(profile.windowWidth, geo);
+  const serviceText = formatTripleStat(profile.service, geo);
 
   const specRows: Array<{ label: string; value: string }> = [
     solver.solver && solver.solver.trim().length > 0
@@ -1029,6 +1123,13 @@ function AuditAndDiagnosticsBlock({ model }: { model: ReportModel }) {
     solver.iterations !== null
       ? { label: "Iterations", value: fmtInt(solver.iterations) }
       : null,
+    geo
+      ? {
+          label: "Routing",
+          value: geo.distanceMetric === "osrm" ? "Street (OSRM)" : `Haversine (${geo.speedKmh} km/h)`,
+        }
+      : null,
+    geo ? { label: "Shift Start", value: formatClockTime(0, geo.startTimeSec) } : null,
     windowWidthText ? { label: "Window Width", value: windowWidthText } : null,
     serviceText ? { label: "Service Time", value: serviceText } : null,
   ].filter((row): row is { label: string; value: string } => row !== null);
@@ -1124,14 +1225,17 @@ function AuditAndDiagnosticsBlock({ model }: { model: ReportModel }) {
                   justifyContent: "space-between",
                   alignItems: "baseline",
                   gap: "6px",
+                  minWidth: 0,
+                  overflow: "hidden",
                   paddingBottom: "3px",
                   borderBottom: "1px solid var(--rpt-hairline)",
                 }}
               >
-                <span style={{ fontSize: "10px", color: "var(--rpt-label)", whiteSpace: "nowrap" }}>
+                <span style={{ fontSize: "10px", color: "var(--rpt-label)", whiteSpace: "nowrap", flexShrink: 0 }}>
                   {row.label}
                 </span>
                 <span
+                  title={row.value}
                   style={{
                     ...TABULAR_STYLE,
                     fontSize: "10.5px",
@@ -1139,6 +1243,9 @@ function AuditAndDiagnosticsBlock({ model }: { model: ReportModel }) {
                     color: "var(--rpt-ink)",
                     textAlign: "right",
                     whiteSpace: "nowrap",
+                    minWidth: 0,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
                   }}
                 >
                   {row.value}
@@ -1579,7 +1686,7 @@ function SolverAnalyticsBlock({ model }: { model: ReportModel }) {
                       {fmtDurationMs(m.elapsedMs)}
                     </td>
                     <td style={{ ...tdStyle, textAlign: "right", fontWeight: 600, color: "var(--rpt-ink)" }}>
-                      {fmtInt(m.travelCost)}
+                      {fmtRptDur(m.travelCost, model.geo)}
                     </td>
                     <td
                       style={{
@@ -1589,7 +1696,7 @@ function SolverAnalyticsBlock({ model }: { model: ReportModel }) {
                         color: isImprovement ? "#047857" : "var(--rpt-label)",
                       }}
                     >
-                      {deltaVal !== null ? fmtSigned(deltaVal) : "Init"}
+                      {deltaVal !== null ? fmtRptSignedDur(deltaVal, model.geo) : "Init"}
                     </td>
                   </tr>
                 );
@@ -1624,25 +1731,38 @@ const APPENDIX_TD_STYLE: React.CSSProperties = {
   lineHeight: 1.25,
 };
 
-function AppendixTableHead({ terms }: { terms: ReportModel["terms"] }) {
+function AppendixTableHead({
+  terms,
+  hasGeoNames,
+}: {
+  terms: ReportModel["terms"];
+  hasGeoNames: boolean;
+}) {
   return (
     <tr>
-      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: "7%" }}>Seq</th>
-      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "left", width: "8%" }}>Stop</th>
-      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: "10%" }}>{terms.opens}</th>
-      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: "10%" }}>{terms.closes}</th>
-      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: "10%" }}>Arrival</th>
-      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: "9%" }}>{terms.wait}</th>
-      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: "8%" }}>Svc</th>
-      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: "10%" }}>Finish</th>
-      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: "12%" }}>{terms.buffer}</th>
-      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "left", width: "16%" }}>Status</th>
+      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: hasGeoNames ? "5%" : "7%" }}>Seq</th>
+      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "left", width: hasGeoNames ? "24%" : "8%" }}>Stop</th>
+      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: hasGeoNames ? "8%" : "10%" }}>{terms.opens}</th>
+      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: hasGeoNames ? "8%" : "10%" }}>{terms.closes}</th>
+      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: hasGeoNames ? "9%" : "10%" }}>Arrival</th>
+      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: hasGeoNames ? "7%" : "9%" }}>{terms.wait}</th>
+      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: hasGeoNames ? "6%" : "8%" }}>Svc</th>
+      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: hasGeoNames ? "9%" : "10%" }}>Finish</th>
+      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "right", width: hasGeoNames ? "11%" : "12%" }}>{terms.buffer}</th>
+      <th style={{ ...APPENDIX_TH_STYLE, textAlign: "left", width: hasGeoNames ? "13%" : "16%" }}>Status</th>
     </tr>
   );
 }
 
-function AppendixTableRow({ row }: { row: ScheduleRow }) {
+function AppendixTableRow({
+  row,
+  geo = null,
+}: {
+  row: ScheduleRow;
+  geo?: ReportModel["geo"];
+}) {
   const sev = severityStatusTokens(row.severity);
+  const stopText = fmtStopName(row.stopId, geo);
   return (
     <tr
       style={{
@@ -1653,16 +1773,25 @@ function AppendixTableRow({ row }: { row: ScheduleRow }) {
       <td style={{ ...APPENDIX_TD_STYLE, textAlign: "right", color: "var(--rpt-label)" }}>
         {fmtInt(row.seq)}
       </td>
-      <td style={{ ...APPENDIX_TD_STYLE, textAlign: "left", fontWeight: 600 }}>
-        {`#${row.stopId}`}
+      <td
+        title={stopText}
+        style={{
+          ...APPENDIX_TD_STYLE,
+          textAlign: "left",
+          fontWeight: 600,
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+        }}
+      >
+        {stopText}
       </td>
-      <td style={{ ...APPENDIX_TD_STYLE, textAlign: "right" }}>{fmtInt(row.opens)}</td>
-      <td style={{ ...APPENDIX_TD_STYLE, textAlign: "right" }}>{fmtInt(row.closes)}</td>
-      <td style={{ ...APPENDIX_TD_STYLE, textAlign: "right" }}>{fmtInt(row.arrival)}</td>
-      <td style={{ ...APPENDIX_TD_STYLE, textAlign: "right" }}>{fmtInt(row.wait)}</td>
-      <td style={{ ...APPENDIX_TD_STYLE, textAlign: "right" }}>{fmtInt(row.service)}</td>
+      <td style={{ ...APPENDIX_TD_STYLE, textAlign: "right" }}>{fmtRptClock(row.opens, geo)}</td>
+      <td style={{ ...APPENDIX_TD_STYLE, textAlign: "right" }}>{fmtRptClock(row.closes, geo)}</td>
+      <td style={{ ...APPENDIX_TD_STYLE, textAlign: "right" }}>{fmtRptClock(row.arrival, geo)}</td>
+      <td style={{ ...APPENDIX_TD_STYLE, textAlign: "right" }}>{fmtRptDur(row.wait, geo)}</td>
+      <td style={{ ...APPENDIX_TD_STYLE, textAlign: "right" }}>{fmtRptDur(row.service, geo)}</td>
       <td style={{ ...APPENDIX_TD_STYLE, textAlign: "right", fontWeight: 600 }}>
-        {fmtInt(row.finish)}
+        {fmtRptClock(row.finish, geo)}
       </td>
       <td
         style={{
@@ -1672,7 +1801,7 @@ function AppendixTableRow({ row }: { row: ScheduleRow }) {
           color: sev.ink,
         }}
       >
-        {fmtSigned(row.buffer)}
+        {fmtRptSignedDur(row.buffer, geo)}
       </td>
       <td
         style={{
@@ -1689,7 +1818,7 @@ function AppendixTableRow({ row }: { row: ScheduleRow }) {
 }
 
 function AppendixTotalsRow({ model }: { model: ReportModel }) {
-  const { terms, time } = model;
+  const { terms, time, geo } = model;
   return (
     <tr style={{ backgroundColor: "var(--rpt-subtle)" }}>
       <td
@@ -1715,10 +1844,12 @@ function AppendixTotalsRow({ model }: { model: ReportModel }) {
         >
           <span>Schedule summary totals</span>
           <span>
-            {`Total ${terms.wait.toLowerCase()}: ${fmtInt(
+            {`Total ${terms.wait.toLowerCase()}: ${fmtRptDur(
               time.totalWaiting,
-            )} · Total service: ${fmtInt(time.totalService)} · Final completion: ${fmtInt(
+              geo,
+            )} · Total service: ${fmtRptDur(time.totalService, geo)} · Final completion: ${fmtRptClock(
               time.makespan,
+              geo,
             )}`}
           </span>
         </div>
@@ -1737,14 +1868,15 @@ function AppendixSliceTable({
   slice: PlannedAppendixSlice;
 }) {
   const sliceRows = rows.slice(slice.startIndex, slice.endIndex);
+  const hasGeoNames = Boolean(model.geo && Object.keys(model.geo.stopNames).length > 0);
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
       <thead>
-        <AppendixTableHead terms={model.terms} />
+        <AppendixTableHead terms={model.terms} hasGeoNames={hasGeoNames} />
       </thead>
       <tbody>
         {sliceRows.map((row) => (
-          <AppendixTableRow key={`${row.routeIndex}-${row.stopId}`} row={row} />
+          <AppendixTableRow key={`${row.routeIndex}-${row.stopId}`} row={row} geo={model.geo} />
         ))}
       </tbody>
       {slice.isLastSlice && (
@@ -2154,10 +2286,13 @@ export function SolutionReportView({
               }}
             >
               <thead data-measure-appendix-thead="true">
-                <AppendixTableHead terms={model.terms} />
+                <AppendixTableHead
+                  terms={model.terms}
+                  hasGeoNames={Boolean(model.geo && Object.keys(model.geo.stopNames).length > 0)}
+                />
               </thead>
               <tbody data-measure-appendix-row="true">
-                <AppendixTableRow row={sampleAppendixRow} />
+                <AppendixTableRow row={sampleAppendixRow} geo={model.geo} />
               </tbody>
               <tfoot data-measure-appendix-totals="true">
                 <AppendixTotalsRow model={model} />

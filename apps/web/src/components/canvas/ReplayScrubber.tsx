@@ -12,6 +12,10 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { computeEdgeDiff } from "@/lib/edge-diff";
+import {
+  formatDurationCompact,
+  formatSignedDurationCompact,
+} from "@/lib/geo-time";
 import { useWorkbenchStore } from "@/store/workbench-store";
 
 type PlaybackSpeed = 0.5 | 1 | 2 | 4;
@@ -30,7 +34,7 @@ const SOURCE_STYLES: Record<string, SourceStyle> = {
   initial_heuristic: {
     label: "initial_heuristic",
     pillClass: "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]",
-    dotColor: "#10B981",
+    dotColor: "#059669",
   },
   initial_heuristic_vnd: {
     label: "initial_heuristic_vnd",
@@ -45,7 +49,7 @@ const SOURCE_STYLES: Record<string, SourceStyle> = {
   alns_destroy_repair: {
     label: "alns_destroy_repair",
     pillClass: "bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]",
-    dotColor: "#10B981",
+    dotColor: "#059669",
   },
   alns_tw_px: {
     label: "alns_tw_px",
@@ -131,6 +135,13 @@ export function ReplayScrubber() {
   const isSolving = status === "running" || status === "queued";
   const isLive = replayIndex === -1 && isSolving;
   const isDisabled = total <= 1;
+  const isGeo = instance?.coordinateSource === "geo";
+
+  const displayCost = (cost: number): string =>
+    isGeo && Number.isFinite(cost) ? formatDurationCompact(cost) : formatCost(cost);
+
+  const displayDelta = (delta: number): string =>
+    isGeo && Number.isFinite(delta) ? formatSignedDurationCompact(delta) : formatDelta(delta);
 
   const activeIdx =
     total === 0
@@ -434,7 +445,7 @@ export function ReplayScrubber() {
                 className={`font-mono-tabular cursor-pointer rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                   selected
                     ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 {opt}x
@@ -497,7 +508,7 @@ export function ReplayScrubber() {
                     setReplayIndex(idx);
                   }}
                   aria-label={`Jump to snapshot ${idx + 1}: cost ${snap.travelCost}`}
-                  title={`Snapshot ${idx + 1}/${total} · cost ${formatCost(snap.travelCost)} · ${formatElapsed(snap.elapsedMs)}`}
+                  title={`Snapshot ${idx + 1}/${total} · cost ${displayCost(snap.travelCost)} · ${formatElapsed(snap.elapsedMs)}`}
                   className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform ${
                     isActive
                       ? "z-20 h-3 w-3 scale-110 bg-[var(--accent-brand)] ring-2 ring-[var(--bg-surface)]"
@@ -515,7 +526,7 @@ export function ReplayScrubber() {
 
       {/* Right Group: Snapshot Counter, Cost Transition, Δ, Edge Diff (+a / −r), Details (Advanced) */}
       <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
-        <span className="font-mono-tabular rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+        <span className="font-mono-tabular rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary-on-subtle)]">
           Snapshot{" "}
           <span className="font-semibold text-[var(--text-primary)]">
             {total > 0 ? activeIdx + 1 : 0}/{total}
@@ -525,10 +536,10 @@ export function ReplayScrubber() {
         <span className="font-mono-tabular inline-flex items-center gap-1.5 text-xs">
           {activeSnap && prevSnap ? (
             <>
-              <span className="text-[var(--text-muted)]">{formatCost(prevSnap.travelCost)}</span>
+              <span className="text-[var(--text-muted)]">{displayCost(prevSnap.travelCost)}</span>
               <span className="text-[var(--text-muted)]">→</span>
               <span className="font-semibold text-[var(--text-primary)]">
-                {formatCost(activeSnap.travelCost)}
+                {displayCost(activeSnap.travelCost)}
               </span>
               {costDelta !== null && (
                 <span
@@ -537,16 +548,16 @@ export function ReplayScrubber() {
                       ? "bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
                       : costDelta > 0
                         ? "bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
-                        : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                        : "bg-[var(--bg-subtle)] text-[var(--text-secondary-on-subtle)]"
                   }`}
                 >
-                  Δ {formatDelta(costDelta)}
+                  Δ {displayDelta(costDelta)}
                 </span>
               )}
             </>
           ) : activeSnap ? (
             <span className="font-semibold text-[var(--text-primary)]">
-              {formatCost(activeSnap.travelCost)}
+              {displayCost(activeSnap.travelCost)}
             </span>
           ) : (
             <span className="text-[var(--text-muted)]">—</span>
@@ -576,6 +587,7 @@ export function ReplayScrubber() {
             <button
               type="button"
               aria-expanded={detailsOpen}
+              aria-label="Toggle step log"
               onClick={() => setDetailsOpen((prev) => !prev)}
               className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
                 detailsOpen
@@ -584,7 +596,7 @@ export function ReplayScrubber() {
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>Details</span>
+              <span>Step Log</span>
             </button>
 
             {detailsOpen && (
@@ -607,7 +619,7 @@ export function ReplayScrubber() {
                           ? "Run the solver to record snapshots"
                           : "Jump to First Snapshot"
                       }
-                      className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35"
+                      className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-[var(--bg-subtle)] text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)] disabled:opacity-35"
                     >
                       <SkipBack className="h-3.5 w-3.5" />
                     </button>
@@ -622,7 +634,7 @@ export function ReplayScrubber() {
                             ? "Jump to Live"
                             : "Jump to Last Snapshot"
                       }
-                      className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35"
+                      className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-[var(--bg-subtle)] text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)] disabled:opacity-35"
                     >
                       <SkipForward className="h-3.5 w-3.5" />
                     </button>
@@ -696,7 +708,7 @@ export function ReplayScrubber() {
                             className={`cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium capitalize transition-colors disabled:opacity-40 ${
                               selected
                                 ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
                             }`}
                           >
                             {mode === "uniform" ? "Uniform" : "Elapsed"}

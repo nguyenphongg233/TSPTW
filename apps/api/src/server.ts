@@ -12,9 +12,11 @@ import {
 import { loadApiConfig, type ApiConfig } from "./config.js";
 import { openSqliteDatabase } from "./db/client.js";
 import { JobRepository } from "./db/repository.js";
+import { registerGeoRoutes } from "./routes/geo.js";
 import { registerJobsRoutes } from "./routes/jobs.js";
 import { registerPresetsRoutes } from "./routes/presets.js";
 import { registerSolveRoutes } from "./routes/solve.js";
+import { GeoRoutingService, JobMatrixCache } from "./services/geo-routing.js";
 import { ValidationError } from "./services/inp-validator.js";
 import { JobManager, JobManagerError } from "./services/job-manager.js";
 import { MdsCache } from "./services/mds-projector.js";
@@ -34,6 +36,8 @@ export interface BuiltServer {
   jobManager: JobManager;
   presetLoader: PresetLoader;
   mdsCache: MdsCache;
+  geoRouting: GeoRoutingService;
+  jobMatrixCache: JobMatrixCache;
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<BuiltServer> {
@@ -83,6 +87,11 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
   repo.markOrphanedJobsFailed();
   const presetLoader = new PresetLoader(config.dataRoot);
   const mdsCache = new MdsCache(256);
+  const geoRouting = new GeoRoutingService({
+    osrmBaseUrl: config.osrmBaseUrl,
+    osrmTimeoutMs: config.osrmTimeoutMs,
+  });
+  const jobMatrixCache = new JobMatrixCache(128);
   const jobManager = new JobManager(repo, {
     solverBin: config.solverBin,
     tempDir: config.tempDir,
@@ -158,14 +167,15 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
     };
   });
 
-  registerSolveRoutes(app, { config, repo, jobManager, presetLoader, mdsCache });
-  registerJobsRoutes(app, { repo, jobManager, presetLoader });
+  registerSolveRoutes(app, { config, repo, jobManager, presetLoader, mdsCache, geoRouting, jobMatrixCache });
+  registerJobsRoutes(app, { repo, jobManager, presetLoader, jobMatrixCache });
   registerPresetsRoutes(app, { config, presetLoader, mdsCache });
+  registerGeoRoutes(app, { geoRouting });
 
   app.addHook("onClose", async () => {
     await jobManager.shutdown();
     db.close();
   });
 
-  return { app, config, repo, jobManager, presetLoader, mdsCache };
+  return { app, config, repo, jobManager, presetLoader, mdsCache, geoRouting, jobMatrixCache };
 }

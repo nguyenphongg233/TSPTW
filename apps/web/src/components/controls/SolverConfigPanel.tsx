@@ -1,410 +1,779 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronDown, ChevronRight, Dices, RotateCcw, Sliders } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Dices,
+  HelpCircle,
+  Lock,
+  MapPin,
+  Minus,
+  Plus,
+  RotateCcw,
+  Sliders,
+} from "lucide-react";
 import type { SolverConfig } from "@tsptw/shared";
-import { Checkbox } from "@/components/ui/primitives";
-import { useWorkbenchStore } from "../../store/workbench-store";
+import { ToggleSwitch } from "@/components/ui/primitives";
+import { formatClockTime, parseClockTime } from "@/lib/geo-time";
+import {
+  DEFAULT_CONFIG,
+  getModifiedParams,
+  PARAM_BY_KEY,
+  PARAM_GROUPS,
+  PARAM_SCHEMA,
+  SOLVER_PRESETS,
+  validateSingleParam,
+  validateSolverConfig,
+  type ParamGroupId,
+  type ParamSchemaEntry,
+} from "@/lib/solver-params";
+import { useWorkbenchStore } from "@/store/workbench-store";
 
-const TIME_CHIPS = [2, 5, 10, 20] as const;
+interface NumericParamControlProps {
+  entry: ParamSchemaEntry;
+  value: number;
+  disabled: boolean;
+  disabledReason: string | null;
+  externalError?: string;
+  onCommit: (next: number) => void;
+  onFieldError: (err: string | null) => void;
+  inputRef?: (el: HTMLInputElement | null) => void;
+}
 
-type BooleanConfigKey =
-  | "useLocalSearch"
-  | "enablePartitionCrossover"
-  | "useAdaptiveWeights"
-  | "useElitePool"
-  | "enableRandomRemoval"
-  | "enableSegmentRemoval"
-  | "enableRelatedRemoval"
-  | "enableEliteEdgeRemoval"
-  | "enableGreedyInsertion"
-  | "enableTwoRegret"
-  | "enableThreeRegret";
+function NumericParamControl({
+  entry,
+  value,
+  disabled,
+  disabledReason,
+  externalError,
+  onCommit,
+  onFieldError,
+  inputRef,
+}: NumericParamControlProps) {
+  const [draft, setDraft] = useState<string>(String(value));
+  const [localError, setLocalError] = useState<string | null>(null);
 
-const CORE_TOGGLES: ReadonlyArray<{
-  key: BooleanConfigKey;
-  label: string;
-  description: string;
-}> = [
-  {
-    key: "useLocalSearch",
-    label: "4-VND Local Search",
-    description: "Relocate, Or-Opt, 2-Opt, and Swap feasibility-preserving descent",
-  },
-  {
-    key: "enablePartitionCrossover",
-    label: "TW-PX Partition Crossover",
-    description: "Recombines elite routes along shared time-window articulation cuts",
-  },
-  {
-    key: "useAdaptiveWeights",
-    label: "Adaptive Operator Weights",
-    description: "Roulette-wheel reinforcement across destroy & repair operators",
-  },
-  {
-    key: "useElitePool",
-    label: "Elite Pool",
-    description: "Maintains diverse top feasible routes for crossover & edge guidance",
-  },
-];
+  useEffect(() => {
+    setDraft(String(value));
+    setLocalError(null);
+  }, [value]);
 
-const DESTROY_OPERATORS: ReadonlyArray<{ key: BooleanConfigKey; label: string }> = [
-  { key: "enableRandomRemoval", label: "Random Removal" },
-  { key: "enableSegmentRemoval", label: "Segment Removal" },
-  { key: "enableRelatedRemoval", label: "Related (Shaw) Removal" },
-  { key: "enableEliteEdgeRemoval", label: "Elite-Edge Removal" },
-];
+  const stepVal = entry.step ?? (entry.type === "integer" ? 1 : 0.1);
 
-const REPAIR_OPERATORS: ReadonlyArray<{ key: BooleanConfigKey; label: string }> = [
-  { key: "enableGreedyInsertion", label: "Greedy Insertion" },
-  { key: "enableTwoRegret", label: "2-Regret Insertion" },
-  { key: "enableThreeRegret", label: "3-Regret Insertion" },
-];
+  const commitText = (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      const msg = `${entry.label} is required`;
+      setLocalError(msg);
+      onFieldError(msg);
+      return;
+    }
+    const parsed = Number(trimmed);
+    const err = validateSingleParam(entry, parsed);
+    if (err) {
+      setLocalError(err);
+      onFieldError(err);
+      return;
+    }
+    setLocalError(null);
+    onFieldError(null);
+    onCommit(entry.type === "integer" ? Math.round(parsed) : parsed);
+  };
+
+  const stepBy = (dir: 1 | -1) => {
+    if (disabled) return;
+    const base = Number.isFinite(Number(draft)) ? Number(draft) : value;
+    const rawNext = base + dir * stepVal;
+    const rounded =
+      entry.type === "integer"
+        ? Math.round(rawNext)
+        : Number(rawNext.toFixed(6));
+    const min = entry.min ?? -Infinity;
+    const max = entry.max ?? Infinity;
+    const clamped = Math.max(min, Math.min(max, rounded));
+    setDraft(String(clamped));
+    setLocalError(null);
+    onFieldError(null);
+    onCommit(clamped);
+  };
+
+  const shownError = localError ?? externalError ?? null;
+
+  return (
+    <div className="mt-1.5 space-y-1.5">
+      <div className="flex items-center gap-1.5">
+        <div className="flex flex-1 items-center rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)]">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => stepBy(-1)}
+            aria-label={`Decrease ${entry.label}`}
+            title={disabledReason ?? `Decrease by ${stepVal}`}
+            className="flex h-7 w-7 shrink-0 items-center justify-center border-r border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Minus strokeWidth={1.75} className="h-3 w-3" />
+          </button>
+
+          <input
+            ref={inputRef}
+            id={`param-${entry.key}`}
+            type="text"
+            inputMode="decimal"
+            disabled={disabled}
+            aria-label={entry.label}
+            aria-invalid={shownError ? "true" : "false"}
+            title={disabledReason ?? undefined}
+            value={draft}
+            onChange={(e) => {
+              const next = e.target.value;
+              setDraft(next);
+              const parsed = Number(next.trim());
+              if (next.trim() === "" || !Number.isFinite(parsed)) {
+                const msg = `${entry.label} must be a valid number`;
+                setLocalError(msg);
+                onFieldError(msg);
+              } else {
+                const err = validateSingleParam(entry, parsed);
+                setLocalError(err);
+                onFieldError(err);
+                if (!err) {
+                  onCommit(entry.type === "integer" ? Math.round(parsed) : parsed);
+                }
+              }
+            }}
+            onBlur={() => commitText(draft)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowUp") {
+                e.preventDefault();
+                stepBy(1);
+              } else if (e.key === "ArrowDown") {
+                e.preventDefault();
+                stepBy(-1);
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                commitText(draft);
+                e.currentTarget.blur();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setDraft(String(value));
+                setLocalError(null);
+                onFieldError(null);
+                e.currentTarget.blur();
+              }
+            }}
+            className="font-mono-tabular h-7 min-w-0 flex-1 bg-transparent px-2 text-right text-xs text-[var(--text-primary)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+          />
+
+          {entry.unit && (
+            <span className="shrink-0 pr-2 text-xs text-[var(--text-secondary)]">
+              {entry.unit}
+            </span>
+          )}
+
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => stepBy(1)}
+            aria-label={`Increase ${entry.label}`}
+            title={disabledReason ?? `Increase by ${stepVal}`}
+            className="flex h-7 w-7 shrink-0 items-center justify-center border-l border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Plus strokeWidth={1.75} className="h-3 w-3" />
+          </button>
+        </div>
+
+        {entry.key === "seed" && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              const nextSeed = Math.floor(Math.random() * 999_999) + 1;
+              setDraft(String(nextSeed));
+              setLocalError(null);
+              onFieldError(null);
+              onCommit(nextSeed);
+            }}
+            title="Randomize seed"
+            className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Dices strokeWidth={1.5} className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+
+      {entry.slider && entry.min !== undefined && entry.max !== undefined && (
+        <div className="flex items-center gap-2">
+          <input
+            type="range"
+            min={entry.min}
+            max={entry.max}
+            step={stepVal}
+            disabled={disabled}
+            aria-label={`${entry.label} slider`}
+            value={Math.max(entry.min, Math.min(entry.max, Number.isFinite(value) ? value : entry.min))}
+            onChange={(e) => {
+              const parsed = Number(e.target.value);
+              if (Number.isFinite(parsed)) {
+                const next = entry.type === "integer" ? Math.round(parsed) : parsed;
+                setDraft(String(next));
+                setLocalError(null);
+                onFieldError(null);
+                onCommit(next);
+              }
+            }}
+            className="h-1.5 flex-1 cursor-pointer accent-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
+          />
+          <span className="font-mono-tabular shrink-0 text-xs text-[var(--text-secondary)]">
+            {entry.min}–{entry.max}
+          </span>
+        </div>
+      )}
+
+      {!entry.slider && entry.min !== undefined && entry.max !== undefined && (
+        <div className="font-mono-tabular text-xs text-[var(--text-secondary)]">
+          Range: {entry.min}–{entry.max}
+          {entry.unit ? ` ${entry.unit}` : ""}
+        </div>
+      )}
+
+      {shownError && (
+        <p role="alert" className="text-xs font-medium text-[var(--danger-soft-text)]">
+          {shownError}
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function SolverConfigPanel() {
   const config = useWorkbenchStore((s) => s.config);
+  const status = useWorkbenchStore((s) => s.status);
+  const uiMode = useWorkbenchStore((s) => s.uiMode);
+  const instance = useWorkbenchStore((s) => s.instance);
+  const configFieldErrors = useWorkbenchStore((s) => s.configFieldErrors);
+  const focusedConfigParam = useWorkbenchStore((s) => s.focusedConfigParam);
+  const focusRequestNonce = useWorkbenchStore((s) => s.focusRequestNonce);
+
   const updateConfig = useWorkbenchStore((s) => s.updateConfig);
   const resetConfig = useWorkbenchStore((s) => s.resetConfig);
+  const updateGeoMeta = useWorkbenchStore((s) => s.updateGeoMeta);
+  const setConfigFieldError = useWorkbenchStore((s) => s.setConfigFieldError);
+  const clearFocusedConfigParam = useWorkbenchStore((s) => s.clearFocusedConfigParam);
 
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<ParamGroupId, boolean>>(() => ({
+    search: true,
+    population: true,
+    acceptance: false,
+    operators: false,
+    adaptive: false,
+    local_search: true,
+    telemetry: false,
+  }));
+  const [shiftDraft, setShiftDraft] = useState<string | null>(null);
+  const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
+  const [unsupportedValues, setUnsupportedValues] = useState<Record<string, unknown>>({});
 
-  const isHeuristic = config.solver === "heuristic";
+  const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const controlRefs = useRef<Record<string, HTMLElement | null>>({});
 
-  const enabledDestroyCount = DESTROY_OPERATORS.filter((op) => config[op.key]).length;
-  const enabledRepairCount = REPAIR_OPERATORS.filter((op) => config[op.key]).length;
-
-  const setTimeLimit = (raw: number) => {
-    if (!Number.isFinite(raw)) return;
-    const clamped = Math.max(1, Math.min(60, Math.round(raw * 10) / 10));
-    updateConfig({ timeLimitSec: clamped });
+  const isLocked = status === "running" || status === "queued";
+  const isGeo = instance?.coordinateSource === "geo";
+  const geoMeta = instance?.geoMeta ?? {
+    startTimeSec: 28800,
+    distanceMetric: "osrm" as const,
+    speedKmh: 30,
+    circuity: 1.3,
+    routeMode: "closed" as const,
   };
 
-  const setSeed = (raw: number) => {
-    if (!Number.isFinite(raw)) return;
-    const clamped = Math.max(0, Math.min(0xffffffff, Math.floor(raw)));
-    updateConfig({ seed: clamped });
+  const schemaErrors = useMemo(() => validateSolverConfig(config), [config]);
+  const allErrors = useMemo(
+    () => ({ ...schemaErrors, ...configFieldErrors }),
+    [schemaErrors, configFieldErrors],
+  );
+  const modifiedList = useMemo(() => getModifiedParams(config), [config]);
+  const modifiedKeySet = useMemo(
+    () => new Set(modifiedList.map((m) => m.entry.key)),
+    [modifiedList],
+  );
+
+  useEffect(() => {
+    if (!focusedConfigParam || focusRequestNonce === 0) return;
+    const entry = PARAM_BY_KEY[focusedConfigParam];
+    if (entry) {
+      setOpenGroups((prev) => ({ ...prev, [entry.group]: true }));
+    }
+    setHighlightedKey(focusedConfigParam);
+    const focusTimer = window.setTimeout(() => {
+      const row = rowRefs.current[focusedConfigParam];
+      row?.scrollIntoView({ block: "center", behavior: "smooth" });
+      const ctrl = controlRefs.current[focusedConfigParam];
+      ctrl?.focus?.();
+    }, 60);
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedKey(null);
+      clearFocusedConfigParam();
+    }, 1500);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [focusedConfigParam, focusRequestNonce, clearFocusedConfigParam]);
+
+  const resetGroup = (groupId: ParamGroupId) => {
+    if (isLocked) return;
+    const patch: Partial<SolverConfig> = {};
+    for (const entry of PARAM_SCHEMA) {
+      if (entry.group === groupId && entry.backendSupported) {
+        (patch as Record<string, unknown>)[entry.key] = (
+          DEFAULT_CONFIG as Record<string, unknown>
+        )[entry.key];
+      }
+    }
+    updateConfig(patch);
   };
 
-  const randomizeSeed = () => {
-    const next = Math.floor(Math.random() * 999_999) + 1;
-    updateConfig({ seed: next });
-  };
-
-  const toggleFlag = (key: BooleanConfigKey, checked: boolean) => {
-    updateConfig({ [key]: checked } as Partial<SolverConfig>);
+  const applyPreset = (patch: Partial<SolverConfig>) => {
+    if (isLocked) return;
+    updateConfig(patch);
   };
 
   return (
     <div className="flex h-full flex-col overflow-y-auto p-3 pb-12 text-xs text-[var(--text-primary)]">
-      <div className="space-y-4">
-        <section>
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">
-              Solver Engine
-            </span>
-            <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
-              {config.solver === "alns" ? "ALNS v2" : "Constructive"}
-            </span>
-          </div>
-          <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5">
-            {(["alns", "heuristic"] as const).map((mode) => {
-              const active = config.solver === mode;
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => updateConfig({ solver: mode })}
-                  className={`flex items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs font-medium transition-colors ${
-                    active
-                      ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                      : "border-transparent bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  {active && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
-                  )}
-                  <span>{mode === "alns" ? "ALNS" : "Heuristic"}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <section>
-          <div className="mb-1.5 flex items-center justify-between">
-            <label
-              htmlFor="tsptw-time-limit"
-              className="text-xs font-medium text-[var(--text-secondary)]"
-            >
-              Time Limit (sec)
-            </label>
-            <div className="flex items-center gap-1">
-              <input
-                id="tsptw-time-limit"
-                type="number"
-                min={1}
-                max={60}
-                step={1}
-                value={config.timeLimitSec}
-                onChange={(e) => setTimeLimit(Number(e.target.value))}
-                className="font-mono-tabular w-14 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-1 text-right text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-              />
-              <span className="text-xs text-[var(--text-secondary)]">s</span>
-            </div>
-          </div>
-
-          <input
-            type="range"
-            min={1}
-            max={60}
-            step={1}
-            value={Math.min(60, Math.max(1, config.timeLimitSec))}
-            onChange={(e) => setTimeLimit(Number(e.target.value))}
-            aria-label="Time limit in seconds"
-            className="w-full accent-[var(--accent)]"
-          />
-
-          <div className="mt-2 grid grid-cols-4 gap-1.5">
-            {TIME_CHIPS.map((sec) => {
-              const active = config.timeLimitSec === sec;
-              return (
-                <button
-                  key={sec}
-                  type="button"
-                  onClick={() => setTimeLimit(sec)}
-                  className={`font-mono-tabular flex h-8 items-center justify-center rounded-lg border text-xs transition-colors ${
-                    active
-                      ? "border-[var(--border-accent)] bg-[var(--accent-soft-bg)] font-medium text-[var(--accent-soft-text)]"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  {sec}s
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <section>
-          <label
-            htmlFor="tsptw-seed"
-            className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
+      <div className="space-y-3">
+        {isLocked && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--warning-soft-bg)] px-3 py-2 text-xs font-medium text-[var(--warning-soft-text)]"
           >
-            Random Seed
-          </label>
-          <div className="flex items-center gap-1.5">
-            <input
-              id="tsptw-seed"
-              type="number"
-              min={0}
-              max={4294967295}
-              step={1}
-              value={config.seed}
-              onChange={(e) => setSeed(Number(e.target.value))}
-              className="font-mono-tabular h-8 flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={randomizeSeed}
-              title="Randomize seed"
-              className="flex h-8 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-            >
-              <Dices className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>Roll</span>
-            </button>
+            <Lock strokeWidth={1.75} className="h-3.5 w-3.5 shrink-0" />
+            <span>Parameters are locked while solving</span>
           </div>
-        </section>
+        )}
 
-        <section className={isHeuristic ? "opacity-55" : ""}>
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">
-              ALNS Core Modules
-            </span>
-            {isHeuristic && (
-              <span className="text-xs text-[var(--text-secondary)]">ALNS only</span>
+        {isGeo && (
+          <section className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                <MapPin strokeWidth={1.6} className="h-3.5 w-3.5 text-[var(--text-secondary-on-subtle)]" />
+                Geo Routing
+              </span>
+              <span className="font-mono-tabular text-xs text-[var(--text-secondary-on-subtle)]">
+                {geoMeta.distanceMetric === "osrm" ? "Real Road (OSRM)" : "Straight line"}
+              </span>
+            </div>
+
+            {uiMode === "advanced" && (
+              <div>
+                <span className="mb-1 block text-xs font-medium text-[var(--text-secondary-on-subtle)]">
+                  Distance Engine
+                </span>
+                <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
+                  {(
+                    [
+                      { id: "haversine", label: "Straight line" },
+                      { id: "osrm", label: "Real Road (OSRM)" },
+                    ] as const
+                  ).map((mode) => {
+                    const active = geoMeta.distanceMetric === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        disabled={isLocked}
+                        onClick={() =>
+                          updateGeoMeta({
+                            distanceMetric: mode.id,
+                            ...(mode.id === "haversine" ? { circuity: 1.0 } : {}),
+                          })
+                        }
+                        className={`flex items-center justify-center rounded-md py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
+                          active
+                            ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
+                            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             )}
-          </div>
-          <div className="space-y-2">
-            {CORE_TOGGLES.map((item) => {
-              const checked = Boolean(config[item.key]);
-              return (
-                <div
-                  key={item.key}
-                  onClick={() => {
-                    if (!isHeuristic) toggleFlag(item.key, !checked);
-                  }}
-                  role="switch"
-                  aria-checked={checked}
-                  aria-disabled={isHeuristic}
-                  tabIndex={isHeuristic ? -1 : 0}
-                  onKeyDown={(e) => {
-                    if ((e.key === "Enter" || e.key === " ") && !isHeuristic) {
-                      e.preventDefault();
-                      toggleFlag(item.key, !checked);
+
+            <div>
+              <span className="mb-1 block text-xs font-medium text-[var(--text-secondary-on-subtle)]">
+                Route Return Mode
+              </span>
+              <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
+                {(
+                  [
+                    { id: "closed", label: "Closed Tour" },
+                    { id: "open", label: "Open Path" },
+                  ] as const
+                ).map((mode) => {
+                  const active = geoMeta.routeMode === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      disabled={isLocked}
+                      onClick={() => updateGeoMeta({ routeMode: mode.id })}
+                      className={`flex items-center justify-center rounded-md py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
+                        active
+                          ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
+                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="mb-1 block text-xs text-[var(--text-secondary-on-subtle)]">
+                  Shift Start
+                </span>
+                <input
+                  type="text"
+                  disabled={isLocked}
+                  value={shiftDraft ?? formatClockTime(geoMeta.startTimeSec, 0)}
+                  onChange={(e) => setShiftDraft(e.target.value)}
+                  onBlur={() => {
+                    if (shiftDraft !== null) {
+                      const parsed = parseClockTime(shiftDraft, geoMeta.startTimeSec);
+                      if (parsed !== null) {
+                        const nextStart = Math.max(0, Math.min(86400, Math.round(parsed)));
+                        updateGeoMeta({ startTimeSec: nextStart });
+                      }
+                      setShiftDraft(null);
                     }
                   }}
-                  className="flex cursor-pointer items-start justify-between gap-2.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 transition-colors hover:border-[var(--border-strong)]"
-                >
-                  <div className="min-w-0">
-                    <div className="font-medium text-[var(--text-primary)]">{item.label}</div>
-                    <div className="mt-0.5 text-xs leading-snug text-[var(--text-secondary)]">
-                      {item.description}
-                    </div>
-                  </div>
-                  <span
-                    aria-hidden="true"
-                    className={`relative mt-0.5 inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-                      checked ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]"
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-3 w-3 rounded-full bg-white shadow-xs transition-transform ${
-                        checked ? "translate-x-3.5" : "translate-x-0.5"
-                      }`}
-                    />
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                    else if (e.key === "Escape") {
+                      setShiftDraft(null);
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  className="font-mono-tabular h-7 w-full rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-50"
+                />
+              </label>
 
-        <section className="overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-          <button
-            type="button"
-            onClick={() => setAdvancedOpen((prev) => !prev)}
-            aria-expanded={advancedOpen}
-            className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
-          >
-            <span className="flex items-center gap-1.5">
-              <Sliders className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.5} />
-              <span>Advanced Params (7-Operator Portfolio)</span>
-            </span>
-            {advancedOpen ? (
-              <ChevronDown className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
-            )}
-          </button>
-
-          {advancedOpen && (
-            <div
-              className={`space-y-3 border-t border-[var(--border-subtle)] p-2.5 ${
-                isHeuristic ? "opacity-55" : ""
-              }`}
-            >
-              <div>
-                <div className="mb-1.5 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  <span>Destroy Operators</span>
-                  <span className="font-mono-tabular">
-                    {enabledDestroyCount}/{DESTROY_OPERATORS.length}
-                  </span>
-                </div>
-                <div className="space-y-1">
-                  {DESTROY_OPERATORS.map((op) => {
-                    const checked = Boolean(config[op.key]);
-                    const isLastEnabled = checked && enabledDestroyCount <= 1;
-                    return (
-                      <div
-                        key={op.key}
-                        title={
-                          isLastEnabled
-                            ? "At least one operator must remain enabled"
-                            : undefined
-                        }
-                        onClick={() => {
-                          if (isHeuristic || isLastEnabled) return;
-                          toggleFlag(op.key, !checked);
-                        }}
-                        className={`flex items-center justify-between rounded px-2 py-1 text-xs ${
-                          isHeuristic || isLastEnabled
-                            ? "cursor-not-allowed text-[var(--text-secondary)]"
-                            : "cursor-pointer text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                        }`}
-                      >
-                        <span>{op.label}</span>
-                        <Checkbox
-                          checked={checked}
-                          disabled={isHeuristic || isLastEnabled}
-                          ariaLabel={op.label}
-                          title={
-                            isLastEnabled
-                              ? "At least one operator must remain enabled"
-                              : undefined
-                          }
-                          onChange={(nextChecked) => {
-                            if (!nextChecked && enabledDestroyCount <= 1) return;
-                            toggleFlag(op.key, nextChecked);
-                          }}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <div className="mb-1.5 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  <span>Repair Operators</span>
-                  <span className="font-mono-tabular">
-                    {enabledRepairCount}/{REPAIR_OPERATORS.length}
-                  </span>
-                </div>
-                <div className="space-y-1">
-                  {REPAIR_OPERATORS.map((op) => {
-                    const checked = Boolean(config[op.key]);
-                    const isLastEnabled = checked && enabledRepairCount <= 1;
-                    return (
-                      <div
-                        key={op.key}
-                        title={
-                          isLastEnabled
-                            ? "At least one operator must remain enabled"
-                            : undefined
-                        }
-                        onClick={() => {
-                          if (isHeuristic || isLastEnabled) return;
-                          toggleFlag(op.key, !checked);
-                        }}
-                        className={`flex items-center justify-between rounded px-2 py-1 text-xs ${
-                          isHeuristic || isLastEnabled
-                            ? "cursor-not-allowed text-[var(--text-secondary)]"
-                            : "cursor-pointer text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                        }`}
-                      >
-                        <span>{op.label}</span>
-                        <Checkbox
-                          checked={checked}
-                          disabled={isHeuristic || isLastEnabled}
-                          ariaLabel={op.label}
-                          title={
-                            isLastEnabled
-                              ? "At least one operator must remain enabled"
-                              : undefined
-                          }
-                          onChange={(nextChecked) => {
-                            if (!nextChecked && enabledRepairCount <= 1) return;
-                            toggleFlag(op.key, nextChecked);
-                          }}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <label className="block">
+                <span className="mb-1 block text-xs text-[var(--text-secondary-on-subtle)]">
+                  Straight-line Speed (km/h)
+                </span>
+                <input
+                  type="number"
+                  min={5}
+                  max={120}
+                  step={1}
+                  disabled={isLocked || geoMeta.distanceMetric === "osrm"}
+                  value={geoMeta.speedKmh}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (Number.isFinite(val)) {
+                      updateGeoMeta({ speedKmh: Math.max(5, Math.min(120, val)) });
+                    }
+                  }}
+                  className="font-mono-tabular h-7 w-full rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-50"
+                />
+              </label>
             </div>
-          )}
-        </section>
-      </div>
+          </section>
+        )}
 
-      <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
+        {/* Quick Problem Relaxation Card: No Time Windows (Pure TSP) */}
+        <section
+          data-param-quick="ignoreTimeWindows"
+          className={`flex items-center justify-between gap-2.5 rounded-lg border px-3 py-2.5 transition-colors ${
+            config.ignoreTimeWindows
+              ? "border-[var(--border-accent)] bg-[var(--accent-soft-bg)]"
+              : "border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+          }`}
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+              <Clock strokeWidth={1.6} className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <span>No Time Windows (Pure TSP)</span>
+            </div>
+            <div className="font-mono-tabular mt-0.5 text-xs text-[var(--text-secondary)]">
+              s = 0, e = 0, l = ∞ for all stops
+            </div>
+          </div>
+          <ToggleSwitch
+            checked={config.ignoreTimeWindows}
+            disabled={isLocked}
+            ariaLabel="No Time Windows (Pure TSP)"
+            onChange={(checked) => updateConfig({ ignoreTimeWindows: checked })}
+          />
+        </section>
+
+        {/* Presets Bar (fill fields only; never triggers a run) */}
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2">
+          <div className="flex items-center gap-1">
+            <Sliders strokeWidth={1.5} className="mr-1 h-3.5 w-3.5 text-[var(--text-secondary)]" />
+            <span className="text-xs font-medium text-[var(--text-secondary)]">Presets</span>
+          </div>
+          <div className="flex items-center gap-1">
+            {SOLVER_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                disabled={isLocked}
+                title={preset.description}
+                onClick={() => applyPreset(preset.patch)}
+                className="rounded-md px-2 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Schema-Driven In-Panel Collapsible Groups */}
+        <div className="space-y-2">
+          {PARAM_GROUPS.map((group) => {
+            const entries = PARAM_SCHEMA.filter((p) => p.group === group.id);
+            const groupModifiedCount = entries.filter((p) => modifiedKeySet.has(p.key)).length;
+            const isOpen = openGroups[group.id] ?? false;
+
+            return (
+              <section
+                key={group.id}
+                data-param-group={group.id}
+                className="overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+              >
+                <div className="flex items-center justify-between gap-2 px-2.5 py-2">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() =>
+                      setOpenGroups((prev) => ({ ...prev, [group.id]: !isOpen }))
+                    }
+                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-semibold text-[var(--text-primary)]"
+                  >
+                    {isOpen ? (
+                      <ChevronDown strokeWidth={1.75} className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+                    ) : (
+                      <ChevronRight strokeWidth={1.75} className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+                    )}
+                    <span className="truncate">{group.title}</span>
+                    {groupModifiedCount > 0 && (
+                      <span className="font-mono-tabular rounded-full bg-[var(--accent-soft-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]">
+                        {groupModifiedCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {groupModifiedCount > 0 && (
+                    <button
+                      type="button"
+                      disabled={isLocked}
+                      onClick={() => resetGroup(group.id)}
+                      className="shrink-0 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-45"
+                    >
+                      Reset group
+                    </button>
+                  )}
+                </div>
+
+                {isOpen && (
+                  <div className="divide-y divide-[var(--border-row)] border-t border-[var(--border-subtle)]">
+                    {entries.map((entry) => {
+                      const rawValue = entry.backendSupported
+                        ? (config as Record<string, unknown>)[entry.key]
+                        : (unsupportedValues[entry.key] ?? entry.defaultValue);
+                      const isModified = entry.backendSupported && modifiedKeySet.has(entry.key);
+                      const depReason = entry.disabledWhen?.(config) ?? null;
+                      const backendReason = !entry.backendSupported
+                        ? "Needs backend support"
+                        : null;
+                      const disabledReason = isLocked
+                        ? "Parameters are locked while solving"
+                        : backendReason ?? depReason;
+                      const isDisabled = Boolean(disabledReason);
+                      const helpText =
+                        uiMode === "simple" ? entry.simpleHelp : entry.advancedHelp;
+                      const isHighlighted = highlightedKey === entry.key;
+
+                      return (
+                        <div
+                          key={entry.key}
+                          ref={(el) => {
+                            rowRefs.current[entry.key] = el;
+                          }}
+                          data-param-key={entry.key}
+                          className={`px-3 py-2.5 transition-colors ${
+                            isHighlighted
+                              ? "bg-[var(--accent-soft-bg)] ring-2 ring-inset ring-[var(--accent)]"
+                              : ""
+                          } ${!entry.backendSupported ? "opacity-65" : ""}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <label
+                                htmlFor={`param-${entry.key}`}
+                                className="truncate text-xs font-medium text-[var(--text-primary)]"
+                              >
+                                {entry.label}
+                              </label>
+                              {isModified && (
+                                <span
+                                  title="Modified from default"
+                                  aria-label="Modified from default"
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]"
+                                />
+                              )}
+                              <span
+                                title={helpText}
+                                aria-label={helpText}
+                                className="inline-flex shrink-0 cursor-help text-[var(--text-secondary)]"
+                              >
+                                <HelpCircle strokeWidth={1.5} className="h-3.5 w-3.5" />
+                              </span>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {!entry.backendSupported && (
+                                <span
+                                  title="Needs backend support"
+                                  className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-secondary)]"
+                                >
+                                  Backend N/A
+                                </span>
+                              )}
+
+                              {isModified && !isLocked && (
+                                <button
+                                  type="button"
+                                  aria-label={`Reset ${entry.label} to default`}
+                                  title={`Reset to default (${String(entry.defaultValue)})`}
+                                  onClick={() => {
+                                    updateConfig({
+                                      [entry.key]: entry.defaultValue,
+                                    } as Partial<SolverConfig>);
+                                  }}
+                                  className="rounded p-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                                >
+                                  <RotateCcw strokeWidth={1.5} className="h-3 w-3" />
+                                </button>
+                              )}
+
+                              {entry.type === "boolean" && (
+                                <div title={disabledReason ?? undefined}>
+                                  <ToggleSwitch
+                                    checked={Boolean(rawValue)}
+                                    disabled={isDisabled}
+                                    ariaLabel={entry.label}
+                                    onChange={(checked) => {
+                                      if (entry.backendSupported) {
+                                        updateConfig({
+                                          [entry.key]: checked,
+                                        } as Partial<SolverConfig>);
+                                      } else {
+                                        setUnsupportedValues((prev) => ({
+                                          ...prev,
+                                          [entry.key]: checked,
+                                        }));
+                                      }
+                                    }}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {entry.helperText && (
+                            <p className="mt-1 text-xs leading-snug text-[var(--text-secondary)]">
+                              {entry.helperText}
+                            </p>
+                          )}
+
+                          {entry.type === "enum" && entry.options && (
+                            <div
+                              role="radiogroup"
+                              aria-label={entry.label}
+                              title={disabledReason ?? undefined}
+                              className="mt-1.5 grid grid-cols-2 gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5"
+                            >
+                              {entry.options.map((opt) => {
+                                const active = rawValue === opt.value;
+                                return (
+                                  <button
+                                    key={opt.value}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={active}
+                                    disabled={isDisabled}
+                                    onClick={() => {
+                                      if (entry.backendSupported) {
+                                        updateConfig({
+                                          [entry.key]: opt.value,
+                                        } as Partial<SolverConfig>);
+                                      }
+                                    }}
+                                    className={`rounded-md py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                                      active
+                                        ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {(entry.type === "number" || entry.type === "integer") && (
+                            <NumericParamControl
+                              entry={entry}
+                              value={Number(rawValue)}
+                              disabled={isDisabled}
+                              disabledReason={disabledReason}
+                              externalError={allErrors[entry.key]}
+                              inputRef={(el) => {
+                                controlRefs.current[entry.key] = el;
+                              }}
+                              onCommit={(val) => {
+                                if (entry.backendSupported) {
+                                  updateConfig({
+                                    [entry.key]: val,
+                                  } as Partial<SolverConfig>);
+                                }
+                              }}
+                              onFieldError={(err) => setConfigFieldError(entry.key, err)}
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+
         <button
           type="button"
+          disabled={isLocked || modifiedList.length === 0}
           onClick={resetConfig}
-          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-transparent px-3 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-transparent px-3 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-45"
         >
           <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
-          <span>Reset to Defaults</span>
+          <span>
+            {modifiedList.length > 0
+              ? `Reset All (${modifiedList.length} modified)`
+              : "All Parameters at Defaults"}
+          </span>
         </button>
       </div>
     </div>

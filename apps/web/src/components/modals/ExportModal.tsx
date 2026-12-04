@@ -243,32 +243,32 @@ export function ExportModal({ open, onClose }: { open: boolean; onClose: () => v
               </div>
 
               {activeSnapshot.feasible ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-[var(--status-feasible)]">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--success-soft-bg)] px-2.5 py-1 text-xs font-medium text-[var(--success-soft-text)]">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   <span>Feasible</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-[var(--status-violated)]">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-2.5 py-1 text-xs font-medium text-[var(--danger-soft-text)]">
                   <XCircle className="h-3.5 w-3.5" />
                   <span>Infeasible</span>
                 </span>
               )}
             </div>
           ) : (
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-300">
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--warning-soft-bg)] px-4 py-3 text-xs text-[var(--warning-soft-text)]">
               No solution snapshot is available yet. Run the solver to generate a route before
               exporting JSON, CSV, or <code className="font-mono-tabular">.out</code> files.
             </div>
           )}
 
           {activeSnapshot && !activeSnapshot.feasible && (
-            <div className="flex items-start gap-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-violated)]" />
+            <div className="flex items-start gap-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3.5 py-2.5 text-xs text-[var(--danger-soft-text)]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--danger-soft-text)]" />
               <div>
-                <p className="font-medium text-rose-100">
+                <p className="font-medium text-[var(--danger-soft-text)]">
                   Active snapshot violates time-window constraints
                 </p>
-                <p className="mt-0.5 text-rose-200/80">
+                <p className="mt-0.5 text-[var(--text-secondary)]">
                   Exporting a standard <code className="font-mono-tabular">.out</code> route file
                   will fail strict verification in{" "}
                   <code className="font-mono-tabular">scripts/check_solution.cpp</code>.
@@ -334,7 +334,7 @@ export function ExportModal({ open, onClose }: { open: boolean; onClose: () => v
             <div className="flex flex-col justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 p-4">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
-                  <FileCode2 className="h-4 w-4 text-amber-400" />
+                  <FileCode2 className="h-4 w-4 text-[var(--warning-soft-text)]" />
                   <h3 className="text-xs font-semibold">Standard .out Route File</h3>
                 </div>
                 <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
@@ -349,7 +349,7 @@ export function ExportModal({ open, onClose }: { open: boolean; onClose: () => v
 
               <div className="mt-3 space-y-2">
                 {activeSnapshot && !activeSnapshot.feasible && confirmInfeasibleOut && (
-                  <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+                  <p className="rounded border border-[var(--border-subtle)] bg-[var(--warning-soft-bg)] px-2.5 py-1.5 text-xs text-[var(--warning-soft-text)]">
                     Click again to confirm downloading an infeasible{" "}
                     <code className="font-mono-tabular">.out</code> route.
                   </p>
@@ -360,7 +360,7 @@ export function ExportModal({ open, onClose }: { open: boolean; onClose: () => v
                   onClick={handleDownloadOut}
                   className={`inline-flex w-full items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                     activeSnapshot && !activeSnapshot.feasible
-                      ? "border border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                      ? "border border-[var(--border-subtle)] bg-[var(--warning-soft-bg)] text-[var(--warning-soft-text)] hover:opacity-90"
                       : "border border-[var(--border-strong)] bg-[var(--bg-workbench)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                   }`}
                 >
@@ -379,22 +379,22 @@ export function ExportModal({ open, onClose }: { open: boolean; onClose: () => v
             <div className="flex flex-col justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 p-4">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
-                  <ImageIcon className="h-4 w-4 text-cyan-400" />
+                  <ImageIcon className="h-4 w-4 text-[var(--info-soft-text)]" />
                   <h3 className="text-xs font-semibold">Canvas Snapshot (PNG)</h3>
                 </div>
                 <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                   Captures the currently rendered route canvas as a high-resolution PNG image.
                 </p>
-                <p className="font-mono-tabular text-[11px] text-[var(--text-muted)] truncate">
+                <p className="font-mono-tabular text-xs text-[var(--text-muted)] truncate">
                   {baseName}.png
                 </p>
                 {isGanttOnly && !pngNotice && (
-                  <p className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-300">
+                  <p className="rounded border border-[var(--border-subtle)] bg-[var(--warning-soft-bg)] px-2 py-1 text-xs text-[var(--warning-soft-text)]">
                     Canvas is hidden in Gantt-only view. Switch to Canvas or Split view to capture.
                   </p>
                 )}
                 {pngNotice && (
-                  <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-200">
+                  <p className="rounded border border-[var(--border-subtle)] bg-[var(--warning-soft-bg)] px-2 py-1 text-xs text-[var(--warning-soft-text)]">
                     {pngNotice}
                   </p>
                 )}

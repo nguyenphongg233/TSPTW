@@ -15,6 +15,7 @@ import {
   GanttChartSquare,
   History,
   Info,
+  MapPin,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -31,20 +32,27 @@ import {
   X,
 } from "lucide-react";
 import { ReplayScrubber } from "@/components/canvas/ReplayScrubber";
+import { GeoRouteMap } from "@/components/canvas/GeoRouteMap";
 import { RouteCanvas, type EdgeOverlayData } from "@/components/canvas/RouteCanvas";
-import { ConvergenceChart } from "@/components/charts/ConvergenceChart";
-import { OperatorWeightsChart } from "@/components/charts/OperatorWeightsChart";
+import { AnalyticsView } from "@/components/analytics/AnalyticsView";
 import { TimeWindowGantt, type GanttFilterRequest } from "@/components/charts/TimeWindowGantt";
 import { ImportPanel } from "@/components/controls/ImportPanel";
 import { PresetPicker } from "@/components/controls/PresetPicker";
 import { SolverConfigPanel } from "@/components/controls/SolverConfigPanel";
 import { StopsTable } from "@/components/controls/StopsTable";
 import { RunHistoryPanel } from "@/components/history/RunHistoryPanel";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { ExportDrawer } from "@/components/modals/ExportDrawer";
 import { BenchmarksView } from "@/components/views/BenchmarksView";
 import { DeveloperApiView } from "@/components/views/DeveloperApiView";
 import { computeEdgeDiff } from "@/lib/edge-diff";
+import {
+  formatObjective,
+  getObjectiveCaption,
+  getObjectiveUnit,
+} from "@/lib/chart-format";
 import { deriveGanttStops } from "@/lib/gantt-schedule";
+import { getModifiedParams, validateSolverConfig } from "@/lib/solver-params";
 import {
   formatReferenceGap,
   getReferenceTooltip,
@@ -60,6 +68,7 @@ import {
 
 export interface AppShellProps {
   onSelectPreset: (suite: string, name: string) => Promise<void>;
+  onSelectGeoPreset?: (name: string) => Promise<void>;
   onLoadAndSolve: (suite: string, name: string) => Promise<void>;
   onSolve: () => Promise<void>;
   onCancel: () => Promise<void>;
@@ -125,6 +134,7 @@ function statusIndicatorMeta(status: WorkbenchStatus): {
 
 export function AppShell({
   onSelectPreset,
+  onSelectGeoPreset,
   onLoadAndSolve,
   onSolve,
   onCancel,
@@ -139,6 +149,8 @@ export function AppShell({
   const instance = useWorkbenchStore((s) => s.instance);
   const hasValidationErrors = useWorkbenchStore((s) => s.hasValidationErrors);
   const config = useWorkbenchStore((s) => s.config);
+  const configFieldErrors = useWorkbenchStore((s) => s.configFieldErrors);
+  const focusRequestNonce = useWorkbenchStore((s) => s.focusRequestNonce);
   const status = useWorkbenchStore((s) => s.status);
   const snapshots = useWorkbenchStore((s) => s.snapshots);
   const telemetry = useWorkbenchStore((s) => s.telemetry);
@@ -163,6 +175,7 @@ export function AppShell({
   const setLastError = useWorkbenchStore((s) => s.setLastError);
   const updateConfig = useWorkbenchStore((s) => s.updateConfig);
   const clearToEmptyCanvas = useWorkbenchStore((s) => s.clearToEmptyCanvas);
+  const createBlankGeoCanvas = useWorkbenchStore((s) => s.createBlankGeoCanvas);
 
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(true);
@@ -194,8 +207,27 @@ export function AppShell({
 
   const term = useMemo(() => getTerminology(uiMode), [uiMode]);
 
+  const allConfigErrors = useMemo(
+    () => ({ ...validateSolverConfig(config), ...configFieldErrors }),
+    [config, configFieldErrors],
+  );
+  const firstConfigError = Object.values(allConfigErrors)[0] ?? null;
+  const modifiedParamCount = useMemo(() => getModifiedParams(config).length, [config]);
+
   const isSolving = status === "queued" || status === "running";
-  const canSolve = Boolean(instance && instance.n >= 1 && !hasValidationErrors && !isSolving);
+  const canSolve = Boolean(
+    instance &&
+      instance.n >= 1 &&
+      !hasValidationErrors &&
+      firstConfigError === null &&
+      !isSolving,
+  );
+
+  useEffect(() => {
+    if (focusRequestNonce > 0) {
+      setInspectorOpen(true);
+    }
+  }, [focusRequestNonce]);
   const isHistoricalSnapshot =
     snapshots.length > 1 && replayIndex >= 0 && replayIndex < snapshots.length - 1;
 
@@ -338,8 +370,13 @@ export function AppShell({
     summary?.totalMs ?? latestTelemetry?.elapsedMs ?? activeSnapshot?.elapsedMs ?? null;
   const timeToBestMs = summary?.timeToBestMs ?? activeSnapshot?.elapsedMs ?? null;
 
+  const objectiveUnit = getObjectiveUnit(instance?.coordinateSource);
+  const objectiveCaption = getObjectiveCaption(objectiveUnit);
   const referenceGap = useMemo(
-    () => formatReferenceGap(travelCost, instance?.bks, instance),
+    () =>
+      instance?.bks !== null && instance?.bks !== undefined
+        ? formatReferenceGap(travelCost, instance.bks, instance)
+        : null,
     [travelCost, instance],
   );
 
@@ -398,15 +435,29 @@ export function AppShell({
     });
   }, [clearToEmptyCanvas, setWorkspaceTab, setToast]);
 
+  const handleCreateCustomGeo = useCallback(() => {
+    createBlankGeoCanvas("hanoi");
+    setWorkspaceTab("map");
+    setToast({
+      kind: "info",
+      text: "Real-world map ready — click Place Stop to drop Depot and delivery pins.",
+    });
+  }, [createBlankGeoCanvas, setWorkspaceTab, setToast]);
+
+  const isGeoMode = instance?.coordinateSource === "geo";
   const isCustomCanvas =
     !instance || (!instance.presetRef && instance.coordinateSource === "explicit");
   const hasProblem = Boolean(instance && instance.n > 0);
   const hasSolvedResult = Boolean(activeSnapshot || summary || snapshots.length > 0);
-  const routeModeLabel = isCustomCanvas
-    ? "Custom 2D"
-    : instance?.presetRef?.suite.toLowerCase().includes("closed")
-      ? "Closed-TSPTW"
-      : "Open-TSPTW";
+  const routeModeLabel = isGeoMode
+    ? instance?.geoMeta?.routeMode === "closed"
+      ? "Geo · Closed"
+      : "Geo · Open"
+    : isCustomCanvas
+      ? "Custom 2D"
+      : instance?.presetRef?.suite.toLowerCase().includes("closed")
+        ? "Closed-TSPTW"
+        : "Open-TSPTW";
 
   const navItems: ReadonlyArray<{
     id: AppNavView;
@@ -475,20 +526,24 @@ export function AppShell({
             const active = activeNav === item.id;
             const showSolvingDot = item.id === "studio" && isSolving;
             return (
-              <button
+              <Tooltip
                 key={item.id}
-                type="button"
-                onClick={() => setActiveNav(item.id)}
-                aria-current={active ? "page" : undefined}
-                title={railCollapsed ? item.label : undefined}
-                className={`group relative flex h-9 items-center rounded-md transition-colors ${
-                  railCollapsed ? "justify-center px-0" : "justify-between px-2.5"
-                } ${
-                  active
-                    ? "bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                }`}
+                content={railCollapsed ? item.label : null}
+                placement="right"
+                disabled={!railCollapsed}
               >
+                <button
+                  type="button"
+                  onClick={() => setActiveNav(item.id)}
+                  aria-current={active ? "page" : undefined}
+                  className={`group relative flex h-9 items-center rounded-md transition-colors ${
+                    railCollapsed ? "justify-center px-0" : "justify-between px-2.5"
+                  } ${
+                    active
+                      ? "bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
                 {active && (
                   <span
                     aria-hidden="true"
@@ -519,6 +574,7 @@ export function AppShell({
                   />
                 )}
               </button>
+              </Tooltip>
             );
           })}
         </nav>
@@ -560,7 +616,7 @@ export function AppShell({
                     className={`rounded px-2 py-1 text-xs font-medium capitalize transition-colors ${
                       selected
                         ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                        : "bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        : "bg-transparent text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     {mode}
@@ -634,20 +690,37 @@ export function AppShell({
         >
           <div className="flex min-w-0 items-center gap-2">
             {(activeNav === "studio" || activeNav === "api") && (
-              <PresetPicker onSelectPreset={handleSelectScenario} />
+              <PresetPicker
+                onSelectPreset={handleSelectScenario}
+                onSelectGeoPreset={onSelectGeoPreset}
+              />
             )}
 
             {activeNav === "studio" && (
-              <button
-                type="button"
-                disabled={isSolving}
-                onClick={handleCreateCustom}
-                title="Create blank 2D canvas"
-                className="group inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <FilePlus2 strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
-                <span className="hidden sm:inline">New 2D</span>
-              </button>
+              <>
+                <Tooltip content="Create blank 2D canvas" placement="bottom" wrapTrigger={isSolving}>
+                  <button
+                    type="button"
+                    disabled={isSolving}
+                    onClick={handleCreateCustom}
+                    className="group inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:text-[var(--text-tertiary)]"
+                  >
+                    <FilePlus2 strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
+                    <span className="hidden sm:inline">New 2D</span>
+                  </button>
+                </Tooltip>
+                <Tooltip content="Create blank real-world street map" placement="bottom" wrapTrigger={isSolving}>
+                  <button
+                    type="button"
+                    disabled={isSolving}
+                    onClick={handleCreateCustomGeo}
+                    className="group inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:text-[var(--text-tertiary)]"
+                  >
+                    <MapPin strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
+                    <span className="hidden sm:inline">New Map</span>
+                  </button>
+                </Tooltip>
+              </>
             )}
 
             {activeNav === "benchmarks" && (
@@ -671,15 +744,16 @@ export function AppShell({
             )}
 
             {(activeNav === "studio" || Boolean(activeSnapshot)) && (
-              <button
-                type="button"
-                onClick={() => setExportOpen(true)}
-                title="Export solution (E)"
-                className="group inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-              >
-                <Download strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
-                <span className="hidden sm:inline">Export</span>
-              </button>
+              <Tooltip content="Export solution (E)" placement="bottom">
+                <button
+                  type="button"
+                  onClick={() => setExportOpen(true)}
+                  className="group inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                >
+                  <Download strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
+                  <span className="hidden sm:inline">Export</span>
+                </button>
+              </Tooltip>
             )}
 
             {activeNav === "studio" &&
@@ -701,11 +775,13 @@ export function AppShell({
                   disabled={!canSolve}
                   onClick={() => void onSolve()}
                   title={
-                    hasValidationErrors
-                      ? "Fix invalid customer time windows before solving"
-                      : !instance || instance.n < 1
-                        ? "Load a preset or add at least 1 customer stop"
-                        : "Run TSPTW solver (Cmd/Ctrl+Enter)"
+                    firstConfigError
+                      ? firstConfigError
+                      : hasValidationErrors
+                        ? "Fix invalid customer time windows before solving"
+                        : !instance || instance.n < 1
+                          ? "Load a preset or add at least 1 customer stop"
+                          : "Run TSPTW solver (Cmd/Ctrl+Enter)"
                   }
                   className="inline-flex h-8 items-center gap-2 rounded-md bg-[var(--accent-solid)] px-3.5 text-xs font-semibold text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--accent-solid-hover)] disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -838,19 +914,19 @@ export function AppShell({
               {/* Merged 44px SubBar: Workspace Tabs (left) + Result Summary & Inspector Toggle (right) */}
               <div
                 aria-label="Workspace navigation and solution summary"
-                className="relative flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4"
+                className="relative flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6"
               >
                 <div
                   role="tablist"
                   aria-label="Workspace views"
-                  className="inline-flex h-full shrink-0 items-center gap-1"
+                  className="inline-flex h-full shrink-0 items-center gap-5"
                 >
                   <button
                     type="button"
                     role="tab"
                     aria-selected={workspaceTab === "map"}
                     onClick={() => setWorkspaceTab("map")}
-                    className={`group relative inline-flex h-full items-center gap-1.5 px-2.5 text-xs font-medium transition-colors ${
+                    className={`group relative inline-flex h-full items-center gap-1.5 px-0 text-xs font-medium transition-colors ${
                       workspaceTab === "map"
                         ? "text-[var(--text-primary)]"
                         : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -868,84 +944,100 @@ export function AppShell({
                     {workspaceTab === "map" && (
                       <span
                         aria-hidden="true"
-                        className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
+                        className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
                       />
                     )}
                   </button>
 
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={workspaceTab === "schedule"}
-                    disabled={!hasSolvedResult && !isSolving}
-                    title={
+                  <Tooltip
+                    content={
                       hasSolvedResult || isSolving
                         ? "Inspect arrival, waiting, and slack per stop"
-                        : "Run the solver first to inspect the time-window schedule"
+                        : "Run the solver to unlock"
                     }
-                    onClick={() => setWorkspaceTab("schedule")}
-                    className={`group relative inline-flex h-full items-center gap-1.5 px-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                      workspaceTab === "schedule"
-                        ? "text-[var(--text-primary)]"
-                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    }`}
+                    placement="bottom"
+                    wrapTrigger={!hasSolvedResult && !isSolving}
+                    wrapperClassName="inline-flex h-full items-center"
                   >
-                    <GanttChartSquare
-                      strokeWidth={1.5}
-                      className={`h-3.5 w-3.5 transition-colors ${
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={workspaceTab === "schedule"}
+                      disabled={!hasSolvedResult && !isSolving}
+                      onClick={() => setWorkspaceTab("schedule")}
+                      className={`group relative inline-flex h-full items-center gap-1.5 px-0 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:text-[var(--text-tertiary)] ${
                         workspaceTab === "schedule"
                           ? "text-[var(--text-primary)]"
-                          : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
+                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                       }`}
-                    />
-                    <span>Schedule</span>
-                    {hasViolation && (
-                      <span
-                        aria-label="Schedule violation"
-                        className="h-1.5 w-1.5 rounded-full bg-[var(--danger)]"
+                    >
+                      <GanttChartSquare
+                        strokeWidth={1.5}
+                        className={`h-3.5 w-3.5 transition-colors ${
+                          !hasSolvedResult && !isSolving
+                            ? "text-[var(--text-tertiary)]"
+                            : workspaceTab === "schedule"
+                              ? "text-[var(--text-primary)]"
+                              : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
+                        }`}
                       />
-                    )}
-                    {workspaceTab === "schedule" && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
-                      />
-                    )}
-                  </button>
+                      <span>Schedule</span>
+                      {hasViolation && (
+                        <span
+                          aria-label="Schedule violation"
+                          className="h-1.5 w-1.5 rounded-full bg-[var(--danger)]"
+                        />
+                      )}
+                      {workspaceTab === "schedule" && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
+                        />
+                      )}
+                    </button>
+                  </Tooltip>
 
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={workspaceTab === "analytics"}
-                    disabled={!hasSolvedResult && !isSolving && telemetry.length === 0}
-                    title={
+                  <Tooltip
+                    content={
                       hasSolvedResult || isSolving || telemetry.length > 0
                         ? "Inspect convergence curve and ALNS operator weights"
-                        : "Run the solver first to inspect solver analytics"
+                        : "Run the solver to unlock"
                     }
-                    onClick={() => setWorkspaceTab("analytics")}
-                    className={`group relative inline-flex h-full items-center gap-1.5 px-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                      workspaceTab === "analytics"
-                        ? "text-[var(--text-primary)]"
-                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    }`}
+                    placement="bottom"
+                    wrapTrigger={!hasSolvedResult && !isSolving && telemetry.length === 0}
+                    wrapperClassName="inline-flex h-full items-center"
                   >
-                    <BarChart3
-                      strokeWidth={1.5}
-                      className={`h-3.5 w-3.5 transition-colors ${
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={workspaceTab === "analytics"}
+                      disabled={!hasSolvedResult && !isSolving && telemetry.length === 0}
+                      onClick={() => setWorkspaceTab("analytics")}
+                      className={`group relative inline-flex h-full items-center gap-1.5 px-0 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:text-[var(--text-tertiary)] ${
                         workspaceTab === "analytics"
                           ? "text-[var(--text-primary)]"
-                          : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
+                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                       }`}
-                    />
-                    <span>Analytics</span>
-                    {workspaceTab === "analytics" && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
+                    >
+                      <BarChart3
+                        strokeWidth={1.5}
+                        className={`h-3.5 w-3.5 transition-colors ${
+                          !hasSolvedResult && !isSolving && telemetry.length === 0
+                            ? "text-[var(--text-tertiary)]"
+                            : workspaceTab === "analytics"
+                              ? "text-[var(--text-primary)]"
+                              : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
+                        }`}
                       />
-                    )}
-                  </button>
+                      <span>Analytics</span>
+                      {workspaceTab === "analytics" && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
+                        />
+                      )}
+                    </button>
+                  </Tooltip>
                 </div>
 
                 {/* Right-Aligned Inline Result Summary + Inspector Toggle */}
@@ -982,7 +1074,7 @@ export function AppShell({
                               className={`tabular-nums rounded px-2 py-0.5 text-xs font-medium transition-colors ${
                                 config.timeLimitSec === sec
                                   ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                                  : "bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                  : "bg-transparent text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
                               }`}
                             >
                               {sec}s
@@ -1002,51 +1094,68 @@ export function AppShell({
                         <span className="hidden xl:inline">{statusMeta.label}</span>
                       </span>
 
-                      <span className="shrink-0 text-[20px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[var(--text-primary)]">
-                        {formatInt(travelCost)}
-                      </span>
+                      <div
+                        title={objectiveCaption}
+                        className="inline-flex shrink-0 items-baseline gap-1.5 leading-none"
+                      >
+                        <span className="hidden text-xs leading-none text-[var(--text-secondary)] lg:inline">
+                          {objectiveCaption
+                            .replace(/^Total\s+/i, "")
+                            .replace(/^[a-z]/, (c) => c.toUpperCase())}
+                        </span>
+                        <span
+                          data-header-objective
+                          className="shrink-0 text-[16px] font-semibold leading-none tracking-[-0.015em] tabular-nums text-[var(--text-primary)]"
+                        >
+                          {formatObjective(travelCost, objectiveUnit, "kpi")}
+                        </span>
+                      </div>
 
                       {feasibleFlag === true && (
-                        <span className="hidden shrink-0 items-center rounded-md border border-[var(--success-soft-text)]/20 bg-[var(--success-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--success-soft-text)] xl:inline-flex">
-                          Feasible
+                        <span className="hidden shrink-0 items-center gap-1 rounded-md border border-[var(--success-soft-text)]/20 bg-[var(--success-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--success-soft-text)] xl:inline-flex">
+                          <span aria-hidden="true">✓</span>
+                          <span>Feasible</span>
                         </span>
                       )}
 
                       {referenceGap && (
-                        <span
-                          title={getReferenceTooltip(instance)}
-                          className={`hidden shrink-0 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums min-[1360px]:inline-flex ${
-                            referenceGap.tone === "better" || referenceGap.tone === "match"
-                              ? "border-[var(--success-soft-text)]/20 bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
-                              : referenceGap.gapPct <= 2
-                                ? "border-[var(--warning-soft-text)]/20 bg-[var(--warning-soft-bg)] text-[var(--warning-soft-text)]"
-                                : "border-[var(--danger-soft-text)]/20 bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
-                          }`}
-                        >
-                          {referenceGap.shortText}
-                        </span>
+                        <Tooltip content={getReferenceTooltip(instance)} placement="bottom">
+                          <span
+                            className={`hidden shrink-0 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums min-[1360px]:inline-flex ${
+                              referenceGap.tone === "better" || referenceGap.tone === "match"
+                                ? "border-[var(--success-soft-text)]/20 bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
+                                : referenceGap.gapPct <= 2
+                                  ? "border-[var(--warning-soft-text)]/20 bg-[var(--warning-soft-bg)] text-[var(--warning-soft-text)]"
+                                  : "border-[var(--danger-soft-text)]/20 bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
+                            }`}
+                          >
+                            {referenceGap.shortText}
+                          </span>
+                        </Tooltip>
                       )}
 
                       {violatedCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleJumpToFirstViolated}
-                          title="Inspect violated stops in right inspector and center map"
-                          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--danger-soft-text)]/20 bg-[var(--danger-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--danger-soft-text)] transition-opacity hover:opacity-85"
-                        >
-                          <span className="tabular-nums">
-                            {violatedCount} violation{violatedCount === 1 ? "" : "s"}
-                          </span>
-                        </button>
+                        <Tooltip content="Inspect violated stops in right inspector and center map" placement="bottom">
+                          <button
+                            type="button"
+                            onClick={handleJumpToFirstViolated}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--danger-soft-text)]/20 bg-[var(--danger-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--danger-soft-text)] transition-opacity hover:opacity-85"
+                          >
+                            <span aria-hidden="true">✕</span>
+                            <span className="tabular-nums">
+                              {violatedCount} violation{violatedCount === 1 ? "" : "s"}
+                            </span>
+                          </button>
+                        </Tooltip>
                       )}
 
-                      {/* Quiet Details Popover Trigger */}
+                      {/* Quiet Metrics Popover Trigger */}
                       <div ref={kpiDetailsRef} className="relative shrink-0">
                         <button
                           type="button"
                           onClick={() => setKpiDetailsOpen((prev) => !prev)}
                           aria-expanded={kpiDetailsOpen}
-                          aria-label="Toggle run KPI details"
+                          aria-label="Toggle run metrics"
                           title="View Completion, Wait time, Iterations, and Runtime"
                           className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors ${
                             kpiDetailsOpen
@@ -1054,7 +1163,7 @@ export function AppShell({
                               : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
                           }`}
                         >
-                          <span className="hidden xl:inline">Details</span>
+                          <span className="hidden xl:inline">Metrics</span>
                           {kpiDetailsOpen ? (
                             <ChevronUp strokeWidth={1.5} className="h-3.5 w-3.5" />
                           ) : (
@@ -1072,20 +1181,20 @@ export function AppShell({
                               <span className="flex items-center gap-2">
                                 <span>Run Metrics</span>
                                 {uiMode === "advanced" && instance && (
-                                  <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+                                  <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary-on-subtle)]">
                                     {routeModeLabel}
                                   </span>
                                 )}
                               </span>
                               <span className="tabular-nums text-[var(--text-primary)]">
-                                {formatInt(travelCost)}
+                                {formatObjective(travelCost, objectiveUnit, "kpi")}
                               </span>
                             </div>
                             <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-[var(--border-subtle)] pt-2.5">
                               <div>
                                 <div className="text-xs text-[var(--text-secondary)]">Completion</div>
                                 <div className="text-sm font-medium tabular-nums text-[var(--text-primary)]">
-                                  {formatInt(completionTime)}
+                                  {formatObjective(completionTime, objectiveUnit, "kpi")}
                                 </div>
                               </div>
                               <div>
@@ -1093,7 +1202,7 @@ export function AppShell({
                                   {term.waiting}
                                 </div>
                                 <div className="text-sm font-medium tabular-nums text-[var(--text-primary)]">
-                                  {formatInt(waitingTime)}
+                                  {formatObjective(waitingTime, objectiveUnit, "kpi")}
                                 </div>
                               </div>
                               <div>
@@ -1150,7 +1259,11 @@ export function AppShell({
                 <div className="flex min-h-0 flex-1 overflow-hidden">
                   <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-app)]">
                     <div className="relative min-h-0 flex-1 overflow-hidden">
-                      <RouteCanvas edgeOverlay={edgeOverlay} fitTrigger={fitTrigger} />
+                      {isGeoMode ? (
+                        <GeoRouteMap edgeOverlay={edgeOverlay} fitTrigger={fitTrigger} />
+                      ) : (
+                        <RouteCanvas edgeOverlay={edgeOverlay} fitTrigger={fitTrigger} />
+                      )}
                     </div>
                     {snapshots.length > 0 && <ReplayScrubber />}
                   </div>
@@ -1183,7 +1296,9 @@ export function AppShell({
                               aria-controls={`inspector-panel-${tab.id}`}
                               type="button"
                               onClick={() => setLeftTab(tab.id as LeftTabMode)}
-                              className={`group relative inline-flex h-full flex-1 items-center justify-center gap-1.5 px-2 text-xs font-medium transition-colors ${
+                              className={`group relative inline-flex h-full shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2 text-xs font-medium transition-colors ${
+                                tab.id === "config" ? "flex-[1.35]" : "flex-1"
+                              } ${
                                 active
                                   ? "text-[var(--text-primary)]"
                                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -1191,7 +1306,7 @@ export function AppShell({
                             >
                               <Icon
                                 strokeWidth={1.5}
-                                className={`h-3.5 w-3.5 transition-colors ${
+                                className={`h-3.5 w-3.5 shrink-0 transition-colors ${
                                   active
                                     ? "text-[var(--text-primary)]"
                                     : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
@@ -1202,9 +1317,17 @@ export function AppShell({
                                 <span
                                   title="Setup valid"
                                   aria-label="Setup valid"
-                                  className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
+                                  className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
                                 >
                                   <Check strokeWidth={2.25} className="h-2.5 w-2.5" />
+                                </span>
+                              )}
+                              {tab.id === "config" && modifiedParamCount > 0 && (
+                                <span
+                                  title={`${modifiedParamCount} parameter${modifiedParamCount === 1 ? "" : "s"} modified from defaults`}
+                                  className="font-mono-tabular inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-[var(--accent-soft-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]"
+                                >
+                                  {modifiedParamCount} modified
                                 </span>
                               )}
                               {active && (
@@ -1240,21 +1363,11 @@ export function AppShell({
               )}
 
               {workspaceTab === "analytics" && (
-                <div className="h-full min-h-0 flex-1 overflow-y-auto bg-[var(--bg-app)] p-4 pb-12 md:p-6">
-                  <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-4 lg:grid-cols-12">
-                    <section
-                      aria-label="Convergence chart"
-                      className="flex min-h-[380px] flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:col-span-6"
-                    >
-                      <ConvergenceChart />
-                    </section>
-                    <section
-                      aria-label="ALNS operator weights"
-                      className="flex min-h-[380px] flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:col-span-6"
-                    >
-                      <OperatorWeightsChart />
-                    </section>
-                  </div>
+                <div
+                  data-analytics-scroller
+                  className="h-full min-h-0 flex-1 overflow-y-auto bg-[var(--bg-app)] pb-8"
+                >
+                  <AnalyticsView />
                 </div>
               )}
             </div>

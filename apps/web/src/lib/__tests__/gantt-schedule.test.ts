@@ -111,4 +111,17 @@ describe("gantt-schedule", () => {
     expect(sorted).toHaveLength(n);
     expect(elapsedMs).toBeLessThan(20);
   });
+
+  it("ignores trailing synthetic return sink node in closed-mode routes", () => {
+    const customers: CustomerWindow[] = [
+      { id: 1, e: 0, l: 100, s: 10 },
+      { id: 2, e: 10, l: 200, s: 10 },
+    ];
+    const stops = deriveGanttStops(
+      { route: [1, 2, 3], finishTime: [25, 60, 85] },
+      customers,
+    );
+    expect(stops).toHaveLength(2);
+    expect(stops.every((s) => s.severity !== "violated")).toBe(true);
+  });
 });

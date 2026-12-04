@@ -1,16 +1,17 @@
 import type { DatabaseSync } from "node:sqlite";
-import type {
-  BestSolutionPayload,
-  Coordinate2D,
-  CoordinateSource,
-  CustomerWindow,
-  InitEvent,
-  JobDetail,
-  JobListItem,
-  JobStatus,
-  SolverConfig,
-  SummaryEvent,
-  TelemetryEvent,
+import {
+  SolverConfigSchema,
+  type BestSolutionPayload,
+  type Coordinate2D,
+  type CoordinateSource,
+  type CustomerWindow,
+  type InitEvent,
+  type JobDetail,
+  type JobListItem,
+  type JobStatus,
+  type SolverConfig,
+  type SummaryEvent,
+  type TelemetryEvent,
 } from "@tsptw/shared";
 import { runInTransaction } from "./client.js";
 
@@ -38,6 +39,16 @@ export interface ListJobsQuery {
 type DbRow = Record<string, unknown>;
 
 function mapJobListItem(row: DbRow): JobListItem {
+  let config: SolverConfig | undefined;
+  if (typeof row.config_json === "string" && row.config_json.length > 0) {
+    try {
+      const parsed = SolverConfigSchema.safeParse(JSON.parse(row.config_json));
+      if (parsed.success) {
+        config = parsed.data;
+      }
+    } catch {}
+  }
+
   return {
     id: String(row.id),
     status: row.status as JobStatus,
@@ -60,6 +71,7 @@ function mapJobListItem(row: DbRow): JobListItem {
     startedAt: row.started_at === null ? null : String(row.started_at),
     finishedAt: row.finished_at === null ? null : String(row.finished_at),
     errorMessage: row.error_message === null ? null : String(row.error_message),
+    config,
   };
 }
 
@@ -304,7 +316,7 @@ export class JobRepository {
       .prepare(
         `SELECT
            id, status, solver, input_kind, suite, instance_label, instance_hash,
-           n, seed, time_limit_sec, coordinate_source,
+           n, seed, time_limit_sec, coordinate_source, config_json,
            feasible, best_cost, completion_time, total_iters, total_ms, time_to_best_ms,
            created_at, started_at, finished_at, error_message
          FROM jobs

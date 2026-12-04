@@ -1,12 +1,19 @@
 import {
   CancelJobResponseSchema,
   ErrorResponseSchema,
+  GeoPresetDetailSchema,
+  GeoPresetListResponseSchema,
+  GeoRouteResponseSchema,
   JobDetailSchema,
   JobListResponseSchema,
   PresetCatalogResponseSchema,
   PresetDetailResponseSchema,
   SolveResponseSchema,
   type CancelJobResponse,
+  type Coordinate2D,
+  type GeoPresetDetail,
+  type GeoPresetListResponse,
+  type GeoRouteResponse,
   type JobDetail,
   type JobListResponse,
   type PresetCatalogResponse,
@@ -212,4 +219,29 @@ export interface LeaderboardResponse {
 
 export async function getBenchmarkLeaderboard(): Promise<LeaderboardResponse> {
   return requestJson("/api/v1/benchmarks/leaderboard", undefined, (d) => d as LeaderboardResponse);
+}
+
+export async function listGeoPresets(): Promise<GeoPresetListResponse> {
+  return requestJson("/api/v1/geo/presets", undefined, (d) =>
+    GeoPresetListResponseSchema.parse(d),
+  );
+}
+
+export async function getGeoPreset(name: string): Promise<GeoPresetDetail> {
+  return requestJson(`/api/v1/geo/presets/${encodeURIComponent(name)}`, undefined, (d) =>
+    GeoPresetDetailSchema.parse(d),
+  );
+}
+
+export async function fetchGeoRoute(
+  coords: Array<Pick<Coordinate2D, "x" | "y">>,
+): Promise<GeoRouteResponse> {
+  return requestJson(
+    "/api/v1/geo/route",
+    {
+      method: "POST",
+      body: JSON.stringify({ coords, profile: "driving" }),
+    },
+    (d) => GeoRouteResponseSchema.parse(d),
+  );
 }

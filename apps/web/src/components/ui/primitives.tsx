@@ -184,12 +184,17 @@ export function ToggleSwitch({
 export interface PageShellProps {
   children: React.ReactNode;
   className?: string;
+  maxWidthClassName?: string;
 }
 
-export function PageShell({ children, className = "" }: PageShellProps) {
+export function PageShell({
+  children,
+  className = "",
+  maxWidthClassName = "max-w-[1280px]",
+}: PageShellProps) {
   return (
     <div className={`h-full w-full overflow-y-auto bg-[var(--bg-app)] text-[var(--text-primary)] ${className}`}>
-      <div className="mx-auto w-full max-w-[1280px] space-y-6 px-6 py-6 pb-12 md:px-8">
+      <div className={`mx-auto w-full ${maxWidthClassName} space-y-6 px-5 py-6 pb-12 md:px-6`}>
         {children}
       </div>
     </div>

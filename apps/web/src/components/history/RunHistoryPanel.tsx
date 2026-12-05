@@ -211,29 +211,70 @@ function formatCreatedAt(iso: string): { label: string; full: string } {
 
 function getGapBadge(gap: ReturnType<typeof formatReferenceGap>): {
   text: string;
+  titleText: string;
   className: string;
 } | null {
   if (!gap) return null;
   if (Math.abs(gap.gapPct) < 0.05) {
     return {
       text: "≈ 0%",
+      titleText: gap.fullText,
       className: "bg-[var(--neutral-soft-bg)] text-[var(--neutral-soft-text)]",
     };
   }
+  const absText = Math.abs(gap.gapPct).toFixed(1);
   if (gap.tone === "better") {
     return {
-      text: gap.shortText,
+      text: `−${absText}%`,
+      titleText: gap.fullText,
       className: "bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]",
     };
   }
   return {
-    text: gap.shortText,
+    text: `+${absText}%`,
+    titleText: gap.fullText,
     className: "bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]",
   };
 }
 
 function pluralizeRuns(count: number): string {
   return `${count.toLocaleString()} ${count === 1 ? "run" : "runs"}`;
+}
+
+interface HistoryConfigBadge {
+  key: string;
+  label: string;
+  full: string;
+}
+
+const REDUNDANT_CONFIG_KEYS = new Set(["solver", "timeLimitSec", "seed"]);
+
+function formatHistoryConfigBadges(
+  config: Partial<SolverConfig> | null | undefined,
+): HistoryConfigBadge[] {
+  const modified = getModifiedParams(config).filter(
+    (m) => !REDUNDANT_CONFIG_KEYS.has(m.entry.key),
+  );
+  return modified.map((m) => {
+    const full = `${m.entry.label}: ${m.formatted}`;
+    let label = full;
+    if (m.entry.key === "ignoreTimeWindows") {
+      label = m.value ? "Pure TSP" : "With TW";
+    } else if (m.entry.key === "useLocalSearch" && !m.value) {
+      label = "No VND";
+    } else if (m.entry.key === "useElitePool" && !m.value) {
+      label = "No Elite";
+    } else if (m.entry.key === "enablePartitionCrossover" && !m.value) {
+      label = "No TW-PX";
+    } else if (m.entry.key === "useAdaptiveWeights" && !m.value) {
+      label = "Static weights";
+    }
+    return {
+      key: m.entry.key,
+      label,
+      full,
+    };
+  });
 }
 
 function buildLoadedInstanceFromJob(job: JobDetail): LoadedInstance {
@@ -962,7 +1003,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
         {badge && (
           <span
             className={`font-mono-tabular rounded-full px-1.5 py-0.5 text-xs font-medium ${badge.className}`}
-            title={getReferenceTooltip(suiteTag ?? "generated")}
+            title={`${badge.titleText} — ${getReferenceTooltip(suiteTag ?? "generated")}`}
           >
             {badge.text}
           </span>
@@ -980,17 +1021,16 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
       return <span className="font-mono-tabular text-xs text-[var(--text-tertiary)]">&mdash;</span>;
     }
 
+    const unit = getObjectiveUnit(item.coordinateSource);
     const isBetter = deltaPrev < 0;
     return (
       <span
-        title={`Cost change vs previous run (${prevCost?.toLocaleString()})`}
+        title={`Cost change vs previous run (${formatObjective(prevCost, unit, "table")})`}
         className={`font-mono-tabular text-xs font-medium ${
           isBetter ? "text-[var(--success-soft-text)]" : "text-[var(--danger-soft-text)]"
         }`}
       >
-        {isBetter
-          ? `−${Math.abs(deltaPrev).toLocaleString()}`
-          : `+${deltaPrev.toLocaleString()}`}
+        {formatObjective(deltaPrev, unit, "delta")}
       </span>
     );
   };
@@ -1001,16 +1041,16 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
     const isBusy = busyJobId === item.id;
     const { shortName, suiteTag } = parseInstanceDisplay(item);
     const created = formatCreatedAt(item.createdAt);
-    const modParams = getModifiedParams(item.config);
+    const configBadges = formatHistoryConfigBadges(item.config);
 
     return (
       <tr
         key={item.id}
         className={`group h-11 transition-colors hover:bg-[var(--bg-hover)] ${
-          checked ? "bg-[var(--accent-soft-bg)]/50" : ""
+          checked ? "bg-[var(--accent-soft-bg)]" : ""
         }`}
       >
-        <td className="px-3 py-2 text-center">
+        <td className="w-10 px-2 py-2.5 text-center">
           <div className="flex items-center justify-center">
             <Checkbox
               checked={checked}
@@ -1021,56 +1061,56 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
             />
           </div>
         </td>
-        <td className={`px-3 py-2 ${indented ? "pl-8" : ""}`}>
+        <td className={`max-w-0 px-2.5 py-2.5 ${indented ? "pl-7" : ""}`}>
           <div
-            className="font-mono-tabular max-w-[220px] truncate font-medium text-[var(--text-primary)]"
+            className="font-mono-tabular truncate font-medium text-[var(--text-primary)]"
             title={item.instanceLabel}
           >
             {shortName}
           </div>
-          {suiteTag && <div className="text-xs text-[var(--text-secondary)]">{suiteTag}</div>}
+          {suiteTag && <div className="truncate text-xs text-[var(--text-secondary)]">{suiteTag}</div>}
         </td>
-        <td className="font-mono-tabular px-3 py-2 text-right text-[var(--text-secondary)]">
+        <td className="font-mono-tabular whitespace-nowrap px-2 py-2.5 text-right text-[var(--text-secondary)]">
           {item.n}
         </td>
-        <td className="px-3 py-2 text-[var(--text-secondary)]">
+        <td className="whitespace-nowrap px-2 py-2.5 font-medium text-[var(--text-secondary)]">
           {formatSolverLabel(item.solver)}
         </td>
-        <td className="whitespace-nowrap px-3 py-2">{renderStatusDot(item.status)}</td>
-        <td className="whitespace-nowrap px-3 py-2 text-right">{renderCostCell(item)}</td>
-        <td className="whitespace-nowrap px-3 py-2 text-right">{renderDeltaPrevCell(item)}</td>
-        <td className="font-mono-tabular whitespace-nowrap px-3 py-2 text-right text-[var(--text-secondary)]">
+        <td className="whitespace-nowrap px-2 py-2.5">{renderStatusDot(item.status)}</td>
+        <td className="whitespace-nowrap px-2 py-2.5 text-right">{renderCostCell(item)}</td>
+        <td className="whitespace-nowrap px-2 py-2.5 text-right">{renderDeltaPrevCell(item)}</td>
+        <td className="font-mono-tabular whitespace-nowrap px-2 py-2.5 text-right text-[var(--text-secondary)]">
           {formatMs(item.totalMs)}
         </td>
-        <td className="font-mono-tabular px-3 py-2 text-right text-xs text-[var(--text-secondary)]">
+        <td className="font-mono-tabular whitespace-nowrap px-2 py-2.5 text-right text-xs text-[var(--text-secondary)]">
           <div>
             #{item.seed} · {item.timeLimitSec}s
           </div>
-          {modParams.length > 0 && (
+          {configBadges.length > 0 && (
             <div
-              className="mt-0.5 flex flex-wrap justify-end gap-1"
-              title={modParams.map((m) => `${m.entry.key}=${m.formatted}`).join(", ")}
+              className="mt-1 flex items-center justify-end gap-1"
+              title={configBadges.map((b) => b.full).join(" • ")}
             >
-              {modParams.slice(0, 2).map((m) => (
+              {configBadges.slice(0, 1).map((b) => (
                 <span
-                  key={m.entry.key}
-                  className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-primary)]"
+                  key={b.key}
+                  className="whitespace-nowrap rounded bg-[var(--neutral-soft-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--neutral-soft-text)]"
                 >
-                  {m.entry.key}={m.formatted}
+                  {b.label}
                 </span>
               ))}
-              {modParams.length > 2 && (
-                <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-secondary-on-subtle)]">
-                  +{modParams.length - 2}
+              {configBadges.length > 1 && (
+                <span className="whitespace-nowrap rounded bg-[var(--neutral-soft-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--neutral-soft-text)]">
+                  +{configBadges.length - 1}
                 </span>
               )}
             </div>
           )}
         </td>
-        <td className="whitespace-nowrap px-3 py-2 text-xs text-[var(--text-secondary)]">
+        <td className="whitespace-nowrap px-2 py-2.5 text-xs text-[var(--text-secondary)]">
           <span title={created.full}>{created.label}</span>
         </td>
-        <td className="px-3 py-2 text-right">
+        <td className="whitespace-nowrap px-2 py-2.5 text-right">
           <div className="inline-flex items-center justify-end gap-1.5">
             <button
               type="button"
@@ -1258,7 +1298,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
 
   if (fullPage) {
     return (
-      <PageShell>
+      <PageShell maxWidthClassName="max-w-[1520px]">
         <PageHeader
           title={uiMode === "advanced" ? "History" : "Runs"}
           description="Inspect past optimization runs, compare convergence curves, and replay saved configurations."
@@ -1290,25 +1330,44 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
           ) : (
             <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-xs)]">
               <div className="max-h-[68vh] overflow-auto">
-                <table className="w-full border-collapse text-left">
+                <table className="w-full min-w-[920px] border-collapse text-left">
                   <thead className="sticky top-0 z-10 bg-[var(--bg-surface)]">
                     <tr className="border-b border-[var(--border-subtle)] bg-transparent text-xs font-medium text-[var(--text-secondary)]">
-                      <th className="w-10 px-3 py-2.5 text-center font-medium">Cmp</th>
-                      <th className="px-3 py-2.5 font-medium">Instance</th>
-                      <th className="px-3 py-2.5 text-right font-medium">N</th>
-                      <th className="px-3 py-2.5 font-medium">Solver</th>
-                      <th className="px-3 py-2.5 font-medium">Status</th>
-                      <th className="px-3 py-2.5 text-right font-medium">Best Cost</th>
                       <th
-                        className="whitespace-nowrap px-3 py-2.5 text-right font-medium"
+                        className="w-10 px-2 py-2.5 text-center font-medium"
+                        title="Select 2–4 runs to compare"
+                      >
+                        <GitCompare
+                          className="mx-auto h-3.5 w-3.5 text-[var(--text-tertiary)]"
+                          aria-hidden="true"
+                        />
+                        <span className="sr-only">Compare</span>
+                      </th>
+                      <th className="w-full whitespace-nowrap px-2.5 py-2.5 font-medium">
+                        Instance
+                      </th>
+                      <th className="whitespace-nowrap px-2 py-2.5 text-right font-medium">N</th>
+                      <th className="whitespace-nowrap px-2 py-2.5 font-medium">Solver</th>
+                      <th className="whitespace-nowrap px-2 py-2.5 font-medium">Status</th>
+                      <th className="whitespace-nowrap px-2 py-2.5 text-right font-medium">
+                        Best Cost
+                      </th>
+                      <th
+                        className="whitespace-nowrap px-2 py-2.5 text-right font-medium"
                         title="Cost change compared to the previous run on the same instance"
                       >
                         Δ vs prev
                       </th>
-                      <th className="px-3 py-2.5 text-right font-medium">Runtime</th>
-                      <th className="px-3 py-2.5 text-right font-medium">Seed / Limit</th>
-                      <th className="px-3 py-2.5 font-medium">Created</th>
-                      <th className="px-3 py-2.5 text-right font-medium">Actions</th>
+                      <th className="whitespace-nowrap px-2 py-2.5 text-right font-medium">
+                        Runtime
+                      </th>
+                      <th className="whitespace-nowrap px-2 py-2.5 text-right font-medium">
+                        Config
+                      </th>
+                      <th className="whitespace-nowrap px-2 py-2.5 font-medium">Created</th>
+                      <th className="whitespace-nowrap px-2 py-2.5 text-right font-medium">
+                        Actions
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-row)] text-[13px]">
@@ -1322,68 +1381,75 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
                           );
                           const groupBadge = getGapBadge(groupGap);
                           const groupCreated = formatCreatedAt(group.latestCreatedAt);
+                          const groupUnit = getObjectiveUnit(group.runs[0]?.coordinateSource);
                           return (
                             <React.Fragment key={group.groupKey}>
                               <tr
                                 onClick={() => toggleGroup(group.groupKey)}
-                                className="h-11 cursor-pointer bg-[var(--bg-subtle)]/50 transition-colors hover:bg-[var(--bg-hover)]"
+                                className="h-11 cursor-pointer bg-[var(--bg-subtle)] transition-colors hover:bg-[var(--bg-hover)]"
                               >
-                                <td className="px-3 py-2 text-center text-[var(--text-tertiary)]">
+                                <td className="w-10 px-2 py-2.5 text-center text-[var(--text-tertiary)]">
                                   {isExpanded ? (
                                     <ChevronDown className="mx-auto h-4 w-4" />
                                   ) : (
                                     <ChevronRight className="mx-auto h-4 w-4" />
                                   )}
                                 </td>
-                                <td className="px-3 py-2">
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
+                                <td className="max-w-0 px-2.5 py-2.5">
+                                  <div className="flex min-w-0 items-center gap-2">
+                                    <span
+                                      className="font-mono-tabular truncate font-medium text-[var(--text-primary)]"
+                                      title={group.shortName}
+                                    >
                                       {group.shortName}
                                     </span>
-                                    <span className="rounded-full bg-[var(--neutral-soft-bg)] px-2 py-0.5 text-xs text-[var(--neutral-soft-text)]">
+                                    <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--neutral-soft-bg)] px-2 py-0.5 text-xs text-[var(--neutral-soft-text)]">
                                       {pluralizeRuns(group.runs.length)}
                                     </span>
                                   </div>
                                   {group.suiteTag && (
-                                    <div className="text-xs text-[var(--text-secondary)]">
+                                    <div className="truncate text-xs text-[var(--text-secondary)]">
                                       {group.suiteTag}
                                     </div>
                                   )}
                                 </td>
-                                <td className="font-mono-tabular px-3 py-2 text-right text-[var(--text-secondary)]">
+                                <td className="font-mono-tabular whitespace-nowrap px-2 py-2.5 text-right text-[var(--text-secondary)]">
                                   {group.n}
                                 </td>
-                                <td className="px-3 py-2 text-[var(--text-tertiary)]">&mdash;</td>
-                                <td className="px-3 py-2 text-xs text-[var(--text-secondary)]">
+                                <td className="whitespace-nowrap px-2 py-2.5 text-[var(--text-tertiary)]">
+                                  &mdash;
+                                </td>
+                                <td className="whitespace-nowrap px-2 py-2.5 text-xs text-[var(--text-secondary)]">
                                   Best of {group.runs.length}
                                 </td>
-                                <td className="whitespace-nowrap px-3 py-2 text-right">
+                                <td className="whitespace-nowrap px-2 py-2.5 text-right">
                                   <div className="inline-flex items-center justify-end gap-1.5">
                                     <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
-                                      {formatNumber(group.bestCost)}
+                                      {formatObjective(group.bestCost, groupUnit, "table")}
                                     </span>
                                     {groupBadge && (
                                       <span
                                         className={`font-mono-tabular rounded-full px-1.5 py-0.5 text-xs font-medium ${groupBadge.className}`}
+                                        title={groupBadge.titleText}
                                       >
                                         {groupBadge.text}
                                       </span>
                                     )}
                                   </div>
                                 </td>
-                                <td className="font-mono-tabular px-3 py-2 text-right text-xs text-[var(--text-tertiary)]">
+                                <td className="font-mono-tabular whitespace-nowrap px-2 py-2.5 text-right text-xs text-[var(--text-tertiary)]">
                                   &mdash;
                                 </td>
-                                <td className="px-3 py-2 text-right text-[var(--text-tertiary)]">
+                                <td className="whitespace-nowrap px-2 py-2.5 text-right text-[var(--text-tertiary)]">
                                   &mdash;
                                 </td>
-                                <td className="px-3 py-2 text-right text-[var(--text-tertiary)]">
+                                <td className="whitespace-nowrap px-2 py-2.5 text-right text-[var(--text-tertiary)]">
                                   &mdash;
                                 </td>
-                                <td className="whitespace-nowrap px-3 py-2 text-xs text-[var(--text-secondary)]">
+                                <td className="whitespace-nowrap px-2 py-2.5 text-xs text-[var(--text-secondary)]">
                                   <span title={groupCreated.full}>{groupCreated.label}</span>
                                 </td>
-                                <td className="px-3 py-2 text-right text-xs text-[var(--text-secondary)]">
+                                <td className="whitespace-nowrap px-2 py-2.5 text-right text-xs text-[var(--text-secondary)]">
                                   {isExpanded ? "Hide" : "Expand"}
                                 </td>
                               </tr>
@@ -1487,18 +1553,28 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
                             #{item.seed} · {item.timeLimitSec}s
                           </span>
                         </div>
-                        {getModifiedParams(item.config).length > 0 && (
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            {getModifiedParams(item.config)
-                              .slice(0, 3)
-                              .map((m) => (
+                        {formatHistoryConfigBadges(item.config).length > 0 && (
+                          <div
+                            className="mt-1 flex flex-wrap gap-1"
+                            title={formatHistoryConfigBadges(item.config)
+                              .map((b) => b.full)
+                              .join(" • ")}
+                          >
+                            {formatHistoryConfigBadges(item.config)
+                              .slice(0, 2)
+                              .map((b) => (
                                 <span
-                                  key={m.entry.key}
-                                  className="font-mono-tabular rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-primary)]"
+                                  key={b.key}
+                                  className="font-mono-tabular rounded bg-[var(--neutral-soft-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--neutral-soft-text)]"
                                 >
-                                  {m.entry.key}={m.formatted}
+                                  {b.label}
                                 </span>
                               ))}
+                            {formatHistoryConfigBadges(item.config).length > 2 && (
+                              <span className="font-mono-tabular rounded bg-[var(--neutral-soft-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--neutral-soft-text)]">
+                                +{formatHistoryConfigBadges(item.config).length - 2}
+                              </span>
+                            )}
                           </div>
                         )}
                       </div>

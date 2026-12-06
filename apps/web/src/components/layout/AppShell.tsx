@@ -16,6 +16,8 @@ import {
   GanttChartSquare,
   History,
   Info,
+  LogIn,
+  LogOut,
   MapPin,
   Moon,
   PanelLeftClose,
@@ -45,8 +47,10 @@ import { RunHistoryPanel } from "@/components/history/RunHistoryPanel";
 import type { SolverConfig } from "@tsptw/shared";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { ExportDrawer } from "@/components/modals/ExportDrawer";
+import { AuthModal } from "@/components/auth/AuthModal";
 import { BenchmarksView } from "@/components/views/BenchmarksView";
 import { DeveloperApiView } from "@/components/views/DeveloperApiView";
+import { useAuthStore } from "@/store/auth-store";
 import { computeEdgeDiff } from "@/lib/edge-diff";
 import {
   formatObjective,
@@ -188,6 +192,60 @@ export function AppShell({
   const [exportOpen, setExportOpen] = useState(false);
   const kpiDetailsRef = useRef<HTMLDivElement | null>(null);
 
+  const authLoaded = useAuthStore((s) => s.loaded);
+  const authLoading = useAuthStore((s) => s.loading);
+  const authModalOpen = useAuthStore((s) => s.authModalOpen);
+  const authError = useAuthStore((s) => s.error);
+  const authenticated = useAuthStore((s) => s.authenticated);
+  const authUser = useAuthStore((s) => s.user);
+  const authPlan = useAuthStore((s) => s.plan);
+  const authUsage = useAuthStore((s) => s.usage);
+  const hydrateAuth = useAuthStore((s) => s.hydrateAuth);
+  const logout = useAuthStore((s) => s.logout);
+  const openAuthModal = useAuthStore((s) => s.openAuthModal);
+  const clearAuthError = useAuthStore((s) => s.clearError);
+  const prevSolveStatusRef = useRef<WorkbenchStatus>(status);
+
+  useEffect(() => {
+    if (!authLoaded) {
+      void hydrateAuth();
+    }
+  }, [authLoaded, hydrateAuth]);
+
+  useEffect(() => {
+    const prev = prevSolveStatusRef.current;
+    prevSolveStatusRef.current = status;
+    if (
+      authLoaded &&
+      (prev === "queued" || prev === "running") &&
+      (status === "completed" || status === "infeasible")
+    ) {
+      void hydrateAuth(true);
+    }
+  }, [authLoaded, status, hydrateAuth]);
+
+  useEffect(() => {
+    if (!authModalOpen && authError) {
+      setToast({ kind: "error", text: authError });
+      clearAuthError();
+    }
+  }, [authModalOpen, authError, setToast, clearAuthError]);
+
+  const usageLabel = authUsage.periodType === "day" ? "Solves today" : "Solves this month";
+  const usageLimitText = authUsage.solvesLimit === null ? "∞" : String(authUsage.solvesLimit);
+  const usagePct =
+    authUsage.solvesLimit && authUsage.solvesLimit > 0
+      ? Math.min(100, Math.round((authUsage.solvesUsed / authUsage.solvesLimit) * 100))
+      : 0;
+  const userInitials = authUser
+    ? authUser.displayName
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => Array.from(part)[0]?.toUpperCase() ?? "")
+        .join("") || "U"
+    : "U";
+
   useEffect(() => {
     if (!kpiDetailsOpen) return;
     const onPointerDown = (event: MouseEvent) => {
@@ -307,6 +365,8 @@ export function AppShell({
       );
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (authModalOpen) return;
+
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
         if (canSolve) {
           e.preventDefault();
@@ -354,7 +414,7 @@ export function AppShell({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [canSolve, isSolving, exportOpen, onSolve, onCancel]);
+  }, [authModalOpen, canSolve, isSolving, exportOpen, onSolve, onCancel]);
 
   const latestTelemetry = telemetry.length > 0 ? telemetry[telemetry.length - 1] : null;
 
@@ -585,22 +645,107 @@ export function AppShell({
           })}
         </nav>
 
-        {/* Bottom Sidebar: Quota Card + Simple/Advanced Toggle + Theme/Collapse */}
+        {/* Bottom Sidebar: Account + Quota Card + Simple/Advanced Toggle + Theme/Collapse */}
         <div className="shrink-0 space-y-2 px-2 pb-2">
-          {/* Phase 2 Plan/Quota placeholder card */}
-          {/* TODO: connect to billing/quota API */}
           {!railCollapsed && (
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-[var(--text-secondary)]">Solves this month</span>
+                <span className="text-[var(--text-secondary)]">{usageLabel}</span>
                 <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
-                  12 / 100
+                  {authUsage.solvesUsed} / {usageLimitText}
                 </span>
               </div>
               <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[var(--accent-soft-bg)]">
-                <div className="h-full w-[12%] rounded-full bg-[var(--accent)]" />
+                <div
+                  className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+                  style={{ width: `${usagePct}%` }}
+                />
               </div>
-              <div className="mt-1.5 text-xs text-[var(--text-secondary)]">Starter Plan</div>
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-[var(--text-secondary)]">{authPlan.name}</span>
+                {authUser?.role === "admin" && (
+                  <span className="rounded-full bg-[var(--accent-soft-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]">
+                    Admin
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {!railCollapsed ? (
+            authenticated ? (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft-bg)] text-xs font-semibold text-[var(--accent-soft-text)]">
+                    {userInitials}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-medium text-[var(--text-primary)]">
+                      {authUser?.displayName ?? "Signed in"}
+                    </div>
+                    {authUser?.email && (
+                      <div className="truncate text-xs text-[var(--text-secondary)]">
+                        {authUser.email}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={authLoading}
+                  onClick={() => void logout()}
+                  aria-label="Sign out"
+                  title="Sign out"
+                  className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <LogOut strokeWidth={1.5} className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => openAuthModal("login")}
+                  className="inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-[var(--accent-solid)] px-2 text-xs font-medium text-[var(--cta-primary-text)] transition-opacity hover:opacity-95"
+                >
+                  <LogIn strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0" />
+                  <span>Sign in</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openAuthModal("register")}
+                  className="inline-flex h-8 cursor-pointer items-center justify-center rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                >
+                  Sign up
+                </button>
+              </div>
+            )
+          ) : (
+            <div className="flex justify-center">
+              {authenticated ? (
+                <Tooltip content={`${authUser?.displayName ?? "Account"} — Sign out`} placement="right">
+                  <button
+                    type="button"
+                    disabled={authLoading}
+                    onClick={() => void logout()}
+                    aria-label="Sign out"
+                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--accent-soft-bg)] text-xs font-semibold text-[var(--accent-soft-text)] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {userInitials}
+                  </button>
+                </Tooltip>
+              ) : (
+                <Tooltip content="Sign in" placement="right">
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal("login")}
+                    aria-label="Sign in"
+                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                  >
+                    <LogIn strokeWidth={1.5} className="h-3.5 w-3.5" />
+                  </button>
+                </Tooltip>
+              )}
             </div>
           )}
 
@@ -1437,6 +1582,7 @@ export function AppShell({
       </div>
 
       <ExportDrawer open={exportOpen} onClose={() => setExportOpen(false)} />
+      <AuthModal />
     </div>
   );
 }

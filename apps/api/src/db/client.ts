@@ -18,6 +18,14 @@ export function openSqliteDatabase(sqlitePath: string): DatabaseSync {
 
   const schemaSql = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
   db.exec(schemaSql);
+
+  const jobColumns = db.prepare("PRAGMA table_info(jobs)").all() as Array<{ name?: unknown }>;
+  const hasUserId = jobColumns.some((col) => col.name === "user_id");
+  if (!hasUserId) {
+    db.exec("ALTER TABLE jobs ADD COLUMN user_id TEXT NULL REFERENCES users(id) ON DELETE SET NULL;");
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS idx_jobs_user_created ON jobs(user_id, created_at DESC);");
+
   return db;
 }
 

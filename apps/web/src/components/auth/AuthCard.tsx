@@ -1,0 +1,307 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { AlertCircle, Compass, Eye, EyeOff, Loader2, Lock, Mail, User, X } from "lucide-react";
+import { getGoogleOAuthUrl } from "@/lib/api-client";
+import { useAuthStore, type AuthModalMode } from "@/store/auth-store";
+
+export interface AuthCardProps {
+  mode: AuthModalMode;
+  onModeChange: (nextMode: AuthModalMode) => void;
+  onSuccess?: () => void;
+  nextPath?: string;
+  initialError?: string | null;
+  onClose?: () => void;
+}
+
+const OAUTH_ERROR_LABELS: Record<string, string> = {
+  access_denied: "Google sign-in was cancelled.",
+  INVALID_OAUTH_STATE: "Sign-in session expired. Please try again.",
+  EMAIL_NOT_VERIFIED: "Your Google email address is not verified.",
+  ACCOUNT_SUSPENDED: "This account has been suspended.",
+  GOOGLE_OAUTH_NOT_CONFIGURED: "Google OAuth is not configured on this server.",
+  OAUTH_TOKEN_ERROR: "Google sign-in could not be completed. Please try again.",
+  OAUTH_USERINFO_ERROR: "Unable to read your Google profile. Please try again.",
+  OAUTH_PROFILE_INCOMPLETE: "Google account did not return an email address.",
+};
+
+export function AuthCard({
+  mode,
+  onModeChange,
+  onSuccess,
+  nextPath = "/",
+  initialError = null,
+  onClose,
+}: AuthCardProps) {
+  const login = useAuthStore((s) => s.login);
+  const register = useAuthStore((s) => s.register);
+  const loading = useAuthStore((s) => s.loading);
+  const storeError = useAuthStore((s) => s.error);
+  const googleOAuthEnabled = useAuthStore((s) => s.googleOAuthEnabled);
+  const clearError = useAuthStore((s) => s.clearError);
+  const hydrateAuth = useAuthStore((s) => s.hydrateAuth);
+  const loaded = useAuthStore((s) => s.loaded);
+
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!loaded) {
+      void hydrateAuth();
+    }
+  }, [loaded, hydrateAuth]);
+
+  useEffect(() => {
+    setLocalError(null);
+    setShowPassword(false);
+    clearError();
+  }, [mode, clearError]);
+
+  const mappedInitialError =
+    initialError && initialError.trim().length > 0
+      ? Object.hasOwn(OAUTH_ERROR_LABELS, initialError)
+        ? OAUTH_ERROR_LABELS[initialError]!
+        : `Authentication failed (${initialError}).`
+      : null;
+
+  const displayedError = localError ?? storeError ?? mappedInitialError;
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (loading) return;
+    setLocalError(null);
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setLocalError("Please enter your email address.");
+      return;
+    }
+    if (mode === "register") {
+      if (!displayName.trim()) {
+        setLocalError("Please enter your display name.");
+        return;
+      }
+      if (password.length < 8) {
+        setLocalError("Password must be at least 8 characters.");
+        return;
+      }
+      const ok = await register(displayName.trim(), trimmedEmail, password);
+      if (ok) {
+        onSuccess?.();
+      }
+      return;
+    }
+
+    if (!password) {
+      setLocalError("Please enter your password.");
+      return;
+    }
+    const ok = await login(trimmedEmail, password);
+    if (ok) {
+      onSuccess?.();
+    }
+  };
+
+  return (
+    <div className="w-full max-w-[400px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-float)]">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--border-accent)] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]">
+            <Compass className="h-4 w-4" strokeWidth={1.75} />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+              {mode === "login" ? "Sign in to TSPTW Studio" : "Create your account"}
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              {mode === "login"
+                ? "Save run history, unlock quotas, and manage API keys."
+                : "Save run history across sessions and unlock higher solver limits."}
+            </p>
+          </div>
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close authentication dialog"
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+          >
+            <X className="h-4 w-4" strokeWidth={1.75} />
+          </button>
+        )}
+      </div>
+
+      {displayedError && (
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs text-[var(--danger-soft-text)]"
+        >
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{displayedError}</span>
+        </div>
+      )}
+
+      {loaded && googleOAuthEnabled && (
+        <div className="mt-5">
+          <a
+            href={getGoogleOAuthUrl(nextPath)}
+            className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+          >
+            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+              />
+            </svg>
+            <span>Continue with Google</span>
+          </a>
+
+          <div className="my-4 flex items-center gap-3">
+            <div className="h-px flex-1 bg-[var(--border-subtle)]" />
+            <span className="text-xs text-[var(--text-secondary)]">or with email</span>
+            <div className="h-px flex-1 bg-[var(--border-subtle)]" />
+          </div>
+        </div>
+      )}
+
+      {loaded && !googleOAuthEnabled && (
+        <div className="mt-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs text-[var(--text-secondary-on-subtle)]">
+          Sign in with your email and password. Google Sign-In is not enabled on this server yet.
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+        {mode === "register" && (
+          <div>
+            <label
+              htmlFor="auth-display-name"
+              className="mb-1 block text-xs font-medium text-[var(--text-primary)]"
+            >
+              Display name
+            </label>
+            <div className="relative">
+              <User className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+              <input
+                id="auth-display-name"
+                type="text"
+                autoComplete="name"
+                maxLength={80}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="Nguyen Phong"
+                className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none"
+              />
+            </div>
+          </div>
+        )}
+
+        <div>
+          <label
+            htmlFor="auth-email"
+            className="mb-1 block text-xs font-medium text-[var(--text-primary)]"
+          >
+            Email
+          </label>
+          <div className="relative">
+            <Mail className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+            <input
+              id="auth-email"
+              type="email"
+              autoComplete="email"
+              maxLength={160}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="auth-password"
+            className="mb-1 block text-xs font-medium text-[var(--text-primary)]"
+          >
+            Password
+          </label>
+          <div className="relative">
+            <Lock className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+            <input
+              id="auth-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              maxLength={128}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={mode === "register" ? "Minimum 8 characters" : "Enter password"}
+              className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-9 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              {showPassword ? (
+                <EyeOff className="h-3.5 w-3.5" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="mt-1 inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[var(--accent-solid)] px-3 text-[13px] font-medium text-[var(--cta-primary-text)] transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          <span>{mode === "login" ? "Sign in" : "Create account"}</span>
+        </button>
+      </form>
+
+      <div className="mt-4 border-t border-[var(--border-subtle)] pt-3 text-center text-xs text-[var(--text-secondary)]">
+        {mode === "login" ? (
+          <>
+            Need an account?{" "}
+            <button
+              type="button"
+              onClick={() => onModeChange("register")}
+              className="cursor-pointer font-medium text-[var(--accent-soft-text)] hover:underline"
+            >
+              Sign up
+            </button>
+          </>
+        ) : (
+          <>
+            Already have an account?{" "}
+            <button
+              type="button"
+              onClick={() => onModeChange("login")}
+              className="cursor-pointer font-medium text-[var(--accent-soft-text)] hover:underline"
+            >
+              Sign in
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

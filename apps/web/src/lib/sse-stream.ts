@@ -191,7 +191,7 @@ export class JobSseStream {
     if (this.closed || this.terminalReceived) return;
 
     const url = `${getApiBaseUrl()}/api/v1/jobs/${encodeURIComponent(this.jobId)}/stream`;
-    const es = new EventSource(url);
+    const es = new EventSource(url, { withCredentials: true });
     this.source = es;
 
     es.onopen = () => {

@@ -297,17 +297,23 @@ describe("Fastify v5 REST & SSE API routes", () => {
       });
       expect(readAllowed.statusCode).toBe(200);
 
-      // CORS wildcard check for Vercel preview URLs
+      // CORS wildcard check for Vercel preview URLs + credentials/PATCH/Authorization
       const allowedCors = await guarded.app.inject({
         method: "OPTIONS",
         url: "/api/v1/health",
         headers: {
           origin: "https://tsptw-git-main.vercel.app",
-          "access-control-request-method": "GET",
+          "access-control-request-method": "PATCH",
+          "access-control-request-headers": "authorization,content-type",
         },
       });
       expect(allowedCors.headers["access-control-allow-origin"]).toBe(
         "https://tsptw-git-main.vercel.app",
+      );
+      expect(allowedCors.headers["access-control-allow-credentials"]).toBe("true");
+      expect(String(allowedCors.headers["access-control-allow-methods"])).toContain("PATCH");
+      expect(String(allowedCors.headers["access-control-allow-headers"]).toLowerCase()).toContain(
+        "authorization",
       );
 
       const blockedCors = await guarded.app.inject({
@@ -319,6 +325,25 @@ describe("Fastify v5 REST & SSE API routes", () => {
         },
       });
       expect(blockedCors.headers["access-control-allow-origin"]).toBeUndefined();
+
+      // SSE CORS check: allowed Origin receives credentials+origin; untrusted Origin is NOT reflected
+      const sseJobId = firstOk.json().jobId as string;
+      const guardedUrl = await guarded.app.listen({ port: 0, host: "127.0.0.1" });
+      const sseAllowed = await fetch(`${guardedUrl}/api/v1/jobs/${sseJobId}/stream`, {
+        headers: { origin: "https://tsptw-git-main.vercel.app" },
+      });
+      expect(sseAllowed.headers.get("access-control-allow-origin")).toBe(
+        "https://tsptw-git-main.vercel.app",
+      );
+      expect(sseAllowed.headers.get("access-control-allow-credentials")).toBe("true");
+      await sseAllowed.text();
+
+      const sseBlocked = await fetch(`${guardedUrl}/api/v1/jobs/${sseJobId}/stream`, {
+        headers: { origin: "https://attacker.example.com" },
+      });
+      expect(sseBlocked.headers.get("access-control-allow-origin")).toBeNull();
+      expect(sseBlocked.headers.get("access-control-allow-credentials")).toBeNull();
+      await sseBlocked.text();
     } finally {
       await guarded.app.close();
       fs.rmSync(guardedDir, { recursive: true, force: true });

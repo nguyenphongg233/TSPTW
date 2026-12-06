@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BestSolutionEvent, SummaryEvent, TelemetryEvent } from "@tsptw/shared";
-import { RafEventBatcher } from "../sse-stream";
+import { JobSseStream, RafEventBatcher } from "../sse-stream";
 import type { StreamBatchPayload } from "../../store/workbench-store";
 
 function makeTelemetry(iter: number, elapsedMs: number): TelemetryEvent {
@@ -177,5 +177,35 @@ describe("RafEventBatcher", () => {
     expect(batches[1]!.summary?.status).toBe("completed");
     expect(batches[1]!.telemetry).toHaveLength(1);
     expect(batches[1]!.telemetry![0]!.iter).toBe(2);
+  });
+});
+
+describe("JobSseStream", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("opens EventSource with withCredentials: true for cross-origin cookie SSE", () => {
+    const instances: Array<{ url: string; init?: EventSourceInit; close: () => void }> = [];
+
+    class MockEventSource {
+      onopen: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      close = vi.fn();
+      addEventListener = vi.fn();
+
+      constructor(url: string, init?: EventSourceInit) {
+        instances.push({ url, init, close: this.close });
+      }
+    }
+
+    vi.stubGlobal("EventSource", MockEventSource);
+    const stream = new JobSseStream("job-123", 20, { onBatch: vi.fn() });
+    stream.start();
+
+    expect(instances).toHaveLength(1);
+    expect(instances[0]!.url).toContain("/api/v1/jobs/job-123/stream");
+    expect(instances[0]!.init).toEqual({ withCredentials: true });
+    stream.close();
   });
 });

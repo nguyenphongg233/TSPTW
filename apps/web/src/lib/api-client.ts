@@ -1,4 +1,6 @@
+import { z } from "zod";
 import {
+  AuthMeResponseSchema,
   CancelJobResponseSchema,
   ErrorResponseSchema,
   GeoPresetDetailSchema,
@@ -10,7 +12,9 @@ import {
   PresetCatalogResponseSchema,
   PresetDetailResponseSchema,
   SolveResponseSchema,
+  type AuthMeResponse,
   type CancelJobResponse,
+  type ChangePasswordRequest,
   type Coordinate2D,
   type GeoPresetDetail,
   type GeoPresetListResponse,
@@ -18,8 +22,10 @@ import {
   type HealthResponse,
   type JobDetail,
   type JobListResponse,
+  type LoginRequest,
   type PresetCatalogResponse,
   type PresetDetailResponse,
+  type RegisterRequest,
   type SolveRequest,
   type SolveResponse,
 } from "@tsptw/shared";
@@ -68,6 +74,7 @@ async function requestJson<T>(
   let response: Response;
   try {
     response = await fetch(url, {
+      credentials: "include",
       ...init,
       headers: {
         ...(init?.body ? { "Content-Type": "application/json" } : {}),
@@ -271,4 +278,69 @@ export async function fetchGeoRoute(
     },
     (d) => GeoRouteResponseSchema.parse(d),
   );
+}
+
+export async function getAuthMe(): Promise<AuthMeResponse> {
+  return requestJson("/api/v1/auth/me", undefined, (d) => AuthMeResponseSchema.parse(d));
+}
+
+export async function registerAccount(payload: RegisterRequest): Promise<AuthMeResponse> {
+  return requestJson(
+    "/api/v1/auth/register",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    (d) => AuthMeResponseSchema.parse(d),
+  );
+}
+
+export async function loginAccount(payload: LoginRequest): Promise<AuthMeResponse> {
+  return requestJson(
+    "/api/v1/auth/login",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    (d) => AuthMeResponseSchema.parse(d),
+  );
+}
+
+export async function logoutAccount(): Promise<AuthMeResponse> {
+  return requestJson(
+    "/api/v1/auth/logout",
+    { method: "POST" },
+    (d) => AuthMeResponseSchema.parse(d),
+  );
+}
+
+const ChangePasswordResponseSchema = z.object({
+  ok: z.boolean(),
+});
+
+export function sanitizeClientNextPath(raw: string | null | undefined): string {
+  if (!raw) return "/";
+  const trimmed = raw.trim();
+  if (/[\u0000-\u001f\u007f]/.test(trimmed)) return "/";
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return "/";
+  }
+  return trimmed;
+}
+
+export async function changePassword(payload: ChangePasswordRequest): Promise<{ ok: boolean }> {
+  return requestJson(
+    "/api/v1/auth/password",
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+    (d) => ChangePasswordResponseSchema.parse(d),
+  );
+}
+
+export function getGoogleOAuthUrl(nextPath = "/"): string {
+  const safeNext = sanitizeClientNextPath(nextPath);
+  const base = getApiBaseUrl();
+  return `${base}/api/v1/auth/google/start?next=${encodeURIComponent(safeNext)}`;
 }

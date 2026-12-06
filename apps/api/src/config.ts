@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -32,6 +33,17 @@ export interface ApiConfig {
   geoRateLimitMax: number;
   osrmBaseUrl: string;
   osrmTimeoutMs: number;
+  allowGuestSolve: boolean;
+  sessionTtlDays: number;
+  cookieSecure: boolean;
+  cookieSecret: string;
+  webBaseUrl: string;
+  googleClientId: string | null;
+  googleClientSecret: string | null;
+  googleRedirectUri: string | null;
+  adminSeedEmail: string | null;
+  adminSeedPassword: string | null;
+  authRateLimitMax: number;
 }
 
 function parseIntEnv(key: string, fallback: number): number {
@@ -66,6 +78,15 @@ export function loadApiConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
     ? path.join(DEFAULT_REPO_ROOT, ".venv", "bin", "python")
     : "python3";
   const rawAdminKey = process.env.ADMIN_API_KEY?.trim();
+  const rawGoogleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  const rawGoogleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  const rawGoogleRedirectUri = process.env.GOOGLE_REDIRECT_URI?.trim();
+  const rawAdminSeedEmail = process.env.ADMIN_SEED_EMAIL?.trim().toLowerCase();
+  const rawAdminSeedPassword = process.env.ADMIN_SEED_PASSWORD;
+  const rawCookieSecret = process.env.COOKIE_SECRET?.trim();
+  const defaultWebBaseUrl = process.env.NODE_ENV === "production" ? "" : "http://localhost:3000";
+  const rawWebBaseUrl = (process.env.WEB_BASE_URL ?? defaultWebBaseUrl).trim().replace(/\/+$/, "");
+
   return {
     port: parseIntEnv("PORT", 4000),
     host: process.env.HOST ?? "0.0.0.0",
@@ -94,6 +115,23 @@ export function loadApiConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
     geoRateLimitMax: parseIntEnv("GEO_RATE_LIMIT_MAX", 30),
     osrmBaseUrl: (process.env.OSRM_BASE_URL ?? "https://router.project-osrm.org").replace(/\/+$/, ""),
     osrmTimeoutMs: parseIntEnv("OSRM_TIMEOUT_MS", 12000),
+    allowGuestSolve: parseBoolEnv("ALLOW_GUEST_SOLVE", true),
+    sessionTtlDays: parseIntEnv("SESSION_TTL_DAYS", 14),
+    cookieSecure: parseBoolEnv("COOKIE_SECURE", process.env.NODE_ENV === "production"),
+    cookieSecret:
+      rawCookieSecret && rawCookieSecret.length > 0
+        ? rawCookieSecret
+        : crypto.randomBytes(32).toString("hex"),
+    webBaseUrl: rawWebBaseUrl,
+    googleClientId: rawGoogleClientId && rawGoogleClientId.length > 0 ? rawGoogleClientId : null,
+    googleClientSecret:
+      rawGoogleClientSecret && rawGoogleClientSecret.length > 0 ? rawGoogleClientSecret : null,
+    googleRedirectUri:
+      rawGoogleRedirectUri && rawGoogleRedirectUri.length > 0 ? rawGoogleRedirectUri : null,
+    adminSeedEmail: rawAdminSeedEmail && rawAdminSeedEmail.length > 0 ? rawAdminSeedEmail : null,
+    adminSeedPassword:
+      rawAdminSeedPassword && rawAdminSeedPassword.length > 0 ? rawAdminSeedPassword : null,
+    authRateLimitMax: parseIntEnv("AUTH_RATE_LIMIT_MAX", 10),
     ...overrides,
   };
 }

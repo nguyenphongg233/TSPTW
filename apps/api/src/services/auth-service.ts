@@ -1,0 +1,864 @@
+import crypto from "node:crypto";
+import type { FastifyRequest } from "fastify";
+import type {
+  AuthMeResponse,
+  AuthUser,
+  ChangePasswordRequest,
+  LoginRequest,
+  PlanInfo,
+  RegisterRequest,
+  UsageSummary,
+} from "@tsptw/shared";
+import type { ApiConfig } from "../config.js";
+import type { ApiKeyRecord, AuthRepository, UserRecord } from "../db/auth-repository.js";
+import { ValidationError } from "./inp-validator.js";
+
+export const SESSION_COOKIE_NAME = "tsptw_sid";
+export const OAUTH_STATE_COOKIE_NAME = "tsptw_oauth_state";
+export const OAUTH_CALLBACK_PATH = "/api/v1/auth/google/callback";
+
+export interface AuthContext {
+  kind: "guest" | "session" | "api_key";
+  user: AuthUser | null;
+  plan: PlanInfo;
+  sessionTokenHash: string | null;
+  apiKey: ApiKeyRecord | null;
+  isLegacyAdminKey: boolean;
+}
+
+export interface RequestMeta {
+  ip: string | null;
+  userAgent: string | null;
+}
+
+export interface GoogleTokenResponse {
+  access_token?: string;
+  id_token?: string;
+  error?: string;
+}
+
+export interface GoogleUserInfoResponse {
+  sub?: string;
+  email?: string;
+  email_verified?: boolean;
+  name?: string;
+  picture?: string;
+}
+
+export type GoogleOAuthFetcher = {
+  exchangeCode(params: {
+    code: string;
+    codeVerifier: string;
+    redirectUri: string;
+    clientId: string;
+    clientSecret: string;
+  }): Promise<GoogleTokenResponse>;
+  fetchUserInfo(accessToken: string): Promise<GoogleUserInfoResponse>;
+};
+
+const OAUTH_FETCH_TIMEOUT_MS = 10_000;
+
+const DEFAULT_GOOGLE_FETCHER: GoogleOAuthFetcher = {
+  async exchangeCode({ code, codeVerifier, redirectUri, clientId, clientSecret }) {
+    const body = new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: redirectUri,
+      code_verifier: codeVerifier,
+    });
+    const res = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+      signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS),
+    });
+    const json = (await res.json().catch(() => ({}))) as GoogleTokenResponse;
+    if (!res.ok) {
+      throw new ValidationError(
+        401,
+        "OAUTH_TOKEN_ERROR",
+        json.error ?? "Failed to exchange Google OAuth authorization code",
+      );
+    }
+    return json;
+  },
+  async fetchUserInfo(accessToken) {
+    const res = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      throw new ValidationError(401, "OAUTH_USERINFO_ERROR", "Failed to fetch Google user profile");
+    }
+    const json = (await res.json().catch(() => null)) as GoogleUserInfoResponse | null;
+    if (!json || typeof json !== "object") {
+      throw new ValidationError(401, "OAUTH_USERINFO_ERROR", "Invalid Google user profile response");
+    }
+    return json;
+  },
+};
+
+export function sha256Hex(raw: string): string {
+  return crypto.createHash("sha256").update(raw, "utf8").digest("hex");
+}
+
+const SCRYPT_N = 16384;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const SCRYPT_KEYLEN = 64;
+const DUMMY_PASSWORD_HASH = `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$000102030405060708090a0b0c0d0e0f$${"00".repeat(SCRYPT_KEYLEN)}`;
+const SESSION_TOUCH_INTERVAL_MS = 60_000;
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = await new Promise<Buffer>((resolve, reject) => {
+    crypto.scrypt(
+      password,
+      salt,
+      SCRYPT_KEYLEN,
+      { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P },
+      (err, key) => {
+        if (err) reject(err);
+        else resolve(key);
+      },
+    );
+  });
+  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt}$${derived.toString("hex")}`;
+}
+
+export async function verifyPassword(password: string, storedHash: string | null): Promise<boolean> {
+  if (!storedHash) return false;
+  const parts = storedHash.split("$");
+  if (parts.length !== 6 || parts[0] !== "scrypt") return false;
+  const n = Number.parseInt(parts[1]!, 10);
+  const r = Number.parseInt(parts[2]!, 10);
+  const p = Number.parseInt(parts[3]!, 10);
+  const salt = parts[4]!;
+  const expectedHex = parts[5]!;
+  if (
+    !Number.isInteger(n) ||
+    n <= 1 ||
+    (n & (n - 1)) !== 0 ||
+    n > 131072 ||
+    !Number.isInteger(r) ||
+    r <= 0 ||
+    r > 16 ||
+    !Number.isInteger(p) ||
+    p <= 0 ||
+    p > 8 ||
+    salt.length === 0 ||
+    expectedHex.length === 0 ||
+    expectedHex.length % 2 !== 0 ||
+    !/^[0-9a-f]+$/i.test(expectedHex)
+  ) {
+    return false;
+  }
+  const expectedBuf = Buffer.from(expectedHex, "hex");
+  if (expectedBuf.length === 0) return false;
+
+  const actualBuf = await new Promise<Buffer>((resolve, reject) => {
+    crypto.scrypt(password, salt, expectedBuf.length, { N: n, r, p }, (err, key) => {
+      if (err) reject(err);
+      else resolve(key);
+    });
+  });
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
+export function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq <= 0) continue;
+    const key = part.slice(0, eq).trim();
+    const rawVal = part.slice(eq + 1).trim();
+    if (!key || key in out) continue;
+    try {
+      out[key] = decodeURIComponent(rawVal);
+    } catch {
+      out[key] = rawVal;
+    }
+  }
+  return out;
+}
+
+export interface CookieOptions {
+  httpOnly?: boolean;
+  sameSite?: "Lax" | "Strict" | "None";
+  secure?: boolean;
+  path?: string;
+  maxAgeSec?: number;
+}
+
+export function serializeCookie(name: string, value: string, opts: CookieOptions = {}): string {
+  const parts = [`${name}=${encodeURIComponent(value)}`];
+  parts.push(`Path=${opts.path ?? "/"}`);
+  if (opts.maxAgeSec !== undefined) {
+    parts.push(`Max-Age=${Math.max(0, Math.floor(opts.maxAgeSec))}`);
+  }
+  if (opts.httpOnly !== false) {
+    parts.push("HttpOnly");
+  }
+  parts.push(`SameSite=${opts.sameSite ?? "Lax"}`);
+  if (opts.secure) {
+    parts.push("Secure");
+  }
+  return parts.join("; ");
+}
+
+export function sanitizeNextPath(raw: string | undefined | null): string {
+  if (!raw) return "/";
+  const trimmed = raw.trim();
+  if (/[\u0000-\u001f\u007f]/.test(trimmed)) {
+    return "/";
+  }
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return "/";
+  }
+  return trimmed;
+}
+
+function toPublicUser(record: UserRecord): AuthUser {
+  const { passwordHash: _ignored, ...rest } = record;
+  return rest;
+}
+
+function currentYearMonth(date = new Date()): string {
+  return date.toISOString().slice(0, 7);
+}
+
+function currentDayKey(date = new Date()): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function base64UrlEncode(buf: Buffer): string {
+  return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function computePkceChallenge(verifier: string): string {
+  const hash = crypto.createHash("sha256").update(verifier, "utf8").digest();
+  return base64UrlEncode(hash);
+}
+
+function isUniqueConstraintError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const code = "code" in err ? String((err as { code?: unknown }).code) : "";
+  const msg = "message" in err ? String((err as { message?: unknown }).message) : "";
+  return code.includes("UNIQUE") || msg.includes("UNIQUE constraint failed");
+}
+
+function timingSafeStringEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+const VALID_HOST_REGEX = /^(?:[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*|\[[0-9a-fA-F:]+\])(?::\d{1,5})?$/;
+
+function resolveTrustedOriginParts(req: FastifyRequest, trustProxy: boolean): {
+  proto: "http" | "https";
+  host: string;
+} {
+  const rawProto = trustProxy ? req.headers["x-forwarded-proto"] : undefined;
+  const protoCandidate =
+    typeof rawProto === "string"
+      ? rawProto.split(",")[0]?.trim().toLowerCase()
+      : Array.isArray(rawProto)
+        ? rawProto[0]?.split(",")[0]?.trim().toLowerCase()
+        : undefined;
+  const proto: "http" | "https" =
+    protoCandidate === "https" || protoCandidate === "http"
+      ? protoCandidate
+      : req.protocol === "https"
+        ? "https"
+        : "http";
+
+  const rawHost = (trustProxy ? req.headers["x-forwarded-host"] : undefined) ?? req.headers.host;
+  const hostCandidate =
+    typeof rawHost === "string"
+      ? rawHost.split(",")[0]?.trim()
+      : Array.isArray(rawHost)
+        ? rawHost[0]?.split(",")[0]?.trim()
+        : undefined;
+  const host =
+    hostCandidate && VALID_HOST_REGEX.test(hostCandidate) ? hostCandidate : "localhost:4000";
+
+  return { proto, host };
+}
+
+interface OAuthStatePayload {
+  state: string;
+  verifier: string;
+  next: string;
+  exp: number;
+}
+
+function isLegacyAdminHeaderValid(req: FastifyRequest, adminApiKey: string | null): boolean {
+  if (!adminApiKey) return false;
+  const headerVal = req.headers["x-tsptw-admin-key"];
+  if (typeof headerVal !== "string" || headerVal.length === 0) return false;
+  return timingSafeStringEqual(adminApiKey, headerVal);
+}
+
+export class AuthService {
+  private readonly googleFetcher: GoogleOAuthFetcher;
+
+  constructor(
+    private readonly authRepo: AuthRepository,
+    private readonly config: ApiConfig,
+    options: { googleFetcher?: GoogleOAuthFetcher } = {},
+  ) {
+    this.googleFetcher = options.googleFetcher ?? DEFAULT_GOOGLE_FETCHER;
+  }
+
+  isGoogleOAuthEnabled(): boolean {
+    return Boolean(this.config.googleClientId && this.config.googleClientSecret);
+  }
+
+  async seedAdminIfConfigured(): Promise<void> {
+    if (!this.config.adminSeedEmail || !this.config.adminSeedPassword) return;
+    const existing = this.authRepo.findUserByEmail(this.config.adminSeedEmail);
+    if (existing) return;
+
+    const passwordHash = await hashPassword(this.config.adminSeedPassword);
+    try {
+      const created = this.authRepo.createUser({
+        email: this.config.adminSeedEmail,
+        passwordHash,
+        displayName: "Platform Admin",
+        role: "admin",
+        planId: "enterprise",
+        status: "active",
+      });
+      this.authRepo.appendAuditLog({
+        actorUserId: created.id,
+        action: "admin.seed",
+        targetType: "user",
+        targetId: created.id,
+      });
+    } catch (err) {
+      if (isUniqueConstraintError(err)) return;
+      throw err;
+    }
+  }
+
+  private issueSession(userId: string, meta: RequestMeta): string {
+    const rawToken = base64UrlEncode(crypto.randomBytes(32));
+    const tokenHash = sha256Hex(rawToken);
+    const expiresAt = new Date(
+      Date.now() + this.config.sessionTtlDays * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    this.authRepo.createSession({
+      tokenHash,
+      userId,
+      expiresAt,
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    });
+    return rawToken;
+  }
+
+  buildAuthContextForUser(
+    user: AuthUser,
+    rawSessionToken: string | null,
+    isLegacyAdminKey: boolean,
+  ): AuthContext {
+    return {
+      kind: "session",
+      user,
+      plan: this.authRepo.getPlanById(user.planId),
+      sessionTokenHash: rawSessionToken ? sha256Hex(rawSessionToken) : null,
+      apiKey: null,
+      isLegacyAdminKey,
+    };
+  }
+
+  buildGuestAuthContext(isLegacyAdminKey: boolean): AuthContext {
+    return {
+      kind: "guest",
+      user: null,
+      plan: this.authRepo.getPlanById("guest"),
+      sessionTokenHash: null,
+      apiKey: null,
+      isLegacyAdminKey,
+    };
+  }
+
+  async register(
+    input: RegisterRequest,
+    meta: RequestMeta,
+  ): Promise<{ user: AuthUser; sessionToken: string }> {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const existing = this.authRepo.findUserByEmail(normalizedEmail);
+    if (existing) {
+      throw new ValidationError(
+        409,
+        "EMAIL_ALREADY_REGISTERED",
+        "An account with this email already exists",
+      );
+    }
+
+    const passwordHash = await hashPassword(input.password);
+    let created: UserRecord;
+    try {
+      created = this.authRepo.createUser({
+        email: normalizedEmail,
+        passwordHash,
+        displayName: input.displayName.trim(),
+        role: "user",
+        planId: "free",
+        status: "active",
+      });
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        throw new ValidationError(
+          409,
+          "EMAIL_ALREADY_REGISTERED",
+          "An account with this email already exists",
+        );
+      }
+      throw err;
+    }
+
+    const sessionToken = this.issueSession(created.id, meta);
+    this.authRepo.appendAuditLog({
+      actorUserId: created.id,
+      action: "auth.register",
+      targetType: "user",
+      targetId: created.id,
+      ip: meta.ip,
+    });
+    return { user: toPublicUser(created), sessionToken };
+  }
+
+  async login(
+    input: LoginRequest,
+    meta: RequestMeta,
+  ): Promise<{ user: AuthUser; sessionToken: string }> {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const record = this.authRepo.findUserByEmail(normalizedEmail);
+    if (!record) {
+      await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
+      this.authRepo.appendAuditLog({
+        actorUserId: null,
+        action: "auth.login_failed",
+        targetType: "email",
+        targetId: normalizedEmail,
+        meta: { reason: "unknown_email" },
+        ip: meta.ip,
+      });
+      throw new ValidationError(401, "INVALID_CREDENTIALS", "Invalid email or password");
+    }
+
+    const ok = await verifyPassword(input.password, record.passwordHash);
+    if (!ok) {
+      this.authRepo.appendAuditLog({
+        actorUserId: record.id,
+        action: "auth.login_failed",
+        targetType: "user",
+        targetId: record.id,
+        meta: { reason: "invalid_password" },
+        ip: meta.ip,
+      });
+      throw new ValidationError(401, "INVALID_CREDENTIALS", "Invalid email or password");
+    }
+
+    if (record.status === "suspended") {
+      this.authRepo.appendAuditLog({
+        actorUserId: record.id,
+        action: "auth.login_failed",
+        targetType: "user",
+        targetId: record.id,
+        meta: { reason: "suspended" },
+        ip: meta.ip,
+      });
+      throw new ValidationError(403, "ACCOUNT_SUSPENDED", "This account has been suspended");
+    }
+
+    const sessionToken = this.issueSession(record.id, meta);
+    this.authRepo.appendAuditLog({
+      actorUserId: record.id,
+      action: "auth.login",
+      targetType: "user",
+      targetId: record.id,
+      ip: meta.ip,
+    });
+    return { user: toPublicUser(record), sessionToken };
+  }
+
+  logout(rawToken: string | null, actorUserId: string | null, meta: RequestMeta): void {
+    if (rawToken) {
+      this.authRepo.revokeSession(sha256Hex(rawToken));
+    }
+    if (actorUserId) {
+      this.authRepo.appendAuditLog({
+        actorUserId,
+        action: "auth.logout",
+        targetType: "user",
+        targetId: actorUserId,
+        ip: meta.ip,
+      });
+    }
+  }
+
+  async changePassword(
+    userId: string,
+    input: ChangePasswordRequest,
+    keepSessionTokenHash: string | null,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const record = this.authRepo.findUserById(userId);
+    if (!record) {
+      throw new ValidationError(404, "USER_NOT_FOUND", "User was not found");
+    }
+    if (record.passwordHash) {
+      if (!input.currentPassword) {
+        throw new ValidationError(
+          400,
+          "CURRENT_PASSWORD_REQUIRED",
+          "Current password is required",
+        );
+      }
+      const ok = await verifyPassword(input.currentPassword, record.passwordHash);
+      if (!ok) {
+        this.authRepo.appendAuditLog({
+          actorUserId: userId,
+          action: "auth.password_change_failed",
+          targetType: "user",
+          targetId: userId,
+          ip: meta.ip,
+        });
+        throw new ValidationError(401, "INVALID_CREDENTIALS", "Current password is incorrect");
+      }
+    }
+
+    const nextHash = await hashPassword(input.newPassword);
+    this.authRepo.updateUserPassword(userId, nextHash);
+    this.authRepo.revokeOtherSessions(userId, keepSessionTokenHash);
+    this.authRepo.appendAuditLog({
+      actorUserId: userId,
+      action: "auth.password_change",
+      targetType: "user",
+      targetId: userId,
+      ip: meta.ip,
+    });
+  }
+
+  getAuthContextFromRequest(req: FastifyRequest): AuthContext {
+    const isLegacyAdminKey = isLegacyAdminHeaderValid(req, this.config.adminApiKey);
+
+    const authHeader = req.headers.authorization;
+    if (typeof authHeader === "string") {
+      const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+      const token = match?.[1]?.trim();
+      if (token && token.startsWith("sk_live_")) {
+        const keyRecord = this.authRepo.findActiveApiKeyByHash(sha256Hex(token));
+        if (!keyRecord) {
+          throw new ValidationError(
+            401,
+            "INVALID_API_KEY",
+            "API key is invalid, revoked, or expired",
+          );
+        }
+        const user = this.authRepo.findUserById(keyRecord.userId);
+        if (!user || user.status !== "active") {
+          throw new ValidationError(
+            401,
+            "INVALID_API_KEY",
+            "API key owner account is inactive or suspended",
+          );
+        }
+        this.authRepo.touchApiKey(keyRecord.id);
+        return {
+          kind: "api_key",
+          user: toPublicUser(user),
+          plan: this.authRepo.getPlanById(user.planId),
+          sessionTokenHash: null,
+          apiKey: keyRecord,
+          isLegacyAdminKey,
+        };
+      }
+    }
+
+    const cookies = parseCookies(req.headers.cookie);
+    const rawSid = cookies[SESSION_COOKIE_NAME];
+    if (rawSid && rawSid.length > 0) {
+      const tokenHash = sha256Hex(rawSid);
+      const session = this.authRepo.findValidSession(tokenHash);
+      if (session) {
+        const user = this.authRepo.findUserById(session.userId);
+        if (user && user.status === "active") {
+          const lastSeenMs = Date.parse(session.lastSeenAt);
+          if (!Number.isFinite(lastSeenMs) || Date.now() - lastSeenMs > SESSION_TOUCH_INTERVAL_MS) {
+            this.authRepo.touchSession(tokenHash);
+          }
+          return {
+            kind: "session",
+            user: toPublicUser(user),
+            plan: this.authRepo.getPlanById(user.planId),
+            sessionTokenHash: tokenHash,
+            apiKey: null,
+            isLegacyAdminKey,
+          };
+        }
+      }
+    }
+
+    return this.buildGuestAuthContext(isLegacyAdminKey);
+  }
+
+  buildMeResponse(auth: AuthContext, ip: string): AuthMeResponse {
+    let usage: UsageSummary;
+    if (auth.user) {
+      const ym = currentYearMonth();
+      const monthly = this.authRepo.getUserMonthlyUsage(auth.user.id, ym);
+      usage = {
+        period: ym,
+        periodType: "month",
+        solvesUsed: monthly.solvesCount,
+        solvesLimit: auth.plan.monthlySolveLimit,
+        cpuSecondsUsed: monthly.cpuSecondsUsed,
+        geoRoutesUsed: monthly.geoRoutesCount,
+      };
+    } else {
+      const dayKey = currentDayKey();
+      const ipHash = sha256Hex(ip || "127.0.0.1");
+      const dailyCount = this.authRepo.getGuestDailyUsage(ipHash, dayKey);
+      usage = {
+        period: dayKey,
+        periodType: "day",
+        solvesUsed: dailyCount,
+        solvesLimit: auth.plan.dailySolveLimit,
+        cpuSecondsUsed: 0,
+        geoRoutesUsed: 0,
+      };
+    }
+
+    return {
+      authenticated: auth.user !== null,
+      user: auth.user,
+      plan: auth.plan,
+      usage,
+      googleOAuthEnabled: this.isGoogleOAuthEnabled(),
+      guestSolveEnabled: this.config.allowGuestSolve,
+    };
+  }
+
+  resolveGoogleRedirectUri(req: FastifyRequest): string {
+    if (this.config.googleRedirectUri) {
+      return this.config.googleRedirectUri;
+    }
+    const { proto, host } = resolveTrustedOriginParts(req, this.config.trustProxy);
+    return `${proto}://${host}${OAUTH_CALLBACK_PATH}`;
+  }
+
+  resolveWebRedirectUrl(req: FastifyRequest, nextPath: string): string {
+    const safePath = sanitizeNextPath(nextPath);
+    if (this.config.webBaseUrl.length > 0) {
+      return `${this.config.webBaseUrl}${safePath}`;
+    }
+    const { proto, host } = resolveTrustedOriginParts(req, this.config.trustProxy);
+    return `${proto}://${host}${safePath}`;
+  }
+
+  private signStatePayload(payload: OAuthStatePayload): string {
+    const jsonB64 = base64UrlEncode(Buffer.from(JSON.stringify(payload), "utf8"));
+    const sig = base64UrlEncode(
+      crypto.createHmac("sha256", this.config.cookieSecret).update(jsonB64, "utf8").digest(),
+    );
+    return `${jsonB64}.${sig}`;
+  }
+
+  private verifySignedStatePayload(raw: string | undefined): OAuthStatePayload | null {
+    if (!raw) return null;
+    const dot = raw.indexOf(".");
+    if (dot <= 0) return null;
+    const jsonB64 = raw.slice(0, dot);
+    const sig = raw.slice(dot + 1);
+    const expectedSig = base64UrlEncode(
+      crypto.createHmac("sha256", this.config.cookieSecret).update(jsonB64, "utf8").digest(),
+    );
+    if (!timingSafeStringEqual(sig, expectedSig)) {
+      return null;
+    }
+    try {
+      const padded = jsonB64.replace(/-/g, "+").replace(/_/g, "/");
+      const parsed = JSON.parse(Buffer.from(padded, "base64").toString("utf8")) as OAuthStatePayload;
+      if (!parsed || typeof parsed.state !== "string" || typeof parsed.verifier !== "string") {
+        return null;
+      }
+      if (typeof parsed.exp !== "number" || Date.now() > parsed.exp) {
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  buildGoogleAuthorizeUrl(
+    req: FastifyRequest,
+    rawNext: string | undefined,
+  ): { authorizeUrl: string; stateCookieValue: string } {
+    if (!this.config.googleClientId || !this.config.googleClientSecret) {
+      throw new ValidationError(
+        503,
+        "GOOGLE_OAUTH_NOT_CONFIGURED",
+        "Google OAuth is not configured on this server",
+      );
+    }
+
+    const state = base64UrlEncode(crypto.randomBytes(24));
+    const verifier = base64UrlEncode(crypto.randomBytes(32));
+    const challenge = computePkceChallenge(verifier);
+    const next = sanitizeNextPath(rawNext);
+    const redirectUri = this.resolveGoogleRedirectUri(req);
+
+    const stateCookieValue = this.signStatePayload({
+      state,
+      verifier,
+      next,
+      exp: Date.now() + 10 * 60 * 1000,
+    });
+
+    const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    url.searchParams.set("client_id", this.config.googleClientId);
+    url.searchParams.set("redirect_uri", redirectUri);
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("scope", "openid email profile");
+    url.searchParams.set("state", state);
+    url.searchParams.set("code_challenge", challenge);
+    url.searchParams.set("code_challenge_method", "S256");
+    url.searchParams.set("prompt", "select_account");
+
+    return {
+      authorizeUrl: url.toString(),
+      stateCookieValue,
+    };
+  }
+
+  async completeGoogleCallback(
+    req: FastifyRequest,
+    params: { code: string | undefined; state: string | undefined; stateCookieValue: string | undefined },
+    meta: RequestMeta,
+  ): Promise<{ sessionToken: string; nextPath: string }> {
+    if (!this.config.googleClientId || !this.config.googleClientSecret) {
+      throw new ValidationError(
+        503,
+        "GOOGLE_OAUTH_NOT_CONFIGURED",
+        "Google OAuth is not configured on this server",
+      );
+    }
+    const payload = this.verifySignedStatePayload(params.stateCookieValue);
+    if (
+      !payload ||
+      !params.state ||
+      !params.code ||
+      !timingSafeStringEqual(payload.state, params.state)
+    ) {
+      throw new ValidationError(400, "INVALID_OAUTH_STATE", "Invalid or expired OAuth state");
+    }
+
+    const redirectUri = this.resolveGoogleRedirectUri(req);
+    const tokenRes = await this.googleFetcher.exchangeCode({
+      code: params.code,
+      codeVerifier: payload.verifier,
+      redirectUri,
+      clientId: this.config.googleClientId,
+      clientSecret: this.config.googleClientSecret,
+    });
+    if (!tokenRes.access_token) {
+      throw new ValidationError(401, "OAUTH_TOKEN_ERROR", "Missing Google access token");
+    }
+
+    const profile = await this.googleFetcher.fetchUserInfo(tokenRes.access_token);
+    const normalizedEmail =
+      typeof profile.email === "string" ? profile.email.trim().toLowerCase() : "";
+    if (!profile.sub || !normalizedEmail) {
+      throw new ValidationError(
+        400,
+        "OAUTH_PROFILE_INCOMPLETE",
+        "Google profile did not return a verified email address",
+      );
+    }
+    if (profile.email_verified !== true) {
+      throw new ValidationError(403, "EMAIL_NOT_VERIFIED", "Google email address is not verified");
+    }
+
+    const existingOAuth = this.authRepo.findOAuthAccount("google", profile.sub);
+    let user: UserRecord | null = null;
+    if (existingOAuth) {
+      user = this.authRepo.findUserById(existingOAuth.userId);
+      if (user && user.status === "suspended") {
+        this.authRepo.appendAuditLog({
+          actorUserId: user.id,
+          action: "auth.oauth_google_failed",
+          targetType: "user",
+          targetId: user.id,
+          meta: { reason: "suspended" },
+          ip: meta.ip,
+        });
+        throw new ValidationError(403, "ACCOUNT_SUSPENDED", "This account has been suspended");
+      }
+    }
+
+    if (!user) {
+      const byEmail = this.authRepo.findUserByEmail(normalizedEmail);
+      if (byEmail) {
+        if (byEmail.status === "suspended") {
+          this.authRepo.appendAuditLog({
+            actorUserId: byEmail.id,
+            action: "auth.oauth_google_failed",
+            targetType: "user",
+            targetId: byEmail.id,
+            meta: { reason: "suspended" },
+            ip: meta.ip,
+          });
+          throw new ValidationError(403, "ACCOUNT_SUSPENDED", "This account has been suspended");
+        }
+        user = byEmail;
+        if (profile.picture) {
+          this.authRepo.updateUserProfileAvatar(user.id, profile.picture);
+        }
+      } else {
+        user = this.authRepo.createUser({
+          email: normalizedEmail,
+          passwordHash: null,
+          displayName: profile.name?.trim() || normalizedEmail.split("@")[0] || "TSPTW User",
+          avatarUrl: profile.picture ?? null,
+          role: "user",
+          planId: "free",
+          status: "active",
+        });
+      }
+      this.authRepo.linkOAuthAccount({
+        userId: user.id,
+        provider: "google",
+        providerUserId: profile.sub,
+        email: normalizedEmail,
+      });
+    }
+
+    if (user.status === "suspended") {
+      throw new ValidationError(403, "ACCOUNT_SUSPENDED", "This account has been suspended");
+    }
+
+    const sessionToken = this.issueSession(user.id, meta);
+    this.authRepo.appendAuditLog({
+      actorUserId: user.id,
+      action: "auth.oauth_google",
+      targetType: "user",
+      targetId: user.id,
+      ip: meta.ip,
+    });
+    return {
+      sessionToken,
+      nextPath: sanitizeNextPath(payload.next),
+    };
+  }
+}

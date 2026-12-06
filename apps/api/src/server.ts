@@ -11,11 +11,15 @@ import {
 } from "fastify-type-provider-zod";
 import { loadApiConfig, type ApiConfig } from "./config.js";
 import { openSqliteDatabase } from "./db/client.js";
+import { AuthRepository } from "./db/auth-repository.js";
 import { JobRepository } from "./db/repository.js";
+import { registerAuthMiddleware, resolveAllowedOrigins } from "./middleware/auth.js";
+import { registerAuthRoutes } from "./routes/auth.js";
 import { registerGeoRoutes } from "./routes/geo.js";
 import { registerJobsRoutes } from "./routes/jobs.js";
 import { registerPresetsRoutes } from "./routes/presets.js";
 import { registerSolveRoutes } from "./routes/solve.js";
+import { AuthService, type GoogleOAuthFetcher } from "./services/auth-service.js";
 import { GeoRoutingService, JobMatrixCache } from "./services/geo-routing.js";
 import { ValidationError } from "./services/inp-validator.js";
 import { JobManager, JobManagerError } from "./services/job-manager.js";
@@ -27,35 +31,20 @@ export interface BuildServerOptions {
   logger?: boolean;
   watchdogGraceMs?: number;
   killGraceMs?: number;
+  googleFetcher?: GoogleOAuthFetcher;
 }
 
 export interface BuiltServer {
   app: FastifyInstance;
   config: ApiConfig;
   repo: JobRepository;
+  authRepo: AuthRepository;
+  authService: AuthService;
   jobManager: JobManager;
   presetLoader: PresetLoader;
   mdsCache: MdsCache;
   geoRouting: GeoRoutingService;
   jobMatrixCache: JobMatrixCache;
-}
-
-function resolveCorsOrigin(raw: string): true | Array<string | RegExp> {
-  const trimmed = raw.trim();
-  if (trimmed === "*" || trimmed.length === 0) return true;
-  return trimmed
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0)
-    .map((entry) => {
-      if (entry.includes("*")) {
-        const escaped = entry
-          .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
-          .replace(/\*/g, "[^/]+");
-        return new RegExp(`^${escaped}$`);
-      }
-      return entry;
-    });
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<BuiltServer> {
@@ -70,9 +59,10 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
   app.setSerializerCompiler(serializerCompiler);
 
   await app.register(cors, {
-    origin: resolveCorsOrigin(config.corsOrigin),
-    methods: ["GET", "POST", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Last-Event-ID", "x-tsptw-admin-key"],
+    origin: resolveAllowedOrigins(config.corsOrigin),
+    credentials: true,
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "Last-Event-ID", "x-tsptw-admin-key"],
   });
 
   await app.register(rateLimit, {
@@ -108,6 +98,13 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
   const db = openSqliteDatabase(config.sqlitePath);
   const repo = new JobRepository(db, config.maxStoredJobs);
   repo.markOrphanedJobsFailed();
+  const authRepo = new AuthRepository(db);
+  authRepo.seedDefaultPlans();
+  const authService = new AuthService(authRepo, config, {
+    googleFetcher: options.googleFetcher,
+  });
+  await authService.seedAdminIfConfigured();
+  registerAuthMiddleware(app, authService, config);
   const presetLoader = new PresetLoader(config.dataRoot);
   const mdsCache = new MdsCache(256);
   const geoRouting = new GeoRoutingService({
@@ -201,6 +198,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
     };
   });
 
+  registerAuthRoutes(app, { config, authService });
   registerSolveRoutes(app, { config, repo, jobManager, presetLoader, mdsCache, geoRouting, jobMatrixCache });
   registerJobsRoutes(app, { repo, jobManager, presetLoader, jobMatrixCache });
   registerPresetsRoutes(app, { config, presetLoader, mdsCache });
@@ -211,5 +209,16 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
     db.close();
   });
 
-  return { app, config, repo, jobManager, presetLoader, mdsCache, geoRouting, jobMatrixCache };
+  return {
+    app,
+    config,
+    repo,
+    authRepo,
+    authService,
+    jobManager,
+    presetLoader,
+    mdsCache,
+    geoRouting,
+    jobMatrixCache,
+  };
 }

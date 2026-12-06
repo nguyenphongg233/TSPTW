@@ -238,8 +238,15 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
         }
       }
       if (!sseHeaders["access-control-allow-origin"]) {
-        sseHeaders["access-control-allow-origin"] =
-          typeof req.headers.origin === "string" ? req.headers.origin : "*";
+        delete sseHeaders["access-control-allow-credentials"];
+        if (!req.headers.origin) {
+          sseHeaders["access-control-allow-origin"] = "*";
+        }
+      } else if (sseHeaders["access-control-allow-origin"] !== "*") {
+        sseHeaders["access-control-allow-credentials"] = "true";
+        if (!sseHeaders["vary"]) {
+          sseHeaders["vary"] = "Origin";
+        }
       }
       sseHeaders["content-type"] = "text/event-stream; charset=utf-8";
       sseHeaders["cache-control"] = "no-cache, no-transform";

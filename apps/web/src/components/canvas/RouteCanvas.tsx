@@ -4,17 +4,18 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowRight,
   Crosshair,
-  Info,
-  Maximize2,
-  Minus,
-  MoreHorizontal,
-  MousePointer2,
+  GitCompareArrows,
   Network,
   Palette,
-  Plus,
-  PlusCircle,
-  Tag,
+  SlidersHorizontal,
 } from "lucide-react";
+import { StopInspectorCard } from "./StopInspectorCard";
+import { EdgeDiffLegend } from "./workspace/EdgeDiffLegend";
+import { MAP_FLOATING_PANEL_CLASS } from "./workspace/floating-styles";
+import { MapLegend } from "./workspace/MapLegend";
+import { MapToolbar, MdsInfoPill } from "./workspace/MapToolbar";
+import { MiniMapCard } from "./workspace/MiniMapCard";
+import { PlaybackPanel } from "./workspace/PlaybackPanel";
 import type { Coordinate2D, CustomerWindow } from "@tsptw/shared";
 import { ToggleSwitch } from "@/components/ui/primitives";
 import { deriveGanttStops, type GanttStop } from "@/lib/gantt-schedule";
@@ -142,12 +143,12 @@ const DARK_PALETTE: CanvasPalette = {
   feasibleStroke: "#0E1523",
   tightFill: "#0E1523",
   tightStroke: "#F59E0B",
-  violated: "#F43F5E",
+  violated: "#EF4444",
   violatedStroke: "#0E1523",
   clusterFill: "#111827",
   clusterText: "#F8FAFC",
-  halo: "#34D399",
-  haloGlow: "rgba(52, 211, 153, 0.22)",
+  halo: "#3B82F6",
+  haloGlow: "rgba(59, 130, 246, 0.24)",
   edgeDefault: "#94A3B8",
   candidateEdge: "rgba(148, 163, 184, 0.2)",
   edgeAdded: "#3B82F6",
@@ -160,35 +161,35 @@ const DARK_PALETTE: CanvasPalette = {
 };
 
 const LIGHT_PALETTE: CanvasPalette = {
-  bg: "#FAFBFD",
-  gridDot: "rgba(148, 163, 184, 0.35)",
-  gridMinor: "rgba(148, 163, 184, 0.10)",
-  gridMajor: "rgba(148, 163, 184, 0.18)",
-  gridAxis: "rgba(203, 213, 225, 0.24)",
-  depotFill: "#0F172A",
+  bg: "#FAFAFA",
+  gridDot: "rgba(115, 115, 115, 0.28)",
+  gridMinor: "rgba(115, 115, 115, 0.08)",
+  gridMajor: "rgba(115, 115, 115, 0.14)",
+  gridAxis: "rgba(163, 163, 163, 0.20)",
+  depotFill: "#181818",
   depotRing: "#FFFFFF",
   depotText: "#FFFFFF",
-  unsolvedFill: "#64748B",
+  unsolvedFill: "#737373",
   unsolvedStroke: "#FFFFFF",
-  feasible: "#4338CA",
+  feasible: "#147A46",
   feasibleStroke: "#FFFFFF",
   tightFill: "#FFFBEB",
-  tightStroke: "#D97706",
-  violated: "#E11D48",
+  tightStroke: "#D98A20",
+  violated: "#DC2626",
   violatedStroke: "#FFFFFF",
   clusterFill: "#FFFFFF",
-  clusterText: "#0F172A",
-  halo: "#059669",
-  haloGlow: "rgba(16, 185, 129, 0.18)",
-  edgeDefault: "#475569",
-  candidateEdge: "rgba(203, 213, 225, 0.4)",
-  edgeAdded: "#3B82F6",
-  edgeAddedGlow: "rgba(59, 130, 246, 0.16)",
-  edgeRemoved: "#FB7185",
-  edgeRemovedGlow: "rgba(251, 113, 133, 0.14)",
-  dimNode: "#94A3B8",
-  labelText: "#1E293B",
-  labelStroke: "rgba(250, 251, 253, 0.94)",
+  clusterText: "#181818",
+  halo: "#3478F6",
+  haloGlow: "rgba(52, 120, 246, 0.22)",
+  edgeDefault: "#5C5C5C",
+  candidateEdge: "rgba(163, 163, 163, 0.35)",
+  edgeAdded: "#3478F6",
+  edgeAddedGlow: "rgba(52, 120, 246, 0.16)",
+  edgeRemoved: "#DC2626",
+  edgeRemovedGlow: "rgba(220, 38, 38, 0.14)",
+  dimNode: "#A3A3A3",
+  labelText: "#181818",
+  labelStroke: "rgba(250, 250, 250, 0.94)",
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -321,24 +322,25 @@ function drawChevron(
 
 export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps) {
   const theme = useWorkbenchStore((s) => s.theme);
-  const uiMode = useWorkbenchStore((s) => s.uiMode);
   const instance = useWorkbenchStore((s) => s.instance);
   const status = useWorkbenchStore((s) => s.status);
+  const snapshots = useWorkbenchStore((s) => s.snapshots);
+  const showEdgeDiff = useWorkbenchStore((s) => s.showEdgeDiff);
   const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
   const hoveredCustomerId = useWorkbenchStore((s) => s.hoveredCustomerId);
   const selectedCustomerId = useWorkbenchStore((s) => s.selectedCustomerId);
   const centerRequestCounter = useWorkbenchStore((s) => s.centerRequestCounter);
   const setHoveredCustomerId = useWorkbenchStore((s) => s.setHoveredCustomerId);
   const setSelectedCustomerId = useWorkbenchStore((s) => s.setSelectedCustomerId);
+  const setShowEdgeDiff = useWorkbenchStore((s) => s.setShowEdgeDiff);
   const addExplicitNode = useWorkbenchStore((s) => s.addExplicitNode);
   const updateNodeCoord = useWorkbenchStore((s) => s.updateNodeCoord);
 
-  const terms = useMemo(() => getTerminology(uiMode), [uiMode]);
+  const terms = useMemo(() => getTerminology(), []);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [showLabels, setShowLabels] = useState(true);
   const [bgMode, setBgMode] = useState<CanvasBgMode>("grid");
@@ -346,7 +348,11 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
   const [colorRouteByTime, setColorRouteByTime] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusCategory | null>(null);
   const [fitMode, setFitMode] = useState<FitMode>("cluster");
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [stepLogOpen, setStepLogOpen] = useState(false);
+  const [playbackCollapsed, setPlaybackCollapsed] = useState(false);
+  const [minimapCollapsed, setMinimapCollapsed] = useState(false);
+  const [isCanvasInteracting, setIsCanvasInteracting] = useState(false);
+  const interactTimerRef = useRef<number | null>(null);
   const [routeWindowEnabled, setRouteWindowEnabled] = useState(false);
   const [routeWindowStart, setRouteWindowStart] = useState(0);
   const [routeWindowSize, setRouteWindowSize] = useState(20);
@@ -354,7 +360,6 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
   const [toolMode, setToolMode] = useState<ToolMode>("select");
   const [zoomPercent, setZoomPercent] = useState(100);
   const [spacePressed, setSpacePressed] = useState(false);
-  const [mdsTooltipOpen, setMdsTooltipOpen] = useState(false);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
 
@@ -1407,6 +1412,69 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
       ctx.restore();
     }
 
+    if (labelQueue.length > 0) {
+      const sortedLabels = [...labelQueue].sort((a, b) => {
+        const aPrio = a.id === curSelected ? 3 : a.id === curHovered ? 2 : 0;
+        const bPrio = b.id === curSelected ? 3 : b.id === curHovered ? 2 : 0;
+        if (aPrio !== bPrio) return bPrio - aPrio;
+        return (a.order ?? a.id) - (b.order ?? b.id);
+      });
+      const placedRects: Array<{ cx: number; cy: number; x1: number; y1: number; x2: number; y2: number }> = [];
+      if (depotCoord) {
+        const dsx = depotCoord.x * cam.zoom + cam.tx;
+        const dsy = depotCoord.y * cam.zoom + cam.ty;
+        placedRects.push({ cx: dsx, cy: dsy, x1: dsx - 14, y1: dsy - 14, x2: dsx + 14, y2: dsy + 14 });
+      }
+
+      ctx.save();
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = palette.labelStroke;
+      ctx.fillStyle = palette.labelText;
+
+      for (const item of sortedLabels) {
+        const collides = placedRects.some((r) => Math.hypot(item.sx - r.cx, item.sy - r.cy) < 22);
+        if (collides) continue;
+
+        if (item.showId) {
+          ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          ctx.lineWidth = 3;
+          const text = String(item.id);
+          const ly = item.sy - item.r - 3;
+          const halfW = Math.max(10, text.length * 4 + 4);
+          const rect = {
+            cx: item.sx,
+            cy: item.sy,
+            x1: item.sx - halfW,
+            y1: ly - 12,
+            x2: item.sx + halfW,
+            y2: ly,
+          };
+          const boxOverlaps = placedRects.some(
+            (r) => rect.x1 < r.x2 && rect.x2 > r.x1 && rect.y1 < r.y2 && rect.y2 > r.y1,
+          );
+          if (!boxOverlaps) {
+            ctx.strokeText(text, item.sx, ly);
+            ctx.fillText(text, item.sx, ly);
+            placedRects.push(rect);
+          }
+        }
+        if (item.order !== undefined) {
+          ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.lineWidth = 3.5;
+          const badge = `#${item.order}`;
+          const bx = item.sx + item.r + 5;
+          const by = item.sy;
+          ctx.strokeText(badge, bx, by);
+          ctx.fillText(badge, bx, by);
+        }
+      }
+      ctx.restore();
+    }
+
     if (depotCoord) {
       const sx = depotCoord.x * cam.zoom + cam.tx;
       const sy = depotCoord.y * cam.zoom + cam.ty;
@@ -1439,43 +1507,11 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
       ctx.restore();
 
       ctx.save();
-      ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = palette.depotText;
       ctx.fillText("D", sx, sy + 0.5);
-      ctx.restore();
-    }
-
-    if (labelQueue.length > 0) {
-      ctx.save();
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = palette.labelStroke;
-      ctx.fillStyle = palette.labelText;
-
-      for (const item of labelQueue) {
-        if (item.showId) {
-          ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "bottom";
-          ctx.lineWidth = 3;
-          const text = String(item.id);
-          const ly = item.sy - item.r - 3;
-          ctx.strokeText(text, item.sx, ly);
-          ctx.fillText(text, item.sx, ly);
-        }
-        if (item.order !== undefined) {
-          ctx.font = "700 11.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-          ctx.textAlign = "left";
-          ctx.textBaseline = "middle";
-          ctx.lineWidth = 3.5;
-          const badge = `#${item.order}`;
-          const bx = item.sx + item.r + 5;
-          const by = item.sy;
-          ctx.strokeText(badge, bx, by);
-          ctx.fillText(badge, bx, by);
-        }
-      }
       ctx.restore();
     }
 
@@ -1515,7 +1551,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
         }
 
         px = clamp(px, 38, Math.max(38, width - 38));
-        py = clamp(py, 20, Math.max(20, height - 20));
+        py = clamp(py, 54, Math.max(54, height - 112));
 
         for (const prev of placed) {
           if (Math.abs(px - prev.x) < 56 && Math.abs(py - prev.y) < 28) {
@@ -1707,8 +1743,9 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
       const spanX = Math.max(rawSpanX, fallbackSpan);
       const spanY = Math.max(rawSpanY, fallbackSpan);
       const marginPx = Math.max(36, Math.min(width, height) * 0.08);
+      const bottomReservePx = 68;
       const usableW = Math.max(40, width - marginPx * 2);
-      const usableH = Math.max(40, height - marginPx * 2);
+      const usableH = Math.max(40, height - marginPx - bottomReservePx);
       const zoom = Math.min(usableW / spanX, usableH / spanY);
 
       baseFitZoomRef.current = zoom;
@@ -1717,7 +1754,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
 
       cameraRef.current = {
         tx: width * 0.5 - cx * zoom,
-        ty: height * 0.5 - cy * zoom,
+        ty: (height - bottomReservePx + marginPx) * 0.5 - cy * zoom,
         zoom,
       };
       spatialHashDirtyRef.current = true;
@@ -1727,8 +1764,19 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
     [scheduleDraw],
   );
 
+  const pulseCanvasInteraction = useCallback(() => {
+    setIsCanvasInteracting(true);
+    if (interactTimerRef.current !== null) {
+      window.clearTimeout(interactTimerRef.current);
+    }
+    interactTimerRef.current = window.setTimeout(() => {
+      setIsCanvasInteracting(false);
+    }, 320);
+  }, []);
+
   const zoomAtPoint = useCallback(
     (screenX: number, screenY: number, factor: number, animate = false) => {
+      pulseCanvasInteraction();
       const cam = cameraRef.current;
       const baseFit = Math.max(1e-6, baseFitZoomRef.current);
       const nextZoom = clamp(cam.zoom * factor, baseFit * MIN_ZOOM, baseFit * MAX_ZOOM);
@@ -1848,7 +1896,6 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
   }, [fitToView, scheduleDraw]);
 
   const isWideForMinimap = canvasSize.width > 500;
-  const showToolbarLabels = canvasSize.width >= 1060;
 
   useEffect(() => {
     spatialHashDirtyRef.current = true;
@@ -1982,7 +2029,6 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setSelectedCustomerId(null);
-        setMoreMenuOpen(false);
         return;
       }
       if (isEditableTarget(e.target)) return;
@@ -2010,17 +2056,6 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
       window.removeEventListener("keyup", handleKeyUp);
     };
   }, [fitToView, setSelectedCustomerId]);
-
-  useEffect(() => {
-    if (!moreMenuOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
-        setMoreMenuOpen(false);
-      }
-    };
-    window.addEventListener("mousedown", handleOutside);
-    return () => window.removeEventListener("mousedown", handleOutside);
-  }, [moreMenuOpen]);
 
   const handleDoubleClick = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -2119,6 +2154,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
           drag.moved = true;
         }
         if (drag.moved) {
+          pulseCanvasInteraction();
           cameraRef.current = {
             ...cameraRef.current,
             tx: drag.startTx + dx,
@@ -2261,10 +2297,10 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
               ind.severity === "depot"
                 ? "var(--text-primary)"
                 : ind.severity === "violated"
-                  ? "#F43F5E"
+                  ? "#DC2626"
                   : ind.severity === "tight"
-                    ? "#F59E0B"
-                    : "#10B981";
+                    ? "#D98A20"
+                    : "#147A46";
             return (
               <button
                 key={ind.id}
@@ -2293,6 +2329,8 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
         </div>
       )}
 
+      <StopInspectorCard />
+
       {!instance && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
           <div
@@ -2317,9 +2355,9 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
         </div>
       )}
 
-      {clampedTooltipStyle && hoveredCustomerId !== null && hoveredCoord && (
+      {clampedTooltipStyle && hoveredCustomerId !== null && hoveredCustomerId !== selectedCustomerId && hoveredCoord && (
         <div
-          className="pointer-events-none absolute z-20 w-[236px] rounded-xl border border-[var(--border-subtle)] bg-[var(--floating-surface)] p-3 shadow-[var(--shadow-float)] backdrop-blur-md"
+          className={`pointer-events-none absolute z-20 w-[236px] p-3 ${MAP_FLOATING_PANEL_CLASS}`}
           style={clampedTooltipStyle}
         >
           <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -2428,349 +2466,172 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
       )}
 
       {showMinimap && (
-        <div
-          className="absolute right-2 bottom-[52px] z-10 overflow-hidden rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)]"
-          title="Overview minimap — click to pan"
-        >
-          <canvas
-            ref={minimapCanvasRef}
-            width={MINIMAP_W}
-            height={MINIMAP_H}
-            onClick={handleMinimapClick}
-            style={{ width: MINIMAP_W, height: MINIMAP_H }}
-            className="block cursor-pointer"
+        <MiniMapCard
+          canvasRef={minimapCanvasRef}
+          width={MINIMAP_W}
+          height={MINIMAP_H}
+          collapsed={minimapCollapsed}
+          onToggleCollapsed={() => setMinimapCollapsed((v) => !v)}
+          onClickCanvas={handleMinimapClick}
+          bottomOffsetClass={
+            snapshots.length >= 2 && !playbackCollapsed ? "bottom-[104px]" : "bottom-[58px]"
+          }
+        />
+      )}
+
+      {/* Edge comparison legend (shown only while Edge Diff is active) */}
+      {snapshots.length >= 2 && showEdgeDiff && (
+        <div className="pointer-events-none absolute left-3 top-3 z-20 max-w-[calc(100%-24px)]">
+          <EdgeDiffLegend
+            visible={showEdgeDiff}
+            addedCount={edgeOverlay?.added.size ?? 0}
+            removedCount={edgeOverlay?.removed.length ?? 0}
+            onClose={() => setShowEdgeDiff(false)}
           />
         </div>
       )}
 
-      <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex flex-wrap-reverse items-end justify-between gap-2">
-        {instance && instance.n > 0 ? (
-          <div
-            className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--floating-surface)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] shadow-[var(--shadow-float)] backdrop-blur-md"
-            role="group"
-            aria-label="Map legend"
-          >
-            {activeSnapshot ? (
-              <>
-                <button
-                  type="button"
-                  aria-pressed={statusFilter === "feasible"}
-                  onClick={() =>
-                    setStatusFilter((prev) => (prev === "feasible" ? null : "feasible"))
-                  }
-                  title="Highlight Feasible stops (dims others)"
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium transition-opacity hover:bg-[var(--bg-subtle)] ${
-                    statusFilter === "feasible"
-                      ? "bg-[var(--bg-subtle)] text-[var(--text-primary)] ring-1 ring-[var(--border-strong)]"
-                      : statusFilter !== null
-                        ? "opacity-55"
-                        : ""
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 border-[var(--pin-ring-ok)] bg-[var(--pin-fill)] text-[var(--pin-ring-ok)]"
-                  >
-                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--pin-ring-ok)]" />
-                  </span>
-                  <span className="font-mono-tabular">Feasible ({statusCounts.feasible})</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={statusFilter === "tight"}
-                  onClick={() =>
-                    setStatusFilter((prev) => (prev === "tight" ? null : "tight"))
-                  }
-                  title="Highlight Tight stops (dims others)"
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium transition-opacity hover:bg-[var(--bg-subtle)] ${
-                    statusFilter === "tight"
-                      ? "bg-[var(--bg-subtle)] text-[var(--text-primary)] ring-1 ring-[var(--border-strong)]"
-                      : statusFilter !== null
-                        ? "opacity-55"
-                        : ""
-                  }`}
-                >
-                  <span className="h-3 w-3 rounded-full border-2 border-[var(--pin-ring-warn)] bg-[var(--pin-fill-warn)]" />
-                  <span className="font-mono-tabular">Tight ({statusCounts.tight})</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={statusFilter === "violated"}
-                  onClick={() =>
-                    setStatusFilter((prev) => (prev === "violated" ? null : "violated"))
-                  }
-                  title="Highlight Violated stops (dims others)"
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium transition-opacity hover:bg-[var(--bg-subtle)] ${
-                    statusFilter === "violated"
-                      ? "bg-[var(--bg-subtle)] text-[var(--text-primary)] ring-1 ring-[var(--border-strong)]"
-                      : statusFilter !== null
-                        ? "opacity-55"
-                        : ""
-                  }`}
-                >
-                  <span className="h-3 w-3 rounded-full border-2 border-[var(--pin-ring-bad)] bg-[var(--pin-fill-bad)]" />
-                  <span className="font-mono-tabular">Violated ({statusCounts.violated})</span>
-                </button>
-                {colorRouteByTime && routeLength > 0 && (
-                  <>
-                    <span className="h-3.5 w-px bg-[var(--border-subtle)]" />
-                    <span
-                      className="inline-flex items-center gap-1.5 px-1 text-xs text-[var(--text-secondary)]"
-                      title="Route visit-order gradient from start to end"
-                    >
-                      <span>Start</span>
-                      <svg
-                        width="36"
-                        height="6"
-                        viewBox="0 0 36 6"
-                        className="shrink-0"
-                        aria-hidden="true"
-                      >
-                        <defs>
-                          <linearGradient id="route-time-legend-grad" x1="0" y1="0" x2="1" y2="0">
-                            <stop offset="0%" stopColor="#818CF8" />
-                            <stop offset="100%" stopColor="#312E81" />
-                          </linearGradient>
-                        </defs>
-                        <rect x="0" y="0" width="36" height="6" rx="3" fill="url(#route-time-legend-grad)" />
-                      </svg>
-                      <span>End</span>
-                    </span>
-                  </>
-                )}
-                {edgeOverlay && (edgeOverlay.added.size > 0 || edgeOverlay.removed.length > 0) && (
-                  <>
-                    <span className="h-3.5 w-px bg-[var(--border-subtle)]" />
-                    <span className="inline-flex items-center gap-1 px-1 font-medium text-[var(--info-soft-text)]">
-                      <span className="h-0.5 w-3 rounded-full bg-[#3B82F6]" />
-                      Added
-                    </span>
-                    <span className="inline-flex items-center gap-1 px-1 font-medium text-[var(--danger-soft-text)]">
-                      <span className="w-3 border-t-2 border-dashed border-[#FB7185]" />
-                      Removed
-                    </span>
-                  </>
-                )}
-              </>
-            ) : (
-              <>
-                <span className="inline-flex items-center gap-1 px-1">
-                  <span className="h-2 w-2 rounded-full bg-[#10B981]" />
-                  Early
-                </span>
-                <span className="inline-flex items-center gap-1 px-1">
-                  <span className="h-2 w-2 rounded-full bg-[#3B82F6]" />
-                  Mid-Early
-                </span>
-                <span className="inline-flex items-center gap-1 px-1">
-                  <span className="h-2 w-2 rounded-full bg-[#6366F1]" />
-                  Mid-Late
-                </span>
-                <span className="inline-flex items-center gap-1 px-1">
-                  <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
-                  Late
-                </span>
-              </>
-            )}
-          </div>
-        ) : (
-          <div />
-        )}
+      {/* Group B: Dedicated Floating Solution Playback Panel */}
+      {snapshots.length >= 2 && (
+        <div
+          className={`pointer-events-none absolute inset-x-3 bottom-[58px] z-20 flex justify-center transition-opacity duration-150 ${
+            isCanvasInteracting ? "opacity-40" : "opacity-100"
+          }`}
+        >
+          <PlaybackPanel
+            canvasWidth={canvasSize.width || 960}
+            collapsed={playbackCollapsed}
+            onToggleCollapsed={() => setPlaybackCollapsed((v) => !v)}
+            stepLogOpen={stepLogOpen}
+            onToggleStepLog={() => setStepLogOpen((v) => !v)}
+            onCloseStepLog={() => setStepLogOpen(false)}
+          />
+        </div>
+      )}
 
-        <div className="pointer-events-auto ml-auto flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--floating-surface)] p-1 shadow-[var(--shadow-float)] backdrop-blur-md">
-          {isMds && (
-            <div
-              className="relative"
-              onMouseEnter={() => setMdsTooltipOpen(true)}
-              onMouseLeave={() => setMdsTooltipOpen(false)}
-            >
-              <button
-                type="button"
-                onClick={() => setMdsTooltipOpen((prev) => !prev)}
-                aria-label="About 2D layout projection"
-                className="flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                title="About 2D layout projection"
-              >
-                <Info className="h-3.5 w-3.5 shrink-0 text-[var(--accent-brand)]" />
-                {showToolbarLabels && (
-                  <span>{instance && instance.n <= 60 ? "Circular" : "Auto 2D"}</span>
-                )}
-              </button>
+      {/* Groups A & C: Independent Bottom-Left Map Legend and Bottom-Right Interaction Toolbar */}
+      <div
+        className={`pointer-events-none absolute inset-x-3 bottom-3 z-20 flex items-end justify-between gap-2 transition-opacity duration-150 ${
+          isCanvasInteracting ? "opacity-40" : "opacity-100"
+        }`}
+      >
+        <MapLegend
+          mode="canvas"
+          hasSolvedResult={Boolean(activeSnapshot)}
+          hasNodes={Boolean(instance && instance.n > 0)}
+          feasibleCount={statusCounts.feasible}
+          tightCount={statusCounts.tight}
+          violatedCount={statusCounts.violated}
+          canvasWidth={canvasSize.width || 960}
+          interactiveFilter={statusFilter}
+          onToggleFilter={(next) =>
+            setStatusFilter((prev) => (prev === next ? null : next))
+          }
+        />
 
-              {mdsTooltipOpen && (
-                <div className="absolute right-0 bottom-full z-20 mb-2 w-64 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-xs leading-relaxed text-[var(--text-secondary)] shadow-[var(--shadow-float)]">
-                  {instance && instance.n <= 60
-                    ? "Circular Graph Layout (Matrix-only): Nodes are evenly spaced on a virtual circle for small matrix-only instances (N ≤ 60) so the solved route path stays crisp and readable. All travel costs use the exact matrix."
-                    : "MDS 2D Projection (Server Cached): Coordinates are distance-preserving 2D approximations derived from the travel-time matrix via server-cached MDS. Node positions are read-only."}
-                </div>
-              )}
-            </div>
-          )}
-
-          {isExplicit && (
-            <>
-              <button
-                type="button"
-                onClick={() => setToolMode("select")}
-                title="Select & Drag Stops"
-                className={`flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-                  toolMode === "select"
-                    ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                <MousePointer2 className="h-3.5 w-3.5" />
-                <span>Select</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setToolMode("place")}
-                disabled={!canEdit}
-                title={
-                  canEdit
-                    ? "Click empty canvas to place new stops"
-                    : "Editing disabled while solver is running"
-                }
-                className={`flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                  toolMode === "place" && canEdit
-                    ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                <PlusCircle className="h-3.5 w-3.5" />
-                <span>Place Stop</span>
-              </button>
-            </>
-          )}
-
-          {(isMds || isExplicit) && (
-            <div className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" />
-          )}
-
-          <button
-            type="button"
-            aria-pressed={colorRouteByTime}
-            aria-label="Color route by time"
-            onClick={() => setColorRouteByTime((prev) => !prev)}
-            title="Color route edges by temporal progression from Depot to last stop"
-            className={`flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium transition-colors ${
-              colorRouteByTime
-                ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <Palette className="h-3.5 w-3.5" />
-            {showToolbarLabels && <span>Color by time</span>}
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={showCandidateGraph}
-            aria-label="Toggle candidate graph"
-            onClick={() => setShowCandidateGraph((prev) => !prev)}
-            title="Toggle background 3-nearest-neighbor candidate graph"
-            className={`flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium transition-colors ${
-              showCandidateGraph
-                ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <Network className="h-3.5 w-3.5" />
-            {showToolbarLabels && <span>Candidates</span>}
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={showLabels}
-            aria-label="Toggle stop labels"
-            onClick={() => setShowLabels((prev) => !prev)}
-            title="Toggle Stop Labels"
-            className={`flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium transition-colors ${
-              showLabels
-                ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <Tag className="h-3.5 w-3.5" />
-            {showToolbarLabels && <span>Labels</span>}
-          </button>
-
-          <div className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" />
-
-          <button
-            type="button"
-            onClick={() =>
+        <div className="ml-auto flex shrink-0 items-center">
+          <MapToolbar
+            canvasWidth={canvasSize.width || 960}
+            showEditingControls={isExplicit}
+            canEdit={canEdit}
+            toolMode={toolMode}
+            onChangeToolMode={setToolMode}
+            showLabels={showLabels}
+            onToggleLabels={() => setShowLabels((prev) => !prev)}
+            onZoomOut={() =>
               zoomAtPoint(sizeRef.current.width * 0.5, sizeRef.current.height * 0.5, 1 / 1.3)
             }
-            title="Zoom Out"
-            aria-label="Zoom Out"
-            className="cursor-pointer rounded-md p-1 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          >
-            <Minus className="h-3.5 w-3.5" />
-          </button>
-
-          <span className="font-mono-tabular min-w-[42px] text-center text-xs text-[var(--text-secondary)]">
-            {zoomPercent}%
-          </span>
-
-          <button
-            type="button"
-            onClick={() =>
+            onZoomIn={() =>
               zoomAtPoint(sizeRef.current.width * 0.5, sizeRef.current.height * 0.5, 1.3)
             }
-            title="Zoom In"
-            aria-label="Zoom In"
-            className="cursor-pointer rounded-md p-1 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </button>
+            zoomPercent={zoomPercent}
+            onFit={() => fitToView("cluster")}
+            fitTooltip="Fit main cluster (2nd–98th percentile, F)"
+            leadingStatusBadge={
+              isMds ? (
+                <MdsInfoPill
+                  label={instance && instance.n <= 60 ? "Circular" : "Auto 2D"}
+                  compact={(canvasSize.width || 960) < 760}
+                  tooltip={
+                    instance && instance.n <= 60
+                      ? "Circular Graph Layout (Matrix-only): Nodes are evenly spaced on a virtual circle for small matrix-only instances (N ≤ 60) so the solved route path stays crisp and readable. All travel costs use the exact matrix."
+                      : "MDS 2D Projection (Server Cached): Coordinates are distance-preserving 2D approximations derived from the travel-time matrix via server-cached MDS. Node positions are read-only."
+                  }
+                />
+              ) : null
+            }
+            moreMenuContent={(closeMenu) => (
+              <div className="space-y-2">
+                <div className="font-semibold text-[var(--text-primary)]">Display Overlays</div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[var(--text-primary)]">
+                      <Palette className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                      <span>Color by time</span>
+                    </span>
+                    <ToggleSwitch
+                      checked={colorRouteByTime}
+                      onChange={setColorRouteByTime}
+                      ariaLabel="Color route by time"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[var(--text-primary)]">
+                      <Network className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                      <span>Candidates</span>
+                    </span>
+                    <ToggleSwitch
+                      checked={showCandidateGraph}
+                      onChange={setShowCandidateGraph}
+                      ariaLabel="Toggle candidate graph"
+                    />
+                  </div>
+                </div>
 
-          <button
-            type="button"
-            onClick={() => fitToView("cluster")}
-            title="Fit main cluster (2nd–98th percentile, F)"
-            className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          >
-            <Maximize2 className="h-3.5 w-3.5" />
-            <span>Fit</span>
-          </button>
+                {snapshots.length >= 2 && (
+                  <>
+                    <div className="border-t border-[var(--border-subtle)]" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowEdgeDiff(!showEdgeDiff);
+                        closeMenu();
+                      }}
+                      className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <GitCompareArrows className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                        <span>Edge Diff</span>
+                      </span>
+                      <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                        {showEdgeDiff ? "On" : "Off"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStepLogOpen(true);
+                        closeMenu();
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                      <span>Step Log</span>
+                    </button>
+                  </>
+                )}
 
-          <button
-            type="button"
-            onClick={() => fitToView("all")}
-            title="Fit all stops including far outliers"
-            className="cursor-pointer rounded-md px-1.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          >
-            {showToolbarLabels ? "Fit all" : "All"}
-          </button>
+                <div className="border-t border-[var(--border-subtle)]" />
 
-          <div ref={moreMenuRef} className="relative">
-            <button
-              type="button"
-              aria-expanded={moreMenuOpen}
-              aria-label="More map view options"
-              onClick={() => setMoreMenuOpen((prev) => !prev)}
-              title="Fit options & route window"
-              className={`flex cursor-pointer items-center rounded-md p-1 text-xs font-medium transition-colors ${
-                moreMenuOpen || routeWindowEnabled
-                  ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              <MoreHorizontal className="h-3.5 w-3.5" />
-            </button>
-
-            {moreMenuOpen && (
-              <div className="absolute right-0 bottom-full z-20 mb-2 w-64 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs text-[var(--text-secondary)] shadow-[var(--shadow-float)]">
-                <div className="mb-2 font-semibold text-[var(--text-primary)]">Viewport Fit</div>
+                <div className="font-semibold text-[var(--text-primary)]">Viewport Fit</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       fitToView("cluster");
-                      setMoreMenuOpen(false);
+                      closeMenu();
                     }}
-                    className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-center text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                    className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-center font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
                   >
                     Fit cluster
                   </button>
@@ -2778,17 +2639,17 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
                     type="button"
                     onClick={() => {
                       fitToView("all");
-                      setMoreMenuOpen(false);
+                      closeMenu();
                     }}
-                    className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-center text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                    className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-center font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
                   >
                     Fit all
                   </button>
                 </div>
 
-                <div className="my-2.5 border-t border-[var(--border-subtle)]" />
+                <div className="border-t border-[var(--border-subtle)]" />
 
-                <div className="mb-2 font-semibold text-[var(--text-primary)]">Background</div>
+                <div className="font-semibold text-[var(--text-primary)]">Background</div>
                 <div className="grid grid-cols-3 gap-1 rounded-md bg-[var(--bg-subtle)] p-0.5">
                   {(
                     [
@@ -2801,10 +2662,10 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
                       key={opt.id}
                       type="button"
                       onClick={() => handleSetBgMode(opt.id)}
-                      className={`cursor-pointer rounded px-2 py-1 text-center text-xs font-medium transition-colors ${
+                      className={`cursor-pointer rounded px-2 py-1 text-center transition-colors ${
                         bgMode === opt.id
-                          ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                          : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
+                          ? "bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                          : "font-normal text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
                       }`}
                     >
                       {opt.label}
@@ -2812,7 +2673,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
                   ))}
                 </div>
 
-                <div className="my-2.5 border-t border-[var(--border-subtle)]" />
+                <div className="border-t border-[var(--border-subtle)]" />
 
                 <div className="flex items-center justify-between gap-2">
                   <label
@@ -2831,11 +2692,11 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
                 </div>
 
                 {routeWindowEnabled && routeLength > 0 && (
-                  <div className="mt-2.5 space-y-2.5">
+                  <div className="space-y-2.5">
                     <div>
-                      <div className="mb-1 flex items-center justify-between text-xs">
+                      <div className="mb-1 flex items-center justify-between">
                         <span>Start stop k</span>
-                        <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
+                        <span className="tabular-nums font-medium text-[var(--text-primary)]">
                           #{Math.min(routeLength, routeWindowStart + 1)}–#
                           {Math.min(routeLength, routeWindowStart + routeWindowSize)}
                         </span>
@@ -2850,9 +2711,9 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
                       />
                     </div>
                     <div>
-                      <div className="mb-1 flex items-center justify-between text-xs">
+                      <div className="mb-1 flex items-center justify-between">
                         <span>Window size m</span>
-                        <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
+                        <span className="tabular-nums font-medium text-[var(--text-primary)]">
                           {routeWindowSize}
                         </span>
                       </div>
@@ -2869,7 +2730,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
                 )}
               </div>
             )}
-          </div>
+          />
         </div>
       </div>
     </div>

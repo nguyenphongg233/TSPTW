@@ -209,19 +209,19 @@ export function PresetPicker({ onSelectPreset, onSelectGeoPreset }: PresetPicker
           aria-expanded={open}
           aria-haspopup="listbox"
           data-testid="preset-picker-trigger"
-          className="group flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:text-[var(--text-tertiary)]"
+          className="group flex h-8 min-w-0 max-w-full shrink items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:text-[var(--text-tertiary)]"
         >
           <Database strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]" />
-          <span className="max-w-[320px] truncate font-medium">
+          <span className="max-w-[140px] truncate font-medium lg:max-w-[260px] xl:max-w-[320px]">
             {instance ? instance.label : "Select Preset"}
           </span>
           {instance && (
-            <span className="font-mono-tabular shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-xs text-[var(--text-secondary-on-subtle)]">
+            <span className="font-mono-tabular shrink-0 whitespace-nowrap rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-xs text-[var(--text-secondary-on-subtle)]">
               N={instance.n}
             </span>
           )}
           {instance && instance.bks !== null && instance.bks !== undefined && (
-            <span className="font-mono-tabular rounded-full bg-[var(--accent-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]">
+            <span className="font-mono-tabular shrink-0 whitespace-nowrap rounded-full bg-[var(--accent-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]">
               {getReferenceLabel(instance)} {instance.bks}
             </span>
           )}
@@ -251,7 +251,7 @@ export function PresetPicker({ onSelectPreset, onSelectGeoPreset }: PresetPicker
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search suite, instance, or N..."
-                className="w-full rounded-md border border-[var(--border-control)] bg-[var(--bg-app)] py-1.5 pl-8 pr-16 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none focus-visible:outline-none"
+                className="w-full rounded-md border border-[var(--border-control)] bg-[var(--bg-app)] py-1.5 pl-8 pr-16 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none focus-visible:outline-none"
               />
               {query.length > 0 ? (
                 <button

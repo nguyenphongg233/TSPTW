@@ -117,7 +117,6 @@ describe("SolutionReportView — Editorial A4 PDF SSR verification", () => {
       init: dumasClosedFixture.init as never,
       summary: dumasClosedFixture.summary as never,
       meta: { routeMode: "closed", tightness: "w20" },
-      uiMode: "advanced",
     });
 
     const twoPageHtml = renderToStaticMarkup(

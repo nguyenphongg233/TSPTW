@@ -29,8 +29,7 @@ export interface ParamSchemaEntry {
   slider?: boolean;
   options?: ReadonlyArray<ParamEnumOption>;
   helperText?: string;
-  simpleHelp: string;
-  advancedHelp: string;
+  help: string;
   backendSupported: boolean;
   disabledWhen?: (config: SolverConfig) => string | null;
 }
@@ -58,8 +57,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
       { value: "ortools_gls", label: "OR-Tools GLS" },
       { value: "ortools_cpsat", label: "OR-Tools CP-SAT" },
     ],
-    simpleHelp: "Choose the optimization engine: ALNS v2, fast Heuristic, OR-Tools GLS, or OR-Tools CP-SAT.",
-    advancedHelp:
+    help:
       "ALNS v2 (C++20 7-ops + 4-VND + TW-PX), Heuristic (construction + VND), OR-Tools Routing GLS, or OR-Tools exact CP-SAT.",
     backendSupported: true,
   },
@@ -70,8 +68,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     type: "boolean",
     defaultValue: false,
     helperText: "Sets s = 0, e = 0, l = ∞ for every stop",
-    simpleHelp: "Ignore delivery hours and service times (s = 0, e = 0, l = ∞) to minimize pure travel distance/time.",
-    advancedHelp: "Relaxes all vertices to s = 0, e = 0, l = 10,000,000 (Pure TSP mode).",
+    help: "Relaxes all vertices to s = 0, e = 0, l = 10,000,000 (Pure TSP mode).",
     backendSupported: true,
   },
   {
@@ -85,8 +82,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     step: 0.5,
     unit: "s",
     slider: true,
-    simpleHelp: "How long the solver spends looking for a better route.",
-    advancedHelp: "Wall-clock optimization budget in seconds (0.1–60 s).",
+    help: "Wall-clock optimization budget in seconds (0.1–60 s).",
     backendSupported: true,
   },
   {
@@ -98,8 +94,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     min: 0,
     max: 4294967295,
     step: 1,
-    simpleHelp: "Fix this number to reproduce the exact same search trajectory.",
-    advancedHelp: "32-bit PRNG seed controlling randomized destruction and SA acceptance.",
+    help: "32-bit PRNG seed controlling randomized destruction and SA acceptance.",
     backendSupported: true,
   },
   {
@@ -112,8 +107,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     max: 10000000,
     step: 1000,
     unit: "iters",
-    simpleHelp: "Maximum search iterations before stopping (0 = time-bounded only).",
-    advancedHelp: "Iteration cap override (Needs backend support: solver is currently time-bounded).",
+    help: "Iteration cap override (Needs backend support: solver is currently time-bounded).",
     backendSupported: false,
   },
 
@@ -123,8 +117,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     label: "Elite pool",
     type: "boolean",
     defaultValue: true,
-    simpleHelp: "Keep a library of diverse top routes to restart from and combine.",
-    advancedHelp: "Maintains a diverse ElitePool for restarts, TW-PX crossover, and edge memory.",
+    help: "Maintains a diverse ElitePool for restarts, TW-PX crossover, and edge memory.",
     backendSupported: true,
     disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
@@ -140,8 +133,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     unit: "routes",
     slider: true,
     helperText: "How many diverse top routes are kept for crossover and guidance",
-    simpleHelp: "How many diverse top routes are kept for crossover and guidance.",
-    advancedHelp: "Maximum capacity of the ElitePool archive (1–200 routes).",
+    help: "Maximum capacity of the ElitePool archive (1–200 routes).",
     backendSupported: true,
     disabledWhen: (cfg) => {
       if (cfg.solver !== "alns") return "Available in ALNS v2 mode only";
@@ -159,8 +151,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     max: 1,
     step: 0.05,
     slider: true,
-    simpleHelp: "Chance of resuming search from a stored top route instead of best-so-far.",
-    advancedHelp: "Probability of sampling an ElitePool solution upon stagnation restart (0–1).",
+    help: "Probability of sampling an ElitePool solution upon stagnation restart (0–1).",
     backendSupported: true,
     disabledWhen: (cfg) => {
       if (cfg.solver !== "alns") return "Available in ALNS v2 mode only";
@@ -174,8 +165,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     label: "Route combine (TW-PX)",
     type: "boolean",
     defaultValue: true,
-    simpleHelp: "Recombine shared sub-paths between top routes when search stagnates.",
-    advancedHelp: "Time-Window Partition Crossover (TW-PX) combining best solution with ElitePool peers.",
+    help: "Time-Window Partition Crossover (TW-PX) combining best solution with ElitePool peers.",
     backendSupported: true,
     disabledWhen: (cfg) => {
       if (cfg.solver !== "alns") return "Available in ALNS v2 mode only";
@@ -193,8 +183,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     max: 10000,
     step: 50,
     unit: "iters",
-    simpleHelp: "Iterations without improvement before triggering a diversification restart.",
-    advancedHelp: "Stagnation trigger in ALNS (Needs backend support: currently auto-scaled from N).",
+    help: "Stagnation trigger in ALNS (Needs backend support: currently auto-scaled from N).",
     backendSupported: false,
   },
   {
@@ -207,8 +196,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     max: 100,
     step: 1,
     unit: "iters",
-    simpleHelp: "How often route recombination is attempted.",
-    advancedHelp: "Iterations between TW-PX probes (Needs backend support).",
+    help: "Iterations between TW-PX probes (Needs backend support).",
     backendSupported: false,
   },
 
@@ -222,8 +210,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     max: 100000,
     step: 50,
     slider: true,
-    simpleHelp: "Higher starting temperature lets early search accept uphill detours to escape local traps.",
-    advancedHelp: "Simulated Annealing initial temperature T0 (1–100,000).",
+    help: "Simulated Annealing initial temperature T0 (1–100,000).",
     backendSupported: true,
     disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
@@ -237,8 +224,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     max: 0.99999,
     step: 0.0005,
     slider: true,
-    simpleHelp: "Controls how rapidly the search shifts from exploration to strict hill-climbing.",
-    advancedHelp: "Multiplicative SA cooling factor per iteration (0.90–0.99999).",
+    help: "Multiplicative SA cooling factor per iteration (0.90–0.99999).",
     backendSupported: true,
     disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
@@ -251,8 +237,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     min: 0.001,
     max: 100,
     step: 0.1,
-    simpleHelp: "Lower bound for Simulated Annealing temperature.",
-    advancedHelp: "Temperature floor (Needs backend support: hardcoded to 0.2 in ALNS).",
+    help: "Temperature floor (Needs backend support: hardcoded to 0.2 in ALNS).",
     backendSupported: false,
   },
 
@@ -266,8 +251,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     max: 0.5,
     step: 0.01,
     slider: true,
-    simpleHelp: "Smallest fraction of stops removed in each destroy step.",
-    advancedHelp: "Lower bound for randomized ruin size q = ratio * N (0.01–0.50).",
+    help: "Lower bound for randomized ruin size q = ratio * N (0.01–0.50).",
     backendSupported: true,
     disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
@@ -281,8 +265,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     max: 0.6,
     step: 0.01,
     slider: true,
-    simpleHelp: "Largest fraction of stops removed in each destroy step.",
-    advancedHelp: "Upper bound for randomized ruin size q = ratio * N (0.02–0.60).",
+    help: "Upper bound for randomized ruin size q = ratio * N (0.02–0.60).",
     backendSupported: true,
     disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
@@ -292,8 +275,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     label: "Random removal",
     type: "boolean",
     defaultValue: true,
-    simpleHelp: "Pick unrelated stops at random to re-insert.",
-    advancedHelp: "Destroy operator: uniform random customer removal.",
+    help: "Destroy operator: uniform random customer removal.",
     backendSupported: true,
     disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
@@ -303,8 +285,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     label: "Segment removal",
     type: "boolean",
     defaultValue: true,
-    simpleHelp: "Remove a contiguous stretch of consecutive stops.",
-    advancedHelp: "Destroy operator: contiguous sub-route block removal.",
+    help: "Destroy operator: contiguous sub-route block removal.",
     backendSupported: true,
     disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
@@ -314,8 +295,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     label: "Related removal",
     type: "boolean",
     defaultValue: true,
-    simpleHelp: "Remove clusters of nearby stops with overlapping time windows.",
-    advancedHelp: "Destroy operator: Shaw spatio-temporal relatedness removal.",
+    help: "Destroy operator: Shaw spatio-temporal relatedness removal.",
     backendSupported: true,
     disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
@@ -325,8 +305,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     label: "Elite edge removal",
     type: "boolean",
     defaultValue: true,
-    simpleHelp: "Target stops connected by weak edges rarely seen in top routes.",
-    advancedHelp: "Destroy operator: inverse elite-consensus edge disruption.",
+    help: "Destroy operator: inverse elite-consensus edge disruption.",
     backendSupported: true,
     disabledWhen: (cfg) => {
       if (cfg.solver !== "alns") return "Available in ALNS v2 mode only";
@@ -340,8 +319,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     label: "Greedy insertion",
     type: "boolean",
     defaultValue: true,
-    simpleHelp: "Insert each removed stop into its lowest-cost valid slot.",
-    advancedHelp: "Repair operator: minimum delta-cost feasible insertion.",
+    help: "Repair operator: minimum delta-cost feasible insertion.",
     backendSupported: true,
     disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
@@ -351,8 +329,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     label: "Two-regret insertion",
     type: "boolean",
     defaultValue: true,
-    simpleHelp: "Prioritize stops whose second-best slot is much worse than the best.",
-    advancedHelp: "Repair operator: 2-regret lookahead insertion.",
+    help: "Repair operator: 2-regret lookahead insertion.",
     backendSupported: true,
     disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
@@ -362,8 +339,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     label: "Three-regret insertion",
     type: "boolean",
     defaultValue: true,
-    simpleHelp: "Prioritize stops across their top three insertion options.",
-    advancedHelp: "Repair operator: 3-regret lookahead insertion.",
+    help: "Repair operator: 3-regret lookahead insertion.",
     backendSupported: true,
     disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
@@ -376,8 +352,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     min: 0.1,
     max: 10.0,
     step: 0.1,
-    simpleHelp: "Starting roulette weight assigned to each enabled operator.",
-    advancedHelp: "Uniform initial weight before adaptive updates (Needs backend support).",
+    help: "Uniform initial weight before adaptive updates (Needs backend support).",
     backendSupported: false,
   },
 
@@ -387,8 +362,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     label: "Adaptive roulette",
     type: "boolean",
     defaultValue: true,
-    simpleHelp: "Automatically favor destroy and repair strategies that produce wins.",
-    advancedHelp: "Updates operator selection probabilities per segment via exponential smoothing.",
+    help: "Updates operator selection probabilities per segment via exponential smoothing.",
     backendSupported: true,
     disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
@@ -401,8 +375,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     min: 0.01,
     max: 1.0,
     step: 0.05,
-    simpleHelp: "How fast weights adapt to recent operator performance.",
-    advancedHelp: "Exponential weight smoothing rate rho (Needs backend support: fixed at 0.2).",
+    help: "Exponential weight smoothing rate rho (Needs backend support: fixed at 0.2).",
     backendSupported: false,
   },
   {
@@ -415,8 +388,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     max: 1000,
     step: 10,
     unit: "iters",
-    simpleHelp: "Number of iterations between adaptive weight updates.",
-    advancedHelp: "ALNS roulette segment length (Needs backend support: fixed at 50).",
+    help: "ALNS roulette segment length (Needs backend support: fixed at 50).",
     backendSupported: false,
   },
   {
@@ -428,8 +400,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     min: 1,
     max: 100,
     step: 1,
-    simpleHelp: "Score awarded when an operator discovers a new global best.",
-    advancedHelp: "Sigma_1 reward score (Needs backend support: fixed at 20).",
+    help: "Sigma_1 reward score (Needs backend support: fixed at 20).",
     backendSupported: false,
   },
   {
@@ -441,8 +412,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     min: 1,
     max: 100,
     step: 1,
-    simpleHelp: "Score awarded when an operator improves the current route.",
-    advancedHelp: "Sigma_2 reward score (Needs backend support: fixed at 8).",
+    help: "Sigma_2 reward score (Needs backend support: fixed at 8).",
     backendSupported: false,
   },
   {
@@ -454,8 +424,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     min: 0,
     max: 50,
     step: 1,
-    simpleHelp: "Score awarded when an operator finds an accepted candidate.",
-    advancedHelp: "Sigma_3 reward score (Needs backend support: fixed at 1).",
+    help: "Sigma_3 reward score (Needs backend support: fixed at 1).",
     backendSupported: false,
   },
 
@@ -465,8 +434,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     label: "Local search (4-VND)",
     type: "boolean",
     defaultValue: true,
-    simpleHelp: "Polish improved routes using fast neighborhood moves.",
-    advancedHelp: "Selective DLB 4-VND local search (relocate, swap, 2-opt, or-opt).",
+    help: "Selective DLB 4-VND local search (relocate, swap, 2-opt, or-opt).",
     backendSupported: true,
     disabledWhen: (cfg) => (cfg.solver !== "alns" ? "Available in ALNS v2 mode only" : null),
   },
@@ -481,8 +449,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     step: 2,
     unit: "neighbors",
     slider: true,
-    simpleHelp: "Number of nearest compatible stops considered during local polish.",
-    advancedHelp: "K-nearest spatio-temporal neighbors pruned per customer in VND (4–128).",
+    help: "K-nearest spatio-temporal neighbors pruned per customer in VND (4–128).",
     backendSupported: true,
     disabledWhen: (cfg) => {
       if (cfg.solver !== "alns") return "Available in ALNS v2 mode only";
@@ -500,8 +467,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
       { value: "all", label: "All 4" },
       { value: "fast", label: "Fast" },
     ],
-    simpleHelp: "Which local-search move neighborhoods are active.",
-    advancedHelp: "Relocate, Or-opt, Swap, 2-opt selection (Needs backend support: fixed 4-VND).",
+    help: "Relocate, Or-opt, Swap, 2-opt selection (Needs backend support: fixed 4-VND).",
     backendSupported: false,
   },
   {
@@ -513,8 +479,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     min: 0,
     max: 100,
     step: 1,
-    simpleHelp: "Pass cap per local search call (0 = until local optimum).",
-    advancedHelp: "Max VND descent passes (Needs backend support: runs to local optimum).",
+    help: "Max VND descent passes (Needs backend support: runs to local optimum).",
     backendSupported: false,
   },
 
@@ -529,8 +494,7 @@ export const PARAM_SCHEMA: ReadonlyArray<ParamSchemaEntry> = [
     step: 20,
     unit: "ms",
     slider: true,
-    simpleHelp: "How often charts and live metrics refresh while solving.",
-    advancedHelp: "SSE progress/weight sampling cadence in milliseconds (20–5000 ms).",
+    help: "SSE progress/weight sampling cadence in milliseconds (20–5000 ms).",
     backendSupported: true,
   },
 ];

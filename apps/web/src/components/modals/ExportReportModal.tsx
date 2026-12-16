@@ -110,7 +110,6 @@ export function ExportReportModal({ open, onClose }: ExportReportModalProps) {
   const config = useWorkbenchStore((s) => s.config);
   const activeJobId = useWorkbenchStore((s) => s.activeJobId);
   const replayIndex = useWorkbenchStore((s) => s.replayIndex);
-  const uiMode = useWorkbenchStore((s) => s.uiMode);
   const geoRouteGeometry = useWorkbenchStore((s) => s.geoRouteGeometry);
   const presetCatalog = useWorkbenchStore((s) => s.presetCatalog);
   const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
@@ -252,7 +251,6 @@ export function ExportReportModal({ open, onClose }: ExportReportModalProps) {
               routeCoordinates: geoRouteGeometry?.geometry?.coordinates ?? null,
             }
           : null,
-      uiMode,
     });
   }, [
     instance,
@@ -269,7 +267,6 @@ export function ExportReportModal({ open, onClose }: ExportReportModalProps) {
     generatedAt,
     presetMeta,
     geoRouteGeometry,
-    uiMode,
   ]);
 
   const instanceKey = instance ? `${instance.label}:${instance.n}` : "";

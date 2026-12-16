@@ -57,7 +57,6 @@ interface FeaturedPresetScenario {
   id: string;
   kind: "preset";
   title: string;
-  simpleTitle?: string;
   suite: string;
   name: string;
   n: number;
@@ -104,7 +103,6 @@ const FEATURED_SCENARIOS: ReadonlyArray<FeaturedScenario> = [
     id: "time-machine",
     kind: "preset",
     title: "Time Machine Showcase",
-    simpleTitle: "Watch the solver improve (replay demo)",
     suite: "generated",
     name: "n200_med_01",
     n: 200,
@@ -154,7 +152,6 @@ export function BenchmarksView({
   const presetCatalog = useWorkbenchStore((s) => s.presetCatalog);
   const instance = useWorkbenchStore((s) => s.instance);
   const status = useWorkbenchStore((s) => s.status);
-  const uiMode = useWorkbenchStore((s) => s.uiMode);
 
   const [activeTab, setActiveTab] = useState<BenchmarksTab>("catalog");
   const [query, setQuery] = useState("");
@@ -335,7 +332,7 @@ export function BenchmarksView({
     <PageShell>
       <div className="space-y-4">
         <PageHeader
-          title={uiMode === "advanced" ? "Benchmarks" : "Sample data"}
+          title="Benchmarks"
           description="Curated routing templates, literature benchmarks, and solver reference comparisons."
           actions={
             instance ? (
@@ -361,6 +358,7 @@ export function BenchmarksView({
           <button
             type="button"
             role="tab"
+            data-testid="first-tab"
             aria-selected={activeTab === "catalog"}
             onClick={() => setActiveTab("catalog")}
             className={`-mb-px inline-flex items-center gap-1.5 border-b-2 pb-2.5 text-[13px] font-medium transition-colors ${
@@ -479,7 +477,7 @@ export function BenchmarksView({
                         value={lbQuery}
                         onChange={(e) => setLbQuery(e.target.value)}
                         placeholder="Filter instance or N..."
-                        className="h-8 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none"
+                        className="h-8 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
                       />
                       {lbQuery && (
                         <button
@@ -744,8 +742,7 @@ export function BenchmarksView({
               const isActive =
                 instance?.presetRef?.suite === scenario.suite &&
                 instance?.presetRef?.name === scenario.name;
-              const displayTitle =
-                uiMode === "simple" && scenario.simpleTitle ? scenario.simpleTitle : scenario.title;
+              const displayTitle = scenario.title;
 
               return (
                 <div
@@ -835,7 +832,7 @@ export function BenchmarksView({
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Search by instance name..."
                     aria-label="Search benchmark instances"
-                    className="h-8 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none"
+                    className="h-8 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
                   />
                   {query.length > 0 && (
                     <button

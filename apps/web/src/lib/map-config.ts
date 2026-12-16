@@ -1,5 +1,5 @@
 export const DEFAULT_MUTED_MAP_STYLE_URL =
-  "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
+  "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
 
 export interface MapBasemapConfig {
   styleUrl: string;

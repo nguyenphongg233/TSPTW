@@ -13,6 +13,7 @@ import {
   listPresets,
   submitSolve,
 } from "@/lib/api-client";
+import { buildHanoi20FallbackData } from "@/lib/hanoi-fallback";
 import { JobSseStream } from "@/lib/sse-stream";
 import { validateSolverConfig } from "@/lib/solver-params";
 import { useWorkbenchStore, type LoadedInstance } from "@/store/workbench-store";
@@ -212,8 +213,8 @@ export default function WorkbenchPage() {
     [loadPresetById],
   );
 
-  const handleSelectGeoPreset = useCallback(
-    async (name: string) => {
+  const loadGeoPresetByName = useCallback(
+    async (name: string): Promise<boolean> => {
       closeActiveStream();
       const store = useWorkbenchStore.getState();
       try {
@@ -249,6 +250,7 @@ export default function WorkbenchPage() {
             stopNames,
           },
         });
+        return true;
       } catch (err) {
         if (err instanceof ApiError) {
           store.setLastError(err);
@@ -258,30 +260,44 @@ export default function WorkbenchPage() {
             message: err instanceof Error ? err.message : "Failed to load geo preset",
           });
         }
+        return false;
       }
     },
     [closeActiveStream],
   );
 
+  const handleSelectGeoPreset = useCallback(
+    async (name: string) => {
+      await loadGeoPresetByName(name);
+    },
+    [loadGeoPresetByName],
+  );
+
   const handleSolve = useCallback(async () => {
     const store = useWorkbenchStore.getState();
-    const { instance, config, hasValidationErrors, configFieldErrors } = store;
+    const { instance, config, lastAppliedConfig, hasValidationErrors, configFieldErrors } = store;
 
-    const allConfigErrors = { ...validateSolverConfig(config), ...configFieldErrors };
-    if (!instance || instance.n < 1 || hasValidationErrors || Object.keys(allConfigErrors).length > 0) {
-      const firstErr = Object.values(allConfigErrors)[0];
+    const allAppliedErrors = validateSolverConfig(lastAppliedConfig);
+    if (!instance || instance.n < 1 || hasValidationErrors || Object.keys(allAppliedErrors).length > 0) {
+      const firstErr = Object.values(allAppliedErrors)[0] ?? Object.values(configFieldErrors)[0];
       if (firstErr) {
         store.setToast({ kind: "error", text: firstErr });
       }
       return;
     }
 
+    const pendingDraftKeys = Object.keys(lastAppliedConfig).filter(
+      (k) =>
+        (config as Record<string, unknown>)[k] !==
+        (lastAppliedConfig as Record<string, unknown>)[k],
+    );
+
     closeActiveStream();
     store.setLastError(null);
     store.dismissOnboardingBanner();
 
     try {
-      const payload = buildSolveRequest(instance, config);
+      const payload = buildSolveRequest(instance, lastAppliedConfig);
       const res = await submitSolve(payload);
 
       useWorkbenchStore.getState().startJobSession({
@@ -296,6 +312,13 @@ export default function WorkbenchPage() {
         useWorkbenchStore.getState().setToast({
           kind: "amber",
           text: res.routingMeta.fallbackReason,
+        });
+      } else if (pendingDraftKeys.length > 0) {
+        useWorkbenchStore.getState().setToast({
+          kind: "info",
+          text: `Running applied config · ${pendingDraftKeys.length} unapplied draft ${
+            pendingDraftKeys.length === 1 ? "edit remains" : "edits remain"
+          } in Config`,
         });
       }
 
@@ -376,20 +399,42 @@ export default function WorkbenchPage() {
         useWorkbenchStore.getState().setPresetCatalog(catalog);
         useWorkbenchStore.getState().setGeoPresets(geoList.presets);
 
-        const defaultPreset = pickDefaultPreset(catalog);
-        if (defaultPreset && !cancelled) {
-          await loadPresetById(defaultPreset.suite, defaultPreset.name, null);
+        const hanoiPreset = geoList.presets.find(
+          (p) =>
+            p.name.toLowerCase().includes("hanoi") ||
+            p.title.toLowerCase().includes("hà nội") ||
+            p.city.toLowerCase().includes("hanoi") ||
+            p.city.toLowerCase().includes("hà nội"),
+        );
+
+        let loaded = false;
+        if (hanoiPreset && !cancelled) {
+          loaded = await loadGeoPresetByName(hanoiPreset.name);
         }
-      } catch (err) {
-        if (cancelled) return;
-        if (err instanceof ApiError) {
-          useWorkbenchStore.getState().setLastError(err);
-        } else {
-          useWorkbenchStore.getState().setLastError({
-            code: "CATALOG_LOAD_ERROR",
-            message: err instanceof Error ? err.message : "Failed to load preset catalog",
+        if (!loaded && !cancelled) {
+          const defaultPreset = pickDefaultPreset(catalog);
+          if (defaultPreset) {
+            loaded = await loadPresetById(defaultPreset.suite, defaultPreset.name, null);
+          }
+        }
+        if (!loaded && !cancelled) {
+          const fallback = buildHanoi20FallbackData();
+          const store = useWorkbenchStore.getState();
+          store.setInstance(fallback.instance);
+          store.applyStreamBatch({
+            snapshots: [fallback.initialSnapshot],
+            terminalStatus: "completed",
           });
         }
+      } catch {
+        if (cancelled) return;
+        const fallback = buildHanoi20FallbackData();
+        const store = useWorkbenchStore.getState();
+        store.setInstance(fallback.instance);
+        store.applyStreamBatch({
+          snapshots: [fallback.initialSnapshot],
+          terminalStatus: "completed",
+        });
       }
     };
 
@@ -399,7 +444,7 @@ export default function WorkbenchPage() {
       cancelled = true;
       closeActiveStream();
     };
-  }, [loadPresetById, closeActiveStream]);
+  }, [loadPresetById, loadGeoPresetByName, closeActiveStream]);
 
   return (
     <AppShell

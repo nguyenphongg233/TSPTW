@@ -100,16 +100,8 @@ const COMPACT_FLAG_LABELS: Record<string, string> = {
   "TW partition crossover": "TW Crossover",
 };
 
-const SIMPLE_FLAG_LABELS: Record<string, string> = {
-  "Local search (VND)": "Route Polish",
-  "Adaptive operator weights": "Adaptive Search",
-  "Elite pool": "Solution Memory",
-  "TW partition crossover": "Route Recombination",
-};
-
-function formatActiveFlagLabel(label: string, uiMode: ReportModel["uiMode"]): string {
-  if (uiMode === "advanced") return COMPACT_FLAG_LABELS[label] ?? label;
-  return SIMPLE_FLAG_LABELS[label] ?? COMPACT_FLAG_LABELS[label] ?? label;
+function formatActiveFlagLabel(label: string): string {
+  return COMPACT_FLAG_LABELS[label] ?? label;
 }
 
 function severityStatusTokens(severity: ScheduleRow["severity"]): {
@@ -1101,8 +1093,8 @@ function BottleneckTablesBlock({ model }: { model: ReportModel }) {
 }
 
 function AuditAndDiagnosticsBlock({ model }: { model: ReportModel }) {
-  const { audit, solver, profile, sequence, operators, uiMode, geo } = model;
-  const showOperatorAttribution = uiMode === "advanced" && operators.length > 0;
+  const { audit, solver, profile, sequence, operators, geo } = model;
+  const showOperatorAttribution = operators.length > 0;
   const topOperators = showOperatorAttribution ? operators.slice(0, 3) : [];
   const maxSaved =
     topOperators.length > 0
@@ -1136,7 +1128,7 @@ function AuditAndDiagnosticsBlock({ model }: { model: ReportModel }) {
 
   const activeFlags = solver.flags
     .filter((flag) => flag.enabled === true)
-    .map((flag) => formatActiveFlagLabel(flag.label, uiMode));
+    .map((flag) => formatActiveFlagLabel(flag.label));
 
   return (
     <div

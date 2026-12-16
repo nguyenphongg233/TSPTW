@@ -76,12 +76,12 @@ describe("reportAnalytics — M1 pure analytics engine", () => {
       bks: 60,
     };
 
-    const report = buildReportModel({ instance, solution, schedule, uiMode: "simple" });
+    const report = buildReportModel({ instance, solution, schedule });
 
     expect(report.header.feasible).toBe(true);
     expect(report.header.statusLabel).toBe("FEASIBLE");
-    expect(report.terms.buffer).toBe("Time buffer");
-    expect(report.terms.wait).toBe("Wait time");
+    expect(report.terms.buffer).toBe("Slack");
+    expect(report.terms.wait).toBe("Waiting");
 
     expect(report.time.totalDriving).toBe(59);
     expect(report.time.totalService).toBe(53);
@@ -460,7 +460,6 @@ describe("reportAnalytics — M1 pure analytics engine", () => {
       init: dumasClosedFixture.init as never,
       summary: dumasClosedFixture.summary as never,
       meta: { routeMode: "closed", tightness: dumasClosedFixture.meta.tightness },
-      uiMode: "advanced",
     });
 
     expect(reportDumas.header.n).toBe(20);

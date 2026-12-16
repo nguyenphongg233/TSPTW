@@ -9,7 +9,7 @@ import {
   type TelemetryEvent,
 } from "@tsptw/shared";
 import { deriveGanttStops, type StopSlackSeverity } from "../gantt-schedule";
-import { getReferenceLabel, getTerminology, type UiMode } from "../ui-labels";
+import { getReferenceLabel, getTerminology } from "../ui-labels";
 import { sha256Hex } from "./sha256";
 
 export type RouteMode = "open" | "closed";
@@ -87,7 +87,6 @@ export interface ReportInput {
     stopNames?: Record<number, string>;
     routeCoordinates?: ReadonlyArray<[number, number]> | null;
   } | null;
-  uiMode?: UiMode;
 }
 
 export interface ScheduleRow {
@@ -222,7 +221,6 @@ export interface AuditCheck {
 
 export interface ReportModel {
   generatedAt: string | null;
-  uiMode: UiMode;
   geo: {
     distanceMetric: "osrm" | "haversine";
     startTimeSec: number;
@@ -892,8 +890,7 @@ function solverLabel(init: InitEvent | null | undefined): string | null {
 
 export function buildReportModel(input: ReportInput): ReportModel {
   const { instance, solution } = input;
-  const uiMode: UiMode = input.uiMode ?? "simple";
-  const t = getTerminology(uiMode);
+  const t = getTerminology();
   const routeMode = resolveRouteMode(input);
   const lastRouteId = solution.route.length > 0 ? solution.route[solution.route.length - 1]! : null;
   const hasSyntheticSink =
@@ -1223,7 +1220,6 @@ export function buildReportModel(input: ReportInput): ReportModel {
 
   return {
     generatedAt: input.run?.generatedAt ?? null,
-    uiMode,
     geo: geoModel,
     terms: { buffer: t.slack, wait: t.waiting, opens: t.earliest, closes: t.latest, service: t.service },
     dataQuality: { arrivalsExact, warnings },

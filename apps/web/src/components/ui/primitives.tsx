@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
+import { PageContainer } from "@/components/layout/PageContainer";
 
 export interface SelectOption {
   value: string;
@@ -146,6 +147,7 @@ export interface ToggleSwitchProps {
   onChange: (checked: boolean) => void;
   disabled?: boolean;
   ariaLabel?: string;
+  ariaDescribedBy?: string;
   id?: string;
 }
 
@@ -154,6 +156,7 @@ export function ToggleSwitch({
   onChange,
   disabled = false,
   ariaLabel,
+  ariaDescribedBy,
   id,
 }: ToggleSwitchProps) {
   return (
@@ -163,19 +166,27 @@ export function ToggleSwitch({
       role="switch"
       aria-checked={checked}
       aria-label={ariaLabel}
+      aria-disabled={disabled || undefined}
+      aria-describedby={ariaDescribedBy}
       disabled={disabled}
       onClick={() => {
         if (!disabled) onChange(!checked);
       }}
-      className={`relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
-        checked ? "bg-[var(--accent)]" : "bg-[var(--border-control)]"
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${
+        disabled
+          ? "cursor-not-allowed border-[var(--border-strong)] bg-[var(--bg-subtle)]"
+          : checked
+            ? "cursor-pointer border-[var(--accent)] bg-[var(--accent)]"
+            : "cursor-pointer border-[var(--border-control)] bg-[var(--border-control)]"
       }`}
     >
       <span
         aria-hidden="true"
-        className={`inline-block h-3 w-3 rounded-full bg-white shadow-xs transition-transform duration-150 ${
-          checked ? "translate-x-3.5" : "translate-x-0.5"
-        }`}
+        className={`inline-block h-3.5 w-3.5 rounded-full transition-transform duration-150 ${
+          disabled
+            ? "bg-[var(--text-tertiary)] shadow-none"
+            : "bg-white shadow-xs"
+        } ${checked ? "translate-x-[17px]" : "translate-x-[2px]"}`}
       />
     </button>
   );
@@ -190,13 +201,12 @@ export interface PageShellProps {
 export function PageShell({
   children,
   className = "",
-  maxWidthClassName = "max-w-[1280px]",
 }: PageShellProps) {
   return (
-    <div className={`h-full w-full overflow-y-auto bg-[var(--bg-app)] text-[var(--text-primary)] ${className}`}>
-      <div className={`mx-auto w-full ${maxWidthClassName} space-y-6 px-5 py-6 pb-12 md:px-6`}>
+    <div className={`h-full w-full overflow-y-auto bg-[var(--bg-surface)] text-[var(--text-primary)] ${className}`}>
+      <PageContainer className="space-y-4 py-4 pb-10">
         {children}
-      </div>
+      </PageContainer>
     </div>
   );
 }
@@ -211,7 +221,10 @@ export function PageHeader({ title, description, actions }: PageHeaderProps) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-[20px] font-semibold leading-[28px] tracking-[-0.01em] text-[var(--text-primary)]">
+        <h1
+          data-testid="page-title"
+          className="text-[20px] font-semibold leading-tight tracking-[-0.02em] text-[var(--text-primary)]"
+        >
           {title}
         </h1>
         {description && (
@@ -221,6 +234,172 @@ export function PageHeader({ title, description, actions }: PageHeaderProps) {
         )}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export type ButtonVariant = "primary" | "secondary" | "tertiary" | "danger-outline";
+export type ButtonSize = "sm" | "md";
+
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+}
+
+const BUTTON_VARIANT_CLASSES: Record<ButtonVariant, string> = {
+  primary:
+    "bg-[var(--cta-primary)] text-[var(--cta-primary-text)] shadow-[var(--shadow-xs)] hover:bg-[var(--cta-primary-hover)]",
+  secondary:
+    "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]",
+  tertiary:
+    "border border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06]",
+  "danger-outline":
+    "border border-[var(--border-accent)] bg-[var(--bg-surface)] text-[var(--accent-soft-text)] hover:bg-[var(--accent-soft-bg)]",
+};
+
+const BUTTON_SIZE_CLASSES: Record<ButtonSize, string> = {
+  sm: "h-7 px-2.5 text-[12px]",
+  md: "h-8 px-3 text-[12px]",
+};
+
+/**
+ * Shared action button enforcing uniform height, focus rings, and 4-level button hierarchy.
+ */
+export function Button({
+  variant = "secondary",
+  size = "md",
+  className = "",
+  type = "button",
+  ...rest
+}: ButtonProps) {
+  return (
+    <button
+      type={type}
+      data-button-level={variant === "primary" ? "primary" : variant === "tertiary" ? "tertiary" : "secondary"}
+      className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg font-medium leading-[1.4] transition-colors disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${BUTTON_VARIANT_CLASSES[variant]} ${BUTTON_SIZE_CLASSES[size]} ${className}`}
+      {...rest}
+    />
+  );
+}
+
+export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  label: string;
+  size?: ButtonSize;
+  active?: boolean;
+}
+
+/**
+ * Shared square icon button with consistent focus ring and neutral hover semantics.
+ */
+export function IconButton({
+  label,
+  size = "md",
+  active = false,
+  className = "",
+  type = "button",
+  children,
+  ...rest
+}: IconButtonProps) {
+  return (
+    <button
+      type={type}
+      aria-label={label}
+      data-button-level="secondary"
+      className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${
+        size === "sm" ? "h-7 w-7" : "h-8 w-8"
+      } ${
+        active
+          ? "border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+          : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+      } ${className}`}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}
+
+export interface SegmentedOption<T extends string = string> {
+  id: T;
+  label: string;
+  description?: string;
+}
+
+export interface SegmentedControlProps<T extends string = string> {
+  options: ReadonlyArray<SegmentedOption<T>>;
+  value: T | null;
+  onChange: (next: T) => void;
+  ariaLabel: string;
+  disabled?: boolean;
+  fullWidth?: boolean;
+  className?: string;
+}
+
+/**
+ * Shared accessible radiogroup segmented control used in Config and Map settings.
+ */
+export function SegmentedControl<T extends string = string>({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  disabled = false,
+  fullWidth = false,
+  className = "",
+}: SegmentedControlProps<T>) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={ariaLabel}
+      className={`inline-grid items-center gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5 ${
+        fullWidth ? "w-full" : ""
+      } ${className}`}
+      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+    >
+      {options.map((opt) => {
+        const active = value === opt.id;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            disabled={disabled}
+            title={opt.description}
+            onClick={() => onChange(opt.id)}
+            className={`cursor-pointer truncate rounded-md px-2 py-1 text-[12px] leading-[1.4] transition-colors disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${
+              active
+                ? "bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                : "font-normal text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export interface EmptyStateProps {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  action?: React.ReactNode;
+}
+
+/**
+ * Shared centered empty-state placeholder for canvas, schedule, and analytics views.
+ */
+export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
+  return (
+    <div className="flex h-full w-full flex-col items-center justify-center gap-2.5 px-6 py-8 text-center">
+      <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
+        {icon}
+      </div>
+      <p className="text-[14px] font-semibold leading-[1.4] text-[var(--text-primary)]">{title}</p>
+      <p className="max-w-sm text-[12px] leading-[1.4] text-[var(--text-secondary)]">{description}</p>
+      {action && <div className="mt-1">{action}</div>}
     </div>
   );
 }

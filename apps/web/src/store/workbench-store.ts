@@ -26,7 +26,6 @@ export type LeftTabMode = "stops" | "import" | "config";
 export type RightTabMode = "convergence" | "ops" | "runs";
 export type WorkspaceTab = "map" | "schedule" | "analytics";
 export type StopsFilterMode = "all" | "tight" | "violated";
-export type UiMode = "simple" | "advanced";
 export type AppNavView = "studio" | "schedule" | "analytics" | "benchmarks" | "history" | "api";
 
 export interface GeoInstanceMeta {
@@ -55,6 +54,13 @@ export interface LoadedInstance {
   geoMeta?: GeoInstanceMeta;
 }
 
+export interface ToastMessagePayload {
+  kind: "info" | "amber" | "error";
+  text: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
 export interface StreamBatchPayload {
   init?: InitEvent | null;
   snapshots?: BestSolutionEvent[];
@@ -66,7 +72,6 @@ export interface StreamBatchPayload {
 
 export interface WorkbenchState {
   theme: "dark" | "light";
-  uiMode: UiMode;
   activeNav: AppNavView;
   workspaceTab: WorkspaceTab;
   stopsFilter: StopsFilterMode;
@@ -77,12 +82,15 @@ export interface WorkbenchState {
   presetCatalog: PresetCatalogResponse | null;
   geoPresets: GeoPresetSummary[];
   onboardingBanner: string | null;
-  toastMessage: { kind: "info" | "amber" | "error"; text: string } | null;
+  toastMessage: ToastMessagePayload | null;
 
   instance: LoadedInstance | null;
   savedCustomersBeforeRelax: CustomerWindow[] | null;
   hasValidationErrors: boolean;
   config: SolverConfig;
+  lastAppliedConfig: SolverConfig;
+  activeRunConfig: SolverConfig | null;
+  activeRunGeoMeta: GeoInstanceMeta | null;
   serverLimits: ServerLimits;
   configFieldErrors: Record<string, string>;
   focusedConfigParam: string | null;
@@ -107,7 +115,6 @@ export interface WorkbenchState {
   lastError: { code: string; message: string; status?: number } | null;
 
   setTheme: (theme: "dark" | "light") => void;
-  setUiMode: (mode: UiMode) => void;
   setActiveNav: (nav: AppNavView) => void;
   setWorkspaceTab: (tab: WorkspaceTab) => void;
   setStopsFilter: (filter: StopsFilterMode) => void;
@@ -131,9 +138,14 @@ export interface WorkbenchState {
   clearToEmptyCanvas: () => void;
   setHasValidationErrors: (hasErrors: boolean) => void;
 
-  updateConfig: (patch: Partial<SolverConfig>) => void;
+  updateConfig: (
+    patch: Partial<SolverConfig>,
+    options?: { commitImmediately?: boolean },
+  ) => void;
   setServerLimits: (limits: ServerLimits) => void;
+  applyConfigChanges: () => void;
   resetConfig: () => void;
+  discardConfigChanges: () => void;
   setConfigFieldError: (key: string, error: string | null) => void;
   clearConfigFieldErrors: () => void;
   requestFocusConfigParam: (paramKey: string) => void;
@@ -191,7 +203,6 @@ function relaxCustomerWindows(customers: CustomerWindow[]): CustomerWindow[] {
 
 export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   theme: "light",
-  uiMode: "simple",
   activeNav: "studio",
   workspaceTab: "map",
   stopsFilter: "all",
@@ -208,6 +219,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   savedCustomersBeforeRelax: null,
   hasValidationErrors: false,
   config: DEFAULT_SOLVER_CONFIG,
+  lastAppliedConfig: DEFAULT_SOLVER_CONFIG,
+  activeRunConfig: null,
+  activeRunGeoMeta: null,
   serverLimits: DEFAULT_SERVER_LIMITS,
   configFieldErrors: {},
   focusedConfigParam: null,
@@ -232,14 +246,6 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   lastError: null,
 
   setTheme: (theme) => set({ theme }),
-  setUiMode: (uiMode) => {
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem("tsptw_ui_mode", uiMode);
-      } catch {}
-    }
-    set({ uiMode });
-  },
   setActiveNav: (activeNav) =>
     set(() => {
       if (activeNav === "schedule") {
@@ -286,6 +292,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
           : false,
         activeJobId: null,
         status: "idle",
+        activeRunConfig: null,
+        activeRunGeoMeta: null,
         initEvent: null,
         snapshots: [],
         telemetry: [],
@@ -473,6 +481,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
       hasValidationErrors: false,
       activeJobId: null,
       status: "idle",
+      activeRunConfig: null,
+      activeRunGeoMeta: null,
       initEvent: null,
       snapshots: [],
       telemetry: [],
@@ -569,6 +579,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
       hasValidationErrors: false,
       activeJobId: null,
       status: "idle",
+      activeRunConfig: null,
+      activeRunGeoMeta: null,
       initEvent: null,
       snapshots: [],
       telemetry: [],
@@ -582,7 +594,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
 
   setHasValidationErrors: (hasValidationErrors) => set({ hasValidationErrors }),
 
-  updateConfig: (patch) =>
+  updateConfig: (patch, options) =>
     set((state) => {
       const nextErrors = { ...state.configFieldErrors };
       for (const k of Object.keys(patch)) {
@@ -609,8 +621,13 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
         nextSaved = null;
       }
 
+      const nextApplied = options?.commitImmediately
+        ? { ...state.lastAppliedConfig, ...patch }
+        : state.lastAppliedConfig;
+
       return {
         config: nextConfig,
+        lastAppliedConfig: nextApplied,
         configFieldErrors: nextErrors,
         instance: nextInstance,
         savedCustomersBeforeRelax: nextSaved,
@@ -625,6 +642,16 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
         state.config.timeLimitSec > serverLimits.maxTimeLimitSec
           ? { ...state.config, timeLimitSec: serverLimits.maxTimeLimitSec }
           : state.config,
+      lastAppliedConfig:
+        state.lastAppliedConfig.timeLimitSec > serverLimits.maxTimeLimitSec
+          ? { ...state.lastAppliedConfig, timeLimitSec: serverLimits.maxTimeLimitSec }
+          : state.lastAppliedConfig,
+    })),
+
+  applyConfigChanges: () =>
+    set((state) => ({
+      lastAppliedConfig: { ...state.config },
+      configFieldErrors: {},
     })),
 
   resetConfig: () =>
@@ -641,10 +668,40 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
         nextHasValErr = computeValidationErrorFlag(state.savedCustomersBeforeRelax);
       }
       return {
-        config: DEFAULT_SOLVER_CONFIG,
+        config: { ...DEFAULT_SOLVER_CONFIG },
         configFieldErrors: {},
         instance: nextInstance,
         savedCustomersBeforeRelax: null,
+        hasValidationErrors: nextHasValErr,
+      };
+    }),
+
+  discardConfigChanges: () =>
+    set((state) => {
+      const targetConfig = state.lastAppliedConfig;
+      const prevRelax = state.config.ignoreTimeWindows;
+      const nextRelax = targetConfig.ignoreTimeWindows;
+      let nextInstance = state.instance;
+      let nextSaved = state.savedCustomersBeforeRelax;
+      let nextHasValErr = state.hasValidationErrors;
+
+      if (!prevRelax && nextRelax && state.instance) {
+        nextSaved = state.instance.customers;
+        nextInstance = { ...state.instance, customers: relaxCustomerWindows(state.instance.customers) };
+        nextHasValErr = false;
+      } else if (prevRelax && !nextRelax && state.instance) {
+        if (nextSaved && nextSaved.length === state.instance.customers.length) {
+          nextInstance = { ...state.instance, customers: nextSaved };
+          nextHasValErr = computeValidationErrorFlag(nextSaved);
+        }
+        nextSaved = null;
+      }
+
+      return {
+        config: { ...targetConfig },
+        configFieldErrors: {},
+        instance: nextInstance,
+        savedCustomersBeforeRelax: nextSaved,
         hasValidationErrors: nextHasValErr,
       };
     }),
@@ -677,6 +734,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
     set((state) => ({
       activeJobId: jobId,
       status,
+      activeRunConfig: { ...state.lastAppliedConfig },
+      activeRunGeoMeta: state.instance?.geoMeta ? { ...state.instance.geoMeta } : null,
       initEvent: null,
       snapshots: [],
       telemetry: [],

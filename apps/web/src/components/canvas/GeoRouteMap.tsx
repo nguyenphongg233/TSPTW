@@ -11,17 +11,10 @@ import React, {
 import { createPortal } from "react-dom";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
+  GitCompareArrows,
   Info,
-  Maximize2,
-  Minus,
-  MoreHorizontal,
-  MousePointer2,
   Navigation,
-  Plus,
-  PlusCircle,
-  Tag,
-  Triangle,
-  X,
+  SlidersHorizontal,
 } from "lucide-react";
 import { fetchGeoRoute } from "@/lib/api-client";
 import { getMapBasemapConfig } from "@/lib/map-config";
@@ -37,6 +30,12 @@ import {
 import { getTerminology } from "@/lib/ui-labels";
 import { computeAnchoredPosition, Tooltip } from "@/components/ui/Tooltip";
 import { ToggleSwitch } from "@/components/ui/primitives";
+import { StopInspectorCard } from "./StopInspectorCard";
+import { EdgeDiffLegend } from "./workspace/EdgeDiffLegend";
+import { MAP_FLOATING_PANEL_CLASS, useContainerWidth } from "./workspace/floating-styles";
+import { MapLegend } from "./workspace/MapLegend";
+import { MapToolbar } from "./workspace/MapToolbar";
+import { PlaybackPanel } from "./workspace/PlaybackPanel";
 import { selectActiveSnapshot, useWorkbenchStore } from "@/store/workbench-store";
 import type { EdgeOverlayData } from "./RouteCanvas";
 
@@ -92,9 +91,9 @@ interface ClusterGroup {
 }
 
 const HINT_STORAGE_KEY = "tsptw_geo_hint_dismissed";
-const PIN_MIN_SEPARATION_PX = 29;
+const LABEL_MIN_DISTANCE_PX = 22;
 const CLUSTER_RADIUS_PX = 14;
-const CLUSTER_MIN_SIZE = 5;
+const CLUSTER_MIN_SIZE = 2;
 
 function readCssTokens(): ResolvedMapTokens {
   const styles =
@@ -162,6 +161,10 @@ function cleanBasemapLayers(map: import("maplibre-gl").Map): void {
       (serializedField.includes('"name:en"') || serializedField.includes('"name"'))
     ) {
       try {
+        map.setPaintProperty(layer.id, "text-halo-color", "#FFFFFF");
+        map.setPaintProperty(layer.id, "text-halo-width", 2);
+        map.setLayoutProperty(layer.id, "text-allow-overlap", false);
+        map.setLayoutProperty(layer.id, "text-optional", true);
         map.setLayoutProperty(layer.id, "text-field", [
           "coalesce",
           ["get", "name:vi"],
@@ -276,6 +279,20 @@ function ensureRouteOverlayLayers(
     }
   }
 
+  if (!map.getLayer("geo-route-segments-casing")) {
+    map.addLayer({
+      id: "geo-route-segments-casing",
+      type: "line",
+      source: "geo-route-segments",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": tokens.routeCasing,
+        "line-width": 5.5,
+        "line-opacity": ["coalesce", ["get", "casingOpacity"], 0.78],
+      },
+    });
+  }
+
   if (!map.getLayer("geo-route-segments-layer")) {
     map.addLayer({
       id: "geo-route-segments-layer",
@@ -283,10 +300,45 @@ function ensureRouteOverlayLayers(
       source: "geo-route-segments",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": ["coalesce", ["get", "color"], tokens.routeEstimate],
-        "line-width": 1.5,
+        "line-color": ["coalesce", ["get", "color"], "#C8102E"],
+        "line-width": 3,
         "line-dasharray": [4, 3],
-        "line-opacity": ["coalesce", ["get", "opacity"], 0.85],
+        "line-opacity": ["coalesce", ["get", "opacity"], 0.82],
+      },
+    });
+  }
+
+  if (!map.getLayer("geo-segment-chevrons") && map.hasImage("route-chevron")) {
+    map.addLayer({
+      id: "geo-segment-chevrons",
+      type: "symbol",
+      source: "geo-route-segments",
+      layout: {
+        "symbol-placement": "line",
+        "symbol-spacing": 120,
+        "icon-image": "route-chevron",
+        "icon-size": 0.68,
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+        "icon-rotation-alignment": "map",
+      },
+      paint: {
+        "icon-opacity": ["coalesce", ["get", "opacity"], 0.88],
+      },
+    });
+  }
+
+  if (!map.getLayer("geo-street-line-glow")) {
+    map.addLayer({
+      id: "geo-street-line-glow",
+      type: "line",
+      source: "geo-street-line",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": ["coalesce", ["get", "color"], "#C8102E"],
+        "line-width": 12,
+        "line-blur": 4,
+        "line-opacity": ["coalesce", ["get", "glowOpacity"], 0.22],
       },
     });
   }
@@ -299,7 +351,7 @@ function ensureRouteOverlayLayers(
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": tokens.routeCasing,
-        "line-width": 6,
+        "line-width": 8.5,
         "line-opacity": ["coalesce", ["get", "casingOpacity"], 0.96],
       },
     });
@@ -312,9 +364,9 @@ function ensureRouteOverlayLayers(
       source: "geo-street-line",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": ["coalesce", ["get", "color"], tokens.routeSolid],
-        "line-width": 3,
-        "line-opacity": ["coalesce", ["get", "opacity"], 0.98],
+        "line-color": ["coalesce", ["get", "color"], "#C8102E"],
+        "line-width": 4.75,
+        "line-opacity": ["coalesce", ["get", "opacity"], 1],
       },
     });
   }
@@ -326,7 +378,7 @@ function ensureRouteOverlayLayers(
       source: "geo-street-line",
       layout: {
         "symbol-placement": "line",
-        "symbol-spacing": 80,
+        "symbol-spacing": 120,
         "icon-image": "route-chevron",
         "icon-size": 0.72,
         "icon-allow-overlap": true,
@@ -440,7 +492,6 @@ export function GeoRouteMap({
   edgeOverlay: EdgeOverlayData | null;
   fitTrigger?: number;
 }) {
-  const uiMode = useWorkbenchStore((s) => s.uiMode);
   const instance = useWorkbenchStore((s) => s.instance);
   const status = useWorkbenchStore((s) => s.status);
   const snapshots = useWorkbenchStore((s) => s.snapshots);
@@ -454,8 +505,10 @@ export function GeoRouteMap({
   const setSelectedCustomerId = useWorkbenchStore((s) => s.setSelectedCustomerId);
   const updateNodeCoord = useWorkbenchStore((s) => s.updateNodeCoord);
   const addGeoNode = useWorkbenchStore((s) => s.addGeoNode);
-  const updateGeoMeta = useWorkbenchStore((s) => s.updateGeoMeta);
   const setGeoRouteGeometry = useWorkbenchStore((s) => s.setGeoRouteGeometry);
+  const showEdgeDiff = useWorkbenchStore((s) => s.showEdgeDiff);
+  const setShowEdgeDiff = useWorkbenchStore((s) => s.setShowEdgeDiff);
+  const requestFocusConfigParam = useWorkbenchStore((s) => s.requestFocusConfigParam);
 
   const [toolMode, setToolMode] = useState<GeoToolMode>("select");
   const [showLabels, setShowLabels] = useState(true);
@@ -463,6 +516,9 @@ export function GeoRouteMap({
   const basemapConfig = useMemo(() => getMapBasemapConfig(), []);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [attributionOpen, setAttributionOpen] = useState(false);
+  const [stepLogOpen, setStepLogOpen] = useState(false);
+  const [playbackCollapsed, setPlaybackCollapsed] = useState(false);
+  const [isMapInteracting, setIsMapInteracting] = useState(false);
   const [hintDismissed, setHintDismissed] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [leaderSegments, setLeaderSegments] = useState<LeaderSegment[]>([]);
@@ -471,6 +527,8 @@ export function GeoRouteMap({
   );
   const [mounted, setMounted] = useState(false);
 
+  const canvasWrapperRef = useRef<HTMLDivElement | null>(null);
+  const canvasWidth = useContainerWidth(canvasWrapperRef);
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<import("maplibre-gl").Map | null>(null);
   const maplibreModuleRef = useRef<typeof import("maplibre-gl") | null>(null);
@@ -484,6 +542,9 @@ export function GeoRouteMap({
 
   const toolModeRef = useRef(toolMode);
   const isLockedRef = useRef(false);
+  const showLabelsRef = useRef(showLabels);
+  const selectedCustomerIdRef = useRef(selectedCustomerId);
+  const hoveredCustomerIdRef = useRef(hoveredCustomerId);
   const mountedInstanceKeyRef = useRef<string | null>(null);
   const visibleCoordsRef = useRef<Array<{ id: number; x: number; y: number }>>([]);
   const ganttByIdRef = useRef<Map<number, GanttStop>>(new Map());
@@ -494,6 +555,9 @@ export function GeoRouteMap({
   const canEdit = !isSolving;
   toolModeRef.current = toolMode;
   isLockedRef.current = isSolving;
+  showLabelsRef.current = showLabels;
+  selectedCustomerIdRef.current = selectedCustomerId;
+  hoveredCustomerIdRef.current = hoveredCustomerId;
   hasSolvedRef.current = Boolean(activeSnapshot);
 
   useEffect(() => {
@@ -554,7 +618,7 @@ export function GeoRouteMap({
     };
   }, [moreMenuOpen, attributionOpen]);
 
-  const terms = useMemo(() => getTerminology(uiMode), [uiMode]);
+  const terms = useMemo(() => getTerminology(), []);
   const geoMeta = instance?.geoMeta;
   const startTimeSec = geoMeta?.startTimeSec ?? 28800;
   const isClosedMode = geoMeta?.routeMode === "closed";
@@ -606,15 +670,19 @@ export function GeoRouteMap({
     let feasible = 0;
     let tight = 0;
     let violated = 0;
+    let unvisited = 0;
     for (const c of realCustomers) {
       const g = ganttById.get(c.id);
-      if (!g) continue;
+      if (!g) {
+        if (activeSnapshot) unvisited += 1;
+        continue;
+      }
       if (g.severity === "violated") violated += 1;
       else if (g.severity === "tight") tight += 1;
       else feasible += 1;
     }
-    return { feasible, tight, violated };
-  }, [realCustomers, ganttById]);
+    return { feasible, tight, violated, unvisited };
+  }, [realCustomers, ganttById, activeSnapshot]);
 
   const orderedRouteNodeIds = useMemo(() => {
     if (!activeSnapshot) return [];
@@ -649,7 +717,7 @@ export function GeoRouteMap({
       bounds.extend([pt.x, pt.y]);
     }
     map.fitBounds(bounds, {
-      padding: { top: 68, bottom: 108, left: 68, right: 68 },
+      padding: { top: 56, bottom: 72, left: 24, right: 24 },
       maxZoom: 15,
       duration: 350,
     });
@@ -674,9 +742,9 @@ export function GeoRouteMap({
       return { id: pt.id, lng: pt.x, lat: pt.y, sx: p.x, sy: p.y };
     });
 
-    // Identify dense clusters >= CLUSTER_MIN_SIZE customer stops within CLUSTER_RADIUS_PX
+    // Identify dense clusters >= CLUSTER_MIN_SIZE customer stops within 14px (#18)
     const hiddenClusterMemberIds = new Set<number>();
-    const clusters: ClusterGroup[] = [];
+    const clusters: Array<ClusterGroup & { sx: number; sy: number }> = [];
     const customersOnly = projected.filter((p) => p.id !== 0);
     const clustered = new Set<number>();
 
@@ -686,17 +754,21 @@ export function GeoRouteMap({
       const nearby = customersOnly.filter(
         (other) =>
           !clustered.has(other.id) &&
-          Math.hypot(other.sx - seed.sx, other.sy - seed.sy) <= CLUSTER_RADIUS_PX,
+          Math.hypot(other.sx - seed.sx, other.sy - seed.sy) < CLUSTER_RADIUS_PX,
       );
       if (nearby.length >= CLUSTER_MIN_SIZE) {
         let sumLng = 0;
         let sumLat = 0;
+        let sumSx = 0;
+        let sumSy = 0;
         let worst: ClusterGroup["worstStatus"] = hasSolvedRef.current ? "feasible" : "neutral";
         for (const m of nearby) {
           clustered.add(m.id);
           hiddenClusterMemberIds.add(m.id);
           sumLng += m.lng;
           sumLat += m.lat;
+          sumSx += m.sx;
+          sumSy += m.sy;
           const sev = ganttByIdRef.current.get(m.id)?.severity;
           if (sev === "violated") worst = "violated";
           else if (sev === "tight" && worst !== "violated") worst = "tight";
@@ -706,37 +778,37 @@ export function GeoRouteMap({
           memberIds: nearby.map((m) => m.id),
           centerLng: sumLng / nearby.length,
           centerLat: sumLat / nearby.length,
+          sx: sumSx / nearby.length,
+          sy: sumSy / nearby.length,
           worstStatus: worst,
         });
       }
     }
 
+    const placedVisibleLabels: Array<{ sx: number; sy: number; w: number; h: number }> = [];
+
     for (const cluster of clusters) {
       const el = document.createElement("button");
       el.type = "button";
+      el.setAttribute("data-cluster-bubble", "true");
       el.setAttribute("aria-label", `${cluster.memberIds.length} clustered stops — click to zoom`);
       el.style.width = "26px";
       el.style.height = "26px";
       el.style.borderRadius = "9999px";
+      el.style.zIndex = "24";
       el.style.background =
         cluster.worstStatus === "violated"
-          ? tokens.pinFillBad
+          ? "#DC2626"
           : cluster.worstStatus === "tight"
-            ? tokens.pinFillWarn
-            : tokens.pinFill;
-      el.style.color = tokens.pinDigit;
-      const ring =
-        cluster.worstStatus === "violated"
-          ? tokens.pinRingBad
-          : cluster.worstStatus === "tight"
-            ? tokens.pinRingWarn
+            ? "#9A5409"
             : cluster.worstStatus === "feasible"
-              ? tokens.pinRingOk
-              : tokens.pinRingNeutral;
-      el.style.border = `2px solid ${ring}`;
+              ? "#147A46"
+              : "#FFFFFF";
+      el.style.color = cluster.worstStatus === "neutral" ? "#181818" : "#FFFFFF";
+      el.style.border = `2px solid ${cluster.worstStatus === "neutral" ? "#737373" : "#FFFFFF"}`;
       el.style.boxShadow = tokens.pinShadow;
       el.style.fontSize = "11px";
-      el.style.fontWeight = "700";
+      el.style.fontWeight = "600";
       el.style.fontVariantNumeric = "tabular-nums";
       el.style.display = "flex";
       el.style.alignItems = "center";
@@ -755,102 +827,132 @@ export function GeoRouteMap({
         .setLngLat([cluster.centerLng, cluster.centerLat])
         .addTo(map);
       clusterMarkersRef.current.push(cm);
+      placedVisibleLabels.push({ sx: cluster.sx, sy: cluster.sy, w: 26, h: 26 });
     }
 
-    // Repel close non-clustered pins symmetrically so no pin number is hidden
+    // Priority screen-space collision declutter (#18): depot > selected > hovered > low index/order
     const activePins = projected.filter((p) => !hiddenClusterMemberIds.has(p.id));
-    const offsets = new Map<number, { dx: number; dy: number }>();
-    for (const p of activePins) {
-      offsets.set(p.id, { dx: 0, dy: 0 });
-    }
+    const solved = hasSolvedRef.current;
+    const selectedId = selectedCustomerIdRef.current;
+    const hoveredId = hoveredCustomerIdRef.current;
+    const labelsOn = showLabelsRef.current;
 
-    for (let iter = 0; iter < 24; iter++) {
-      for (let i = 0; i < activePins.length; i++) {
-        for (let k = i + 1; k < activePins.length; k++) {
-          const a = activePins[i]!;
-          const b = activePins[k]!;
-          const oa = offsets.get(a.id)!;
-          const ob = offsets.get(b.id)!;
-          const ax = a.sx + oa.dx;
-          const ay = a.sy + oa.dy;
-          const bx = b.sx + ob.dx;
-          const by = b.sy + ob.dy;
-          const dx = bx - ax;
-          const dy = by - ay;
-          const reqX = PIN_MIN_SEPARATION_PX;
-          const reqY = PIN_MIN_SEPARATION_PX;
-          const overlapX = reqX - Math.abs(dx);
-          const overlapY = reqY - Math.abs(dy);
-          if (overlapX <= 0 || overlapY <= 0) continue;
+    const getPriority = (id: number): number => {
+      if (id === 0) return 1_000_000;
+      if (id === selectedId) return 500_000;
+      if (id === hoveredId) return 400_000;
+      const g = solved ? ganttByIdRef.current.get(id) : undefined;
+      const rank = g ? g.order : id;
+      return 10_000 - rank;
+    };
 
-          let pushX = 0;
-          let pushY = 0;
-          if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) {
-            const angle = ((a.id % 6) * Math.PI) / 3;
-            pushX = Math.cos(angle) * reqX;
-            pushY = Math.sin(angle) * reqY;
-          } else if (overlapX <= overlapY) {
-            pushX = (dx >= 0 ? 1 : -1) * (overlapX + 0.5);
-          } else {
-            pushY = (dy >= 0 ? 1 : -1) * (overlapY + 0.5);
-          }
+    const sortedActivePins = [...activePins].sort((a, b) => getPriority(b.id) - getPriority(a.id));
 
-          if (a.id === 0) {
-            ob.dx += pushX;
-            ob.dy += pushY;
-          } else if (b.id === 0) {
-            oa.dx -= pushX;
-            oa.dy -= pushY;
-          } else {
-            oa.dx -= pushX * 0.5;
-            oa.dy -= pushY * 0.5;
-            ob.dx += pushX * 0.5;
-            ob.dy += pushY * 0.5;
-          }
-        }
-      }
-      if (iter < 16) {
-        for (const p of activePins) {
-          const off = offsets.get(p.id)!;
-          const mag = Math.hypot(off.dx, off.dy);
-          if (mag > 52) {
-            off.dx = (off.dx / mag) * 52;
-            off.dy = (off.dy / mag) * 52;
-          }
-        }
-      }
-    }
-
-    const nextLeaders: LeaderSegment[] = [];
-    for (const p of activePins) {
+    for (const p of sortedActivePins) {
       const entry = markersRef.current.get(p.id);
       if (!entry) continue;
-      if (hiddenClusterMemberIds.has(p.id)) {
-        entry.el.style.display = "none";
+      entry.marker.setOffset([0, 0]);
+      entry.el.style.display = "inline-flex";
+
+      if (p.id === 0) {
+        entry.el.style.zIndex = "40";
+        entry.el.setAttribute("data-label-visible", "true");
+        entry.badge.style.width = "28px";
+        entry.badge.style.minWidth = "28px";
+        entry.badge.style.height = "28px";
+        entry.badge.style.padding = "0";
+        entry.badge.textContent = "D";
+        placedVisibleLabels.push({ sx: p.sx, sy: p.sy, w: 28, h: 28 });
         continue;
       }
-      entry.el.style.display = "inline-flex";
-      const off = offsets.get(p.id) ?? { dx: 0, dy: 0 };
-      const finalDx = Math.round(off.dx * 10) / 10;
-      const finalDy = Math.round(off.dy * 10) / 10;
-      entry.marker.setOffset([finalDx, finalDy]);
-      if (Math.hypot(finalDx, finalDy) >= 4) {
-        nextLeaders.push({
-          id: p.id,
-          x1: p.sx,
-          y1: p.sy,
-          x2: p.sx + finalDx,
-          y2: p.sy + finalDy,
+
+      const g = solved ? ganttByIdRef.current.get(p.id) : undefined;
+      const labelText = !labelsOn
+        ? ""
+        : solved && g?.severity === "violated"
+          ? "✕"
+          : String(solved && g ? g.order : p.id);
+
+      const estW = Math.max(24, 14 + labelText.length * 6);
+      const estH = 24;
+
+      const collides =
+        !labelsOn ||
+        placedVisibleLabels.some((other) => {
+          const dist = Math.hypot(p.sx - other.sx, p.sy - other.sy);
+          if (dist < LABEL_MIN_DISTANCE_PX) return true;
+          const overlapX = Math.abs(p.sx - other.sx) < (estW + other.w) * 0.5 + 2;
+          const overlapY = Math.abs(p.sy - other.sy) < (estH + other.h) * 0.5 + 2;
+          return overlapX && overlapY;
         });
+
+      if (collides) {
+        entry.el.setAttribute("data-label-visible", "false");
+        entry.badge.style.width = "10px";
+        entry.badge.style.minWidth = "10px";
+        entry.badge.style.height = "10px";
+        entry.badge.style.padding = "0";
+        entry.badge.style.borderWidth = "1.5px";
+        entry.badge.textContent = "";
+        entry.el.style.zIndex =
+          p.id === selectedId || p.id === hoveredId ? "30" : "5";
+      } else {
+        entry.el.setAttribute("data-label-visible", "true");
+        entry.badge.style.width = "auto";
+        entry.badge.style.minWidth = "24px";
+        entry.badge.style.height = "24px";
+        entry.badge.style.padding = "0 4px";
+        entry.badge.style.borderWidth = !solved ? "1.5px" : "2px";
+        entry.badge.textContent = labelText;
+        entry.el.style.zIndex =
+          p.id === selectedId || p.id === hoveredId
+            ? "30"
+            : solved && (g?.severity === "violated" || g?.severity === "tight")
+              ? "20"
+              : "12";
+        placedVisibleLabels.push({ sx: p.sx, sy: p.sy, w: estW, h: estH });
       }
     }
 
     for (const hiddenId of hiddenClusterMemberIds) {
       const entry = markersRef.current.get(hiddenId);
-      if (entry) entry.el.style.display = "none";
+      if (entry) {
+        entry.el.style.display = "none";
+        entry.el.setAttribute("data-label-visible", "false");
+      }
     }
 
-    setLeaderSegments(nextLeaders);
+    // Hide basemap city/place label ("HÀ NỘI") if colliding with depot marker (#17)
+    const depotProjected = projected.find((p) => p.id === 0);
+    if (depotProjected && map.isStyleLoaded()) {
+      const styleLayers = map.getStyle()?.layers ?? [];
+      const placeLayerIds = styleLayers
+        .filter((l) => l.type === "symbol" && /place|city|town|capital/i.test(l.id))
+        .map((l) => l.id);
+      if (placeLayerIds.length > 0) {
+        const hitFeatures = map.queryRenderedFeatures(
+          [
+            [depotProjected.sx - 44, depotProjected.sy - 26],
+            [depotProjected.sx + 44, depotProjected.sy + 26],
+          ],
+          { layers: placeLayerIds },
+        );
+        const collidingLayerIds = new Set(hitFeatures.map((f) => f.layer.id));
+        for (const lid of placeLayerIds) {
+          try {
+            map.setPaintProperty(
+              lid,
+              "text-opacity",
+              collidingLayerIds.has(lid) ? 0 : 1,
+            );
+          } catch {
+            // Ignore immutable basemap layers
+          }
+        }
+      }
+    }
+
+    setLeaderSegments([]);
   }, []);
 
   // Initialize MapLibre GL map ONCE on mount — locked to chosen MapStyle (default Light), independent of app theme
@@ -885,6 +987,18 @@ export function GeoRouteMap({
         }
       });
 
+      map.on("movestart", () => {
+        if (!cancelled) {
+          setIsMapInteracting(true);
+        }
+      });
+
+      map.on("zoomstart", () => {
+        if (!cancelled) {
+          setIsMapInteracting(true);
+        }
+      });
+
       map.on("move", () => {
         if (!cancelled) {
           recomputePinLayout();
@@ -893,6 +1007,14 @@ export function GeoRouteMap({
 
       map.on("moveend", () => {
         if (!cancelled) {
+          setIsMapInteracting(false);
+          recomputePinLayout();
+        }
+      });
+
+      map.on("zoomend", () => {
+        if (!cancelled) {
+          setIsMapInteracting(false);
           recomputePinLayout();
         }
       });
@@ -911,10 +1033,18 @@ export function GeoRouteMap({
       mapRef.current = map;
     };
 
+    const resizeObserver = new ResizeObserver(() => {
+      if (!cancelled && container.clientWidth > 0 && container.clientHeight > 0) {
+        mapRef.current?.resize();
+      }
+    });
+    resizeObserver.observe(container);
+
     void init();
 
     return () => {
       cancelled = true;
+      resizeObserver.disconnect();
       setMapReady(false);
       for (const item of markersRef.current.values()) {
         item.marker.remove();
@@ -1063,8 +1193,9 @@ export function GeoRouteMap({
                 type: "Feature",
                 properties: {
                   color,
-                  opacity: edgeOverlay ? 0.35 : isIncident ? 0.98 : 0.15,
+                  opacity: edgeOverlay ? 0.35 : isIncident ? 1 : 0.15,
                   casingOpacity: edgeOverlay ? 0.45 : isIncident ? 0.96 : 0.15,
+                  glowOpacity: edgeOverlay ? 0.08 : isIncident ? 0.22 : 0.03,
                 },
                 geometry: {
                   type: "LineString",
@@ -1077,8 +1208,9 @@ export function GeoRouteMap({
                 type: "Feature",
                 properties: {
                   color: tokens.routeSolid,
-                  opacity: edgeOverlay ? 0.35 : 0.98,
+                  opacity: edgeOverlay ? 0.35 : 1,
                   casingOpacity: edgeOverlay ? 0.45 : 0.96,
+                  glowOpacity: edgeOverlay ? 0.08 : 0.22,
                 },
                 geometry: geoRouteGeometry.geometry,
               },
@@ -1100,8 +1232,9 @@ export function GeoRouteMap({
         segFeatures.push({
           type: "Feature",
           properties: {
-            color: tokens.routeEstimate,
-            opacity: edgeOverlay ? 0.25 : isIncident ? 0.85 : 0.15,
+            color: "#C8102E",
+            opacity: edgeOverlay ? 0.25 : isIncident ? 0.82 : 0.15,
+            casingOpacity: edgeOverlay ? 0.2 : isIncident ? 0.78 : 0.12,
           },
           geometry: {
             type: "LineString",
@@ -1228,64 +1361,64 @@ export function GeoRouteMap({
       }
 
       const { el, badge } = entry;
+      const isUnvisited = solved && !isDepot && !g;
       el.setAttribute("data-pin-id", String(pt.id));
       el.setAttribute(
         "data-pin-status",
-        isDepot ? "depot" : !solved ? "neutral" : g?.severity ?? "feasible",
+        isDepot ? "depot" : !solved ? "neutral" : isUnvisited ? "unvisited" : (g?.severity ?? "feasible"),
       );
       el.style.zIndex = isDepot
-        ? "30"
+        ? "40"
         : isSelected || isHovered
-          ? "28"
+          ? "32"
           : solved && g?.severity === "violated"
             ? "26"
             : solved && g?.severity === "tight"
               ? "22"
-              : "10";
+              : isUnvisited
+                ? "6"
+                : "10";
 
       // Remove previous status glyph micro-badge if any
       const prevMicro = el.querySelector("[data-status-glyph]");
       if (prevMicro) prevMicro.remove();
 
+      const selectedRingShadow =
+        isSelected || isHovered
+          ? "0 0 0 2.5px #3478F6, 0 0 0 5px rgba(52,120,246,0.22), var(--pin-shadow)"
+          : "var(--pin-shadow)";
+
       if (isDepot) {
-        badge.style.width = "24px";
-        badge.style.height = "24px";
-        badge.style.minWidth = "24px";
+        badge.style.width = "28px";
+        badge.style.height = "28px";
+        badge.style.minWidth = "28px";
         badge.style.padding = "0";
-        badge.style.borderRadius = "6px";
-        badge.style.background = "var(--geo-depot-fill)";
-        badge.style.color = "var(--geo-depot-text)";
-        badge.style.border = "2px solid var(--geo-depot-ring)";
-        badge.style.boxShadow =
-          isSelected || isHovered
-            ? "0 0 0 2px var(--accent), var(--pin-shadow)"
-            : "var(--pin-shadow)";
+        badge.style.borderRadius = "8px";
+        badge.style.background = "#181818";
+        badge.style.color = "#FFFFFF";
+        badge.style.border = "2px solid #FFFFFF";
+        badge.style.boxShadow = selectedRingShadow;
         badge.style.display = "flex";
         badge.style.alignItems = "center";
         badge.style.justifyContent = "center";
-        badge.style.fontSize = "11px";
-        badge.style.fontWeight = "700";
+        badge.style.fontSize = "12px";
+        badge.style.fontWeight = "600";
         badge.style.fontVariantNumeric = "tabular-nums";
         badge.textContent = "D";
       } else {
-        const isTightOrViolated = solved && (g?.severity === "tight" || g?.severity === "violated");
-        const sizePx = !showLabels ? 12 : isTightOrViolated ? 24 : 22;
-        const ringColor = !solved
-          ? "var(--pin-ring-neutral)"
-          : g?.severity === "violated"
-            ? "var(--pin-ring-bad)"
-            : g?.severity === "tight"
-              ? "var(--pin-ring-warn)"
-              : "var(--pin-ring-ok)";
-        const fillColor = !solved
-          ? "var(--pin-fill)"
-          : g?.severity === "violated"
-            ? "var(--pin-fill-bad)"
-            : g?.severity === "tight"
-              ? "var(--pin-fill-warn)"
-              : "var(--pin-fill)";
-        const digitColor = !solved ? "var(--pin-digit-neutral)" : "var(--pin-digit)";
-        const ringWidth = !solved ? 1.5 : 2;
+        const sizePx = !showLabels ? 12 : 24;
+        const fillColor =
+          !solved || isUnvisited
+            ? "#FFFFFF"
+            : g?.severity === "violated"
+              ? "#DC2626"
+              : g?.severity === "tight"
+                ? "#9A5409"
+                : "#147A46";
+        const borderColor = !solved || isUnvisited ? "#737373" : "#FFFFFF";
+        const digitColor = !solved ? "#181818" : isUnvisited ? "#737373" : "#FFFFFF";
+        const borderStyle = isUnvisited ? "dashed" : "solid";
+        const ringWidth = !solved || isUnvisited ? 1.5 : 2;
 
         badge.style.minWidth = `${sizePx}px`;
         badge.style.height = `${sizePx}px`;
@@ -1293,11 +1426,8 @@ export function GeoRouteMap({
         badge.style.borderRadius = "9999px";
         badge.style.background = fillColor;
         badge.style.color = digitColor;
-        badge.style.border = `${ringWidth}px solid ${ringColor}`;
-        badge.style.boxShadow =
-          isSelected || isHovered
-            ? "0 0 0 2px var(--accent), var(--pin-shadow)"
-            : "var(--pin-shadow)";
+        badge.style.border = `${ringWidth}px ${borderStyle} ${borderColor}`;
+        badge.style.boxShadow = selectedRingShadow;
         badge.style.display = "flex";
         badge.style.alignItems = "center";
         badge.style.justifyContent = "center";
@@ -1305,29 +1435,15 @@ export function GeoRouteMap({
         badge.style.fontWeight = "600";
         badge.style.lineHeight = "1";
         badge.style.fontVariantNumeric = "tabular-nums";
-        badge.textContent = showLabels ? String(solved && g ? g.order : pt.id) : "";
-
-        if (isTightOrViolated && showLabels) {
-          const glyph = document.createElement("span");
-          glyph.setAttribute("data-status-glyph", "true");
-          glyph.style.position = "absolute";
-          glyph.style.top = "-4px";
-          glyph.style.right = "-4px";
-          glyph.style.width = "12px";
-          glyph.style.height = "12px";
-          glyph.style.borderRadius = "9999px";
-          glyph.style.background = ringColor;
-          glyph.style.color = "#FFFFFF";
-          glyph.style.fontSize = "8px";
-          glyph.style.fontWeight = "700";
-          glyph.style.lineHeight = "1";
-          glyph.style.display = "flex";
-          glyph.style.alignItems = "center";
-          glyph.style.justifyContent = "center";
-          glyph.style.border = "1px solid #FFFFFF";
-          glyph.textContent = g?.severity === "violated" ? "✕" : "▲";
-          el.appendChild(glyph);
-        }
+        badge.textContent = !showLabels
+          ? isUnvisited
+            ? "○"
+            : ""
+          : solved && g?.severity === "violated"
+            ? "✕"
+            : isUnvisited
+              ? String(pt.id)
+              : String(solved && g ? g.order : pt.id);
       }
     }
 
@@ -1384,16 +1500,18 @@ export function GeoRouteMap({
     };
   }, [hoveredCustomerId, hoveredGantt]);
 
-  const mapOverlayClass =
-    "rounded-xl border border-[var(--map-overlay-border)] bg-[var(--map-overlay-bg)] shadow-[var(--map-overlay-shadow)] backdrop-blur-md";
+  const mapOverlayClass = MAP_FLOATING_PANEL_CLASS;
 
   return (
     <div
-      className={`relative h-full w-full select-none overflow-hidden bg-[var(--bg-canvas)] ${
+      ref={canvasWrapperRef}
+      className={`[container-type:inline-size] relative h-full w-full select-none overflow-hidden bg-[var(--bg-canvas)] ${
         toolMode === "place" && canEdit ? "cursor-crosshair" : ""
       }`}
     >
       <div ref={mapContainerRef} className="h-full w-full" />
+
+      <StopInspectorCard />
 
       {/* SVG Leader lines for overlap-offset pins */}
       {leaderSegments.length > 0 && (
@@ -1423,77 +1541,50 @@ export function GeoRouteMap({
         </svg>
       )}
 
-      {/* 1px inner border so light basemaps cleanly separate from dark chrome */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-30 border border-[var(--border-subtle)]"
-      />
-
-      {/* Top-Left City + Metric Control (8px from edges) */}
+      {/* Top-Left City + Read-only Distance Mode Mirror Chip + Distance Estimate (#1, #22) */}
       {instance && (
-        <div className="pointer-events-none absolute top-2 left-2 z-20 flex flex-wrap items-center gap-1.5">
+        <div className="pointer-events-none absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5">
           <div
-            className={`pointer-events-auto inline-flex items-center gap-2 px-2.5 py-1 text-xs text-[var(--text-primary)] ${mapOverlayClass}`}
+            data-testid="map-top-toolbar"
+            className={`pointer-events-auto inline-flex items-center gap-2 px-2.5 py-1 text-[12px] leading-[1.4] text-[var(--text-primary)] ${mapOverlayClass}`}
           >
             <Navigation strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
             <span className="font-medium">{geoMeta?.city ?? "Street Map"}</span>
 
-            {uiMode === "advanced" && (
-              <>
-                <span className="h-3.5 w-px bg-[var(--border-subtle)]" />
-                <div
-                  role="group"
-                  aria-label="Routing distance mode"
-                  className="inline-flex items-center rounded-md bg-[var(--bg-subtle)] p-0.5"
-                >
-                  {(
-                    [
-                      { id: "haversine", label: "Straight line" },
-                      { id: "osrm", label: "Real Road" },
-                    ] as const
-                  ).map((opt) => {
-                    const active = (geoMeta?.distanceMetric ?? "osrm") === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={isSolving}
-                        onClick={() => {
-                          updateGeoMeta({
-                            distanceMetric: opt.id,
-                            ...(opt.id === "haversine" ? { circuity: 1.0 } : {}),
-                          });
-                          setGeoRouteGeometry(null);
-                        }}
-                        className={`cursor-pointer rounded px-2 py-0.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:text-[var(--text-tertiary)] ${
-                          active
-                            ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                            : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
+            <span aria-hidden="true" className="text-[var(--text-secondary)]">
+              ·
+            </span>
+
+            <Tooltip content="Distance mode — click to edit in Config > Routing" placement="bottom">
+              <button
+                type="button"
+                data-testid="map-distance-mode-chip"
+                onClick={() => requestFocusConfigParam("distanceMetric")}
+                className="inline-flex cursor-pointer items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[12px] font-medium leading-[1.4] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)]"
+              >
+                {isEuclidMode ? "Straight line" : "Real Road"}
+              </button>
+            </Tooltip>
 
             {isEuclidMode && activeSnapshot && !isSolving && straightDistanceMeters > 0 && (
               <>
-                <span className="h-3.5 w-px bg-[var(--border-subtle)]" />
-                <span className="font-mono-tabular font-medium text-[var(--text-secondary)]">
-                  {formatDistanceKm(straightDistanceMeters)} · Straight-line estimate
+                <span aria-hidden="true" className="text-[var(--text-secondary)]">
+                  ·
+                </span>
+                <span className="tabular-nums text-[var(--text-secondary)]">
+                  {formatDistanceKm(straightDistanceMeters)} · straight-line estimate
                 </span>
               </>
             )}
 
             {!isEuclidMode && geoRouteGeometry && isLatestSnapshot && !isSolving && (
               <>
-                <span className="h-3.5 w-px bg-[var(--border-subtle)]" />
-                <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
+                <span aria-hidden="true" className="text-[var(--text-secondary)]">
+                  ·
+                </span>
+                <span className="tabular-nums font-semibold text-[var(--text-primary)]">
                   {formatDistanceKm(geoRouteGeometry.distanceMeters)}{" "}
-                  {geoRouteGeometry.provider === "osrm" ? "road" : "· Straight-line estimate"}
+                  {geoRouteGeometry.provider === "osrm" ? "road" : "· straight-line estimate"}
                 </span>
               </>
             )}
@@ -1504,6 +1595,7 @@ export function GeoRouteMap({
       {/* Anchored Portal Hover Tooltip for Depot & Customer Pins */}
       {mounted &&
         hoveredCustomerId !== null &&
+        hoveredCustomerId !== selectedCustomerId &&
         (hoveredCustomer || hoveredCustomerId === 0) &&
         createPortal(
           <div
@@ -1591,246 +1683,172 @@ export function GeoRouteMap({
         </div>
       )}
 
-      {/* Bottom Controls Row: Left = Post-solve Legend or Pre-solve Hint Pill; Right = Toolbar + Attribution */}
-      <div className="pointer-events-none absolute inset-x-2 bottom-2 z-20 flex flex-wrap-reverse items-end justify-between gap-2">
-        {activeSnapshot ? (
-          <div
-            data-testid="geo-status-legend"
-            className={`pointer-events-auto flex flex-wrap items-center gap-2.5 px-2.5 py-1.5 text-xs text-[var(--text-primary)] ${mapOverlayClass}`}
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="inline-block h-3.5 w-3.5 rounded-full border-2 border-[var(--pin-ring-ok)] bg-[var(--pin-fill)]"
-              />
-              <span className="font-mono-tabular">Feasible ({statusCounts.feasible})</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="inline-flex h-4 w-4 items-center justify-center rounded-full border-2 border-[var(--pin-ring-warn)] bg-[var(--pin-fill-warn)] text-[var(--pin-ring-warn)]"
-              >
-                <Triangle strokeWidth={2.2} className="h-2 w-2 fill-current" />
-              </span>
-              <span className="font-mono-tabular">Tight ({statusCounts.tight})</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="inline-flex h-4 w-4 items-center justify-center rounded-full border-2 border-[var(--pin-ring-bad)] bg-[var(--pin-fill-bad)] text-[var(--pin-ring-bad)]"
-              >
-                <X strokeWidth={2.5} className="h-2.5 w-2.5" />
-              </span>
-              <span className="font-mono-tabular">Violated ({statusCounts.violated})</span>
-            </span>
-          </div>
-        ) : !hintDismissed ? (
-          <div
-            data-testid="geo-hint-pill"
-            className={`pointer-events-auto inline-flex items-center gap-2 px-2.5 py-1.5 text-xs text-[var(--text-secondary)] ${mapOverlayClass}`}
-          >
-            <span>
-              {toolMode === "place"
-                ? "Click anywhere on the street map to add a pin"
-                : "Drag pins to relocate stops · Click Run Solver to compute street travel times"}
-            </span>
-            <button
-              type="button"
-              aria-label="Dismiss map hint"
-              onClick={dismissHintPersistently}
-              className="cursor-pointer rounded p-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-            >
-              <X strokeWidth={1.5} className="h-3 w-3" />
-            </button>
-          </div>
-        ) : (
-          <div />
-        )}
-
-        <div className="pointer-events-auto ml-auto flex items-end gap-2">
-          {/* Map Toolbar */}
-          <div className={`flex items-center gap-1 p-1 ${mapOverlayClass}`}>
-            <Tooltip content="Select & drag pins">
-              <button
-                type="button"
-                onClick={() => setToolMode("select")}
-                className={`flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-                  toolMode === "select"
-                    ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                <MousePointer2 strokeWidth={1.5} className="h-3.5 w-3.5" />
-                <span>Select</span>
-              </button>
-            </Tooltip>
-
-            <Tooltip
-              content={
-                canEdit
-                  ? "Click map to place Depot or new Stop"
-                  : "Editing disabled while solving"
-              }
-              wrapTrigger={!canEdit}
-            >
-              <button
-                type="button"
-                onClick={() => setToolMode("place")}
-                disabled={!canEdit}
-                className={`flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:text-[var(--text-tertiary)] ${
-                  toolMode === "place" && canEdit
-                    ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                <PlusCircle strokeWidth={1.5} className="h-3.5 w-3.5" />
-                <span>Place Stop</span>
-              </button>
-            </Tooltip>
-
-            <div className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" />
-
-            <Tooltip content="Toggle visit order numbers on pins">
-              <button
-                type="button"
-                aria-pressed={showLabels}
-                onClick={() => setShowLabels((v) => !v)}
-                className={`flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-                  showLabels
-                    ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                <Tag strokeWidth={1.5} className="h-3.5 w-3.5" />
-                <span>Numbers</span>
-              </button>
-            </Tooltip>
-
-            <Tooltip content="Zoom out">
-              <button
-                type="button"
-                aria-label="Zoom out"
-                onClick={() => mapRef.current?.zoomOut({ duration: 220 })}
-                className="flex cursor-pointer items-center justify-center rounded-md p-1 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-              >
-                <Minus strokeWidth={1.5} className="h-3.5 w-3.5" />
-              </button>
-            </Tooltip>
-
-            <Tooltip content="Zoom in">
-              <button
-                type="button"
-                aria-label="Zoom in"
-                onClick={() => mapRef.current?.zoomIn({ duration: 220 })}
-                className="flex cursor-pointer items-center justify-center rounded-md p-1 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-              >
-                <Plus strokeWidth={1.5} className="h-3.5 w-3.5" />
-              </button>
-            </Tooltip>
-
-            <Tooltip content="Fit all map pins (F)">
-              <button
-                type="button"
-                onClick={fitMapBounds}
-                className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-              >
-                <Maximize2 strokeWidth={1.5} className="h-3.5 w-3.5" />
-                <span>Fit</span>
-              </button>
-            </Tooltip>
-
-            <div className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" />
-
-            <div ref={moreMenuRef} className="relative">
-              <Tooltip content="Map options">
-                <button
-                  type="button"
-                  aria-expanded={moreMenuOpen}
-                  aria-label="Map options"
-                  data-testid="map-more-btn"
-                  onClick={() => setMoreMenuOpen((v) => !v)}
-                  className={`flex cursor-pointer items-center justify-center rounded-md p-1 transition-colors ${
-                    moreMenuOpen
-                      ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  <MoreHorizontal strokeWidth={1.5} className="h-3.5 w-3.5" />
-                </button>
-              </Tooltip>
-
-              {moreMenuOpen && (
-                <div
-                  role="dialog"
-                  aria-label="Map display options"
-                  className={`absolute right-0 bottom-full z-30 mb-2 w-56 p-3 text-xs ${mapOverlayClass}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="geo-color-by-time"
-                      className="cursor-pointer font-medium text-[var(--text-primary)]"
-                    >
-                      Color by time
-                    </label>
-                    <ToggleSwitch
-                      id="geo-color-by-time"
-                      checked={colorByTime}
-                      onChange={setColorByTime}
-                      ariaLabel="Color route by travel progression"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Compact Map Attribution Control (bottom-right, 8px from canvas edges) */}
-          <div ref={attributionRef} className="relative">
-            <Tooltip content="Map data & attribution">
-              <button
-                type="button"
-                aria-label="Map attribution"
-                aria-expanded={attributionOpen}
-                data-testid="map-attribution-btn"
-                onClick={() => setAttributionOpen((v) => !v)}
-                className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-[var(--map-overlay-border)] bg-[var(--map-overlay-bg)] text-[var(--text-secondary-on-subtle)] shadow-[var(--map-overlay-shadow)] backdrop-blur-md transition-colors hover:text-[var(--text-primary)]`}
-              >
-                <Info strokeWidth={1.5} className="h-3.5 w-3.5" />
-              </button>
-            </Tooltip>
-
-            {attributionOpen && (
-              <div
-                role="dialog"
-                aria-label="Map tile and routing attribution"
-                className={`absolute right-0 bottom-full z-30 mb-2 w-64 space-y-1.5 p-2.5 text-xs text-[var(--text-secondary)] ${mapOverlayClass}`}
-              >
-                <div className="font-semibold text-[var(--text-primary)]">Map Attribution</div>
-                <p className="leading-snug">
-                  Basemap tiles ©{" "}
-                  <a
-                    href={basemapConfig.providerUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline hover:text-[var(--text-primary)]"
-                  >
-                    {basemapConfig.providerName}
-                  </a>{" "}
-                  · Data ©{" "}
-                  <a
-                    href="https://www.openstreetmap.org/copyright"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline hover:text-[var(--text-primary)]"
-                  >
-                    OpenStreetMap contributors
-                  </a>
-                </p>
-                <p className="leading-snug">Street routing via OSRM.</p>
-              </div>
-            )}
-          </div>
+      {/* Edge comparison legend (shown only while Edge Diff is active) */}
+      {snapshots.length >= 2 && showEdgeDiff && (
+        <div className="pointer-events-none absolute left-3 top-[52px] z-20 max-w-[calc(100%-24px)]">
+          <EdgeDiffLegend
+            visible={showEdgeDiff}
+            addedCount={edgeOverlay?.added.size ?? 0}
+            removedCount={edgeOverlay?.removed.length ?? 0}
+            onClose={() => setShowEdgeDiff(false)}
+          />
         </div>
+      )}
+
+      {/* Group B: Dedicated Floating Solution Playback Panel */}
+      {snapshots.length >= 2 && (
+        <div
+          className={`pointer-events-none absolute inset-x-3 bottom-[58px] z-20 flex justify-center transition-opacity duration-150 ${
+            isMapInteracting ? "opacity-40" : "opacity-100"
+          }`}
+        >
+          <PlaybackPanel
+            canvasWidth={canvasWidth}
+            collapsed={playbackCollapsed}
+            onToggleCollapsed={() => setPlaybackCollapsed((v) => !v)}
+            stepLogOpen={stepLogOpen}
+            onToggleStepLog={() => setStepLogOpen((v) => !v)}
+            onCloseStepLog={() => setStepLogOpen(false)}
+          />
+        </div>
+      )}
+
+      {/* Groups A & C: Independent Bottom-Left Map Legend and Bottom-Right Interaction Toolbar */}
+      <div
+        className={`pointer-events-none absolute bottom-3 left-3 right-[44px] z-20 flex items-end justify-between gap-2 transition-opacity duration-150 ${
+          isMapInteracting ? "opacity-40" : "opacity-100"
+        }`}
+      >
+        <MapLegend
+          mode="geo"
+          hasSolvedResult={Boolean(activeSnapshot)}
+          feasibleCount={statusCounts.feasible}
+          tightCount={statusCounts.tight}
+          violatedCount={statusCounts.violated}
+          unvisitedCount={statusCounts.unvisited}
+          canvasWidth={canvasWidth}
+          preSolveHintText={
+            toolMode === "place"
+              ? "Click map to add a pin"
+              : "Drag pins · Run Solver to optimize"
+          }
+          hintDismissed={hintDismissed}
+          onDismissHint={dismissHintPersistently}
+        />
+
+        <div className="ml-auto flex shrink-0 items-center">
+          <MapToolbar
+            canvasWidth={canvasWidth}
+            showEditingControls
+            canEdit={canEdit}
+            toolMode={toolMode}
+            onChangeToolMode={setToolMode}
+            showLabels={showLabels}
+            onToggleLabels={() => setShowLabels((v) => !v)}
+            onZoomOut={() => mapRef.current?.zoomOut({ duration: 220 })}
+            onZoomIn={() => mapRef.current?.zoomIn({ duration: 220 })}
+            onFit={fitMapBounds}
+            fitTooltip="Fit all map pins (F)"
+            moreMenuContent={(closeMenu) => (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="geo-color-by-time"
+                    className="cursor-pointer font-medium text-[var(--text-primary)]"
+                  >
+                    Color by time
+                  </label>
+                  <ToggleSwitch
+                    id="geo-color-by-time"
+                    checked={colorByTime}
+                    onChange={setColorByTime}
+                    ariaLabel="Color route by travel progression"
+                  />
+                </div>
+
+                {snapshots.length >= 2 && (
+                  <>
+                    <div className="border-t border-[var(--border-subtle)]" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowEdgeDiff(!showEdgeDiff);
+                        closeMenu();
+                      }}
+                      className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <GitCompareArrows className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                        <span>Edge Diff</span>
+                      </span>
+                      <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                        {showEdgeDiff ? "On" : "Off"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStepLogOpen(true);
+                        closeMenu();
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                      <span>Step Log</span>
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+          />
+        </div>
+      </div>
+
+      {/* Info (i) Attribution Control positioned cleanly 12px inside bottom-right corner (#21) */}
+      <div ref={attributionRef} className="pointer-events-auto absolute bottom-3 right-3 z-20">
+        <Tooltip content="Map data & attribution">
+          <button
+            type="button"
+            aria-label="Map attribution"
+            aria-expanded={attributionOpen}
+            data-testid="map-attribution-btn"
+            onClick={() => setAttributionOpen((v) => !v)}
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-[var(--map-overlay-border)] bg-[var(--map-overlay-bg)] text-[var(--text-secondary-on-subtle)] shadow-[var(--map-overlay-shadow)] backdrop-blur-md transition-colors hover:text-[var(--text-primary)]"
+          >
+            <Info strokeWidth={1.5} className="h-3.5 w-3.5" />
+          </button>
+        </Tooltip>
+
+        {attributionOpen && (
+          <div
+            role="dialog"
+            aria-label="Map tile and routing attribution"
+            className={`absolute right-0 bottom-full z-30 mb-2 w-64 space-y-1.5 p-2.5 text-[12px] leading-[1.4] text-[var(--text-secondary)] ${mapOverlayClass}`}
+          >
+            <div className="font-semibold text-[var(--text-primary)]">Map Attribution</div>
+            <p>
+              Basemap tiles ©{" "}
+              <a
+                href={basemapConfig.providerUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="underline hover:text-[var(--text-primary)]"
+              >
+                {basemapConfig.providerName}
+              </a>{" "}
+              · Data ©{" "}
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noreferrer"
+                className="underline hover:text-[var(--text-primary)]"
+              >
+                OpenStreetMap contributors
+              </a>
+            </p>
+            <p>Street routing via OSRM.</p>
+          </div>
+        )}
       </div>
     </div>
   );

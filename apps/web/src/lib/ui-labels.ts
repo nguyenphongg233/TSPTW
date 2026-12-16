@@ -1,7 +1,5 @@
 import type { LoadedInstance } from "../store/workbench-store";
 
-export type UiMode = "simple" | "advanced";
-
 export function isGeneratedSuite(suite?: string | null): boolean {
   if (!suite) return true;
   const s = suite.toLowerCase();
@@ -96,29 +94,16 @@ export interface TerminologyMap {
   benchmarksHeading: string;
 }
 
-export function getTerminology(uiMode: UiMode): TerminologyMap {
-  if (uiMode === "advanced") {
-    return {
-      slack: "Slack",
-      earliest: "Earliest",
-      latest: "Latest",
-      service: "Service",
-      waiting: "Waiting",
-      benchmarksNav: "Benchmarks",
-      historyNav: "History",
-      leaderboardTab: "120s Benchmark Leaderboard (ALNS v2 vs SOTA)",
-      benchmarksHeading: "Featured Scenarios & BKS Benchmarks",
-    };
-  }
+export function getTerminology(): TerminologyMap {
   return {
-    slack: "Time buffer",
-    earliest: "Opens",
-    latest: "Closes",
-    service: "Service time",
-    waiting: "Wait time",
-    benchmarksNav: "Sample Data",
-    historyNav: "Runs",
-    leaderboardTab: "Benchmark Leaderboard",
-    benchmarksHeading: "Sample Data & Templates",
+    slack: "Slack",
+    earliest: "Earliest",
+    latest: "Latest",
+    service: "Service",
+    waiting: "Waiting",
+    benchmarksNav: "Benchmarks",
+    historyNav: "History",
+    leaderboardTab: "120s Benchmark Leaderboard (ALNS v2 vs SOTA)",
+    benchmarksHeading: "Featured Scenarios & BKS Benchmarks",
   };
 }

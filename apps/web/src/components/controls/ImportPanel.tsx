@@ -665,8 +665,10 @@ export function ImportPanel() {
     setLeftTab("stops");
   };
 
+  const hasContent = rawText.trim().length > 0;
+
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto p-3 text-xs text-[var(--text-primary)]">
+    <div className="flex h-full flex-col gap-3.5 overflow-y-auto p-4 text-xs text-[var(--text-primary)]">
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -683,25 +685,27 @@ export function ImportPanel() {
             fileInputRef.current?.click();
           }
         }}
-        className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed px-3 py-5 text-center transition-colors ${
+        className={`flex cursor-pointer flex-col items-center justify-center rounded-[12px] border border-dashed px-4 py-5 text-center transition-colors ${
           isDragging
-            ? "border-[var(--accent-brand)] bg-[var(--accent-soft-bg)]"
-            : "border-[var(--border-strong)] bg-[var(--bg-elevated)] hover:border-[var(--accent-brand)]/70 hover:bg-[var(--bg-hover)]"
+            ? "border-[var(--accent)] bg-[var(--accent-soft-bg)]"
+            : "border-[var(--border-accent)] bg-[var(--accent-soft-bg)]/70 hover:border-[var(--accent)]"
         }`}
       >
-        <Upload className="mb-1.5 h-5 w-5 text-[var(--accent-brand)]" />
-        <p className="font-medium text-[var(--text-primary)]">
+        <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-accent)] bg-[#FBE0E3] text-[var(--accent)]">
+          <Upload strokeWidth={1.5} className="h-4 w-4" />
+        </div>
+        <p className="text-[13px] font-medium text-[var(--text-primary)]">
           Drop <span className="font-mono-tabular">.inp</span>,{" "}
           <span className="font-mono-tabular">.csv</span>, or{" "}
           <span className="font-mono-tabular">.json</span> file
         </p>
-        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-          or click to browse from disk
+        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+          or click to browse from computer
         </p>
         {fileName && (
-          <div className="mt-2 inline-flex items-center gap-1 rounded bg-[var(--bg-canvas)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">
-            <FileText className="h-3 w-3 text-[var(--accent-brand)]" />
-            <span className="max-w-[200px] truncate">{fileName}</span>
+          <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs text-[var(--text-secondary)]">
+            <FileText strokeWidth={1.5} className="h-3 w-3 text-[var(--accent)]" />
+            <span className="max-w-[180px] truncate">{fileName}</span>
           </div>
         )}
         <input
@@ -714,12 +718,12 @@ export function ImportPanel() {
       </div>
 
       <div className="flex flex-1 flex-col">
-        <div className="mb-1 flex items-center justify-between">
+        <div className="mb-1.5 flex items-center justify-between">
           <label
             htmlFor="tsptw-import-textarea"
-            className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+            className="text-xs font-medium uppercase tracking-wide text-[var(--text-secondary)]"
           >
-            Paste Content
+            PASTE CONTENT
           </label>
           {rawText.length > 0 && (
             <button
@@ -728,7 +732,7 @@ export function ImportPanel() {
                 setRawText("");
                 setFileName(null);
               }}
-              className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              className="cursor-pointer text-xs font-medium text-[var(--accent-soft-text)] hover:underline"
             >
               Clear
             </button>
@@ -739,23 +743,23 @@ export function ImportPanel() {
           value={rawText}
           onChange={(e) => setRawText(e.target.value)}
           spellCheck={false}
-          placeholder={`Paste .inp matrix, CSV, Geo CSV (lat/lng), or JSON...\n\nGeo CSV Example:\nid,name,lat,lng,opens,closes,service_min\n0,Depot,21.0285,105.8542,08:00,18:00,0\n1,Stop A,21.0338,105.8501,08:30,10:00,5`}
-          className="font-mono-tabular min-h-[160px] flex-1 resize-none rounded-md border border-[var(--border-control)] bg-[var(--bg-canvas)] p-2.5 text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent-brand)] focus:outline-none"
+          placeholder={`Paste .inp matrix, CSV, Geo CSV (lat/lng), or JSON...\n\nid,name,lat,lng,opens,closes,service_min\n0,HUST Depot,21.0041,105.8438,08:00,18:00,0\n1,Hồ Hoàn Kiếm,21.0285,105.8542,08:30,10:00,5`}
+          className="font-code min-h-[150px] flex-1 resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
         />
       </div>
 
       {preview && (
         <div
-          className={`flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs ${
+          className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
             preview.ok
-              ? "border-[var(--status-feasible)]/30 bg-[var(--status-feasible-bg)] text-[var(--status-feasible)]"
-              : "border-[var(--status-violated)]/30 bg-[var(--status-violated-bg)] text-[var(--status-violated)]"
+              ? "border-[var(--border-accent)] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
+              : "border-[var(--danger-soft-text)]/25 bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
           }`}
         >
           {preview.ok ? (
-            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <CheckCircle2 strokeWidth={1.5} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           ) : (
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <AlertCircle strokeWidth={1.5} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           )}
           <div className="min-w-0 leading-snug">
             {preview.ok ? (
@@ -774,7 +778,11 @@ export function ImportPanel() {
         type="button"
         disabled={!preview?.ok || isLocked}
         onClick={handleLoad}
-        className="w-full rounded-md border border-[var(--accent)] bg-[var(--accent-soft-bg)] px-3 py-2 text-xs font-medium text-[var(--accent-soft-text)] transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+        className={`h-9 w-full cursor-pointer rounded-lg border px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+          hasContent && preview?.ok
+            ? "border-[var(--cta-primary)] bg-[var(--cta-primary)] text-[var(--cta-primary-text)] hover:bg-[var(--cta-primary-hover)]"
+            : "border-[var(--border-accent)] bg-[var(--bg-surface)] text-[var(--accent-soft-text)] hover:bg-[var(--accent-soft-bg)]"
+        }`}
       >
         Load Instance
       </button>

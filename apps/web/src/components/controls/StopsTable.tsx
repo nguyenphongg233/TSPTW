@@ -2,7 +2,8 @@
 
 import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Info, Lock, Search, Trash2, X } from "lucide-react";
+import { AlignJustify, ChevronDown, Info, Lock, Rows3, Search, Trash2, X } from "lucide-react";
+import { StatusChip } from "@/components/ui/StatusChip";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { NO_TIME_WINDOW_INF, type CustomerWindow } from "@tsptw/shared";
 import { deriveGanttStops, type GanttStop } from "../../lib/gantt-schedule";
@@ -66,11 +67,14 @@ function getSeverityIcon(severity: GanttStop["severity"]): string {
   return "";
 }
 
-export function StopsTable() {
+export interface StopsTableProps {
+  externalSearchQuery?: string;
+}
+
+export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
   const instance = useWorkbenchStore((s) => s.instance);
   const status = useWorkbenchStore((s) => s.status);
   const ignoreTimeWindows = useWorkbenchStore((s) => s.config.ignoreTimeWindows);
-  const uiMode = useWorkbenchStore((s) => s.uiMode);
   const stopsFilter = useWorkbenchStore((s) => s.stopsFilter);
   const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
   const hoveredCustomerId = useWorkbenchStore((s) => s.hoveredCustomerId);
@@ -84,16 +88,18 @@ export function StopsTable() {
   const setSelectedCustomerId = useWorkbenchStore((s) => s.setSelectedCustomerId);
 
   const [jumpQuery, setJumpQuery] = useState("");
+  const [density, setDensity] = useState<"compact" | "comfortable">("compact");
   const [editingCell, setEditingCell] = useState<EditingCell | null>(null);
   const [editDraft, setEditDraft] = useState("");
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
-  const terms = useMemo(() => getTerminology(uiMode), [uiMode]);
+  const terms = useMemo(() => getTerminology(), []);
   const isLocked = status === "running" || status === "queued";
   const isGeo = instance?.coordinateSource === "geo";
   const startTimeSec = instance?.geoMeta?.startTimeSec ?? 28800;
   const stopNames = instance?.geoMeta?.stopNames;
+  const hasNamedStops = Boolean(isGeo && stopNames && Object.keys(stopNames).length > 0);
 
   const ganttByCustomer = useMemo(() => {
     const map = new Map<number, GanttStop>();
@@ -119,26 +125,26 @@ export function StopsTable() {
 
   const filteredCustomers = useMemo(() => {
     if (!instance) return [];
-    const trimmed = jumpQuery.trim().toLowerCase();
+    const combinedQuery = (jumpQuery.trim() || externalSearchQuery.trim()).toLowerCase();
     return instance.customers.filter((c) => {
       if (stopsFilter !== "all") {
         const g = ganttByCustomer.get(c.id);
         if (!g || g.severity !== stopsFilter) return false;
       }
-      if (trimmed.length > 0) {
+      if (combinedQuery.length > 0) {
         const name = stopNames?.[c.id]?.toLowerCase() ?? "";
-        if (!String(c.id).includes(trimmed) && !name.includes(trimmed)) {
+        if (!String(c.id).includes(combinedQuery) && !name.includes(combinedQuery)) {
           return false;
         }
       }
       return true;
     });
-  }, [instance, jumpQuery, stopsFilter, ganttByCustomer, stopNames]);
+  }, [instance, jumpQuery, externalSearchQuery, stopsFilter, ganttByCustomer, stopNames]);
 
   const rowVirtualizer = useVirtualizer({
     count: filteredCustomers.length,
     getScrollElement: () => scrollContainerRef.current,
-    estimateSize: () => 34,
+    estimateSize: () => (hasNamedStops && density === "comfortable" ? 52 : 36),
     overscan: 10,
   });
 
@@ -226,57 +232,78 @@ export function StopsTable() {
   ];
 
   return (
-    <div className="flex h-full flex-col bg-[var(--bg-surface)] text-xs text-[var(--text-primary)]">
-      <div className="space-y-2 border-b border-[var(--border-subtle)] p-2.5">
-        <div className="relative w-full">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-          <input
-            type="text"
-            data-shortcut-search="true"
-            value={jumpQuery}
-            onChange={(e) => setJumpQuery(e.target.value)}
-            onKeyDown={handleJumpKeyDown}
-            placeholder="Jump to Stop # (/)"
-            aria-label="Jump to Stop #"
-            className="font-mono-tabular w-full rounded-md border border-[var(--border-control)] bg-[var(--bg-app)] py-1.5 pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent-brand)] focus:outline-none"
-          />
-          {jumpQuery.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setJumpQuery("")}
-              aria-label="Clear stop filter"
-              className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-
-        {/* Quick Filter Chips */}
-        <div
-          className="grid grid-cols-3 gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5"
-          role="group"
-          aria-label="Filter stops by status"
-        >
-          {filterChips.map((chip) => {
-            const active = stopsFilter === chip.id;
-            return (
+    <div className="flex h-full flex-col bg-transparent text-xs text-[var(--text-primary)]">
+      <div className="space-y-1.5 border-b border-[var(--border-subtle)] px-2.5 py-2">
+        <div className="flex items-center gap-1.5">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+            <input
+              type="text"
+              data-shortcut-search="true"
+              value={jumpQuery}
+              onChange={(e) => setJumpQuery(e.target.value)}
+              onKeyDown={handleJumpKeyDown}
+              placeholder="Jump to Stop # (/)"
+              aria-label="Jump to Stop #"
+              className="font-mono-tabular h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--accent-brand)] focus:outline-none"
+            />
+            {jumpQuery.length > 0 && (
               <button
-                key={chip.id}
                 type="button"
-                aria-pressed={active}
-                onClick={() => setStopsFilter(chip.id)}
-                className={`flex cursor-pointer items-center justify-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium transition-colors ${
-                  active
-                    ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                    : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
-                }`}
+                onClick={() => setJumpQuery("")}
+                aria-label="Clear stop filter"
+                className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
-                <span>{chip.label}</span>
-                <span className="font-mono-tabular text-[var(--text-secondary-on-subtle)]">({chip.count})</span>
+                <X className="h-3.5 w-3.5" />
               </button>
-            );
-          })}
+            )}
+          </div>
+
+          {/* Compact Filter Select */}
+          <div className="relative shrink-0">
+            <ChevronDown
+              strokeWidth={1.5}
+              className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
+            />
+            <select
+              aria-label="Filter stops by status"
+              value={stopsFilter}
+              onChange={(e) => setStopsFilter(e.target.value as StopsFilterMode)}
+              className="font-mono-tabular h-8 cursor-pointer appearance-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-2.5 pr-7 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--accent-brand)] focus:outline-none"
+            >
+              {filterChips.map((chip) => (
+                <option key={chip.id} value={chip.id}>
+                  {chip.label} {chip.count}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {hasNamedStops && (
+            <Tooltip
+              content={
+                density === "compact"
+                  ? "Switch to comfortable 2-line rows"
+                  : "Switch to compact 1-line rows"
+              }
+              placement="bottom"
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  setDensity((d) => (d === "compact" ? "comfortable" : "compact"))
+                }
+                aria-label="Toggle stop list density"
+                className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                {density === "compact" ? (
+                  <Rows3 strokeWidth={1.5} className="h-3.5 w-3.5" />
+                ) : (
+                  <AlignJustify strokeWidth={1.5} className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </Tooltip>
+          )}
         </div>
 
         {isLocked && (
@@ -287,8 +314,8 @@ export function StopsTable() {
         )}
 
         {ignoreTimeWindows && (
-          <div className="flex items-center gap-1.5 rounded-md bg-[var(--accent-soft-bg)] px-2 py-1 text-xs text-[var(--accent-soft-text)]">
-            <Info className="h-3.5 w-3.5 shrink-0" />
+          <div className="flex items-center gap-1.5 rounded-md bg-[var(--bg-subtle)] px-2 py-1 text-[12px] leading-[1.4] text-[var(--text-secondary-on-subtle)]">
+            <Info className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
             <span>Pure TSP active (s = 0, e = 0, l = ∞)</span>
           </div>
         )}
@@ -322,37 +349,44 @@ export function StopsTable() {
       ) : (
         <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
           {/* Sticky Header */}
-          <div className="sticky top-0 z-10 grid grid-cols-[32px_62px_62px_42px_minmax(74px,1fr)_24px] items-center gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-medium text-[var(--text-secondary)]">
-            <span>#</span>
-            <span title={terms.earliest} className="text-right">
-              {terms.earliest}
-            </span>
-            <span title={terms.latest} className="text-right">
-              {terms.latest}
-            </span>
-            <span title="Service time" className="text-right">
-              Svc
-            </span>
-            <span title={uiMode === "advanced" ? "Slack" : "Time buffer"} className="text-right">
-              {uiMode === "advanced" ? "Slack" : "Buffer"}
-            </span>
-            <span />
-          </div>
+          {hasNamedStops ? (
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium uppercase tracking-wide text-[var(--text-secondary)]">
+              <span>Stop &amp; Time Window</span>
+              <span>Slack</span>
+            </div>
+          ) : (
+            <div className="sticky top-0 z-10 grid grid-cols-[32px_62px_62px_42px_minmax(74px,1fr)_24px] items-center gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-medium text-[var(--text-secondary)]">
+              <span>#</span>
+              <span title={terms.earliest} className="text-right">
+                {terms.earliest}
+              </span>
+              <span title={terms.latest} className="text-right">
+                {terms.latest}
+              </span>
+              <span title="Service time" className="text-right">
+                Svc
+              </span>
+              <span title="Slack" className="text-right">
+                Slack
+              </span>
+              <span />
+            </div>
+          )}
 
           {/* Depot Row */}
           <div
             onMouseEnter={() => setHoveredCustomerId(0)}
             onMouseLeave={() => setHoveredCustomerId(null)}
             onClick={() => setSelectedCustomerId(0, true)}
-            className={`grid cursor-pointer grid-cols-[32px_62px_62px_42px_minmax(74px,1fr)_24px] items-center gap-1 border-b border-[var(--border-subtle)] px-2.5 py-1.5 text-[13px] transition-colors ${
+            className={`grid h-9 cursor-pointer grid-cols-[32px_62px_62px_42px_minmax(74px,1fr)_24px] items-center gap-1 border-b border-[var(--border-subtle)] px-2.5 text-[13px] transition-colors ${
               selectedCustomerId === 0
-                ? "bg-[var(--accent-soft-bg)]"
+                ? "bg-[var(--info-soft-bg)]"
                 : hoveredCustomerId === 0
                   ? "bg-[var(--bg-subtle)]"
                   : "hover:bg-[var(--bg-subtle)]"
             }`}
           >
-            <span className="font-mono-tabular inline-flex h-5 w-6 items-center justify-center rounded bg-[var(--geo-depot-fill)] text-xs font-semibold text-[var(--geo-depot-text)]">
+            <span className="font-mono-tabular inline-flex h-5 w-6 items-center justify-center rounded border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--text-primary)]">
               0
             </span>
             <Tooltip content={stopNames?.[0] ?? "Depot"} placement="left">
@@ -382,6 +416,7 @@ export function StopsTable() {
             </div>
           ) : (
             <div
+              key={`${hasNamedStops ? "named" : "num"}-${density}`}
               style={{
                 height: `${rowVirtualizer.getTotalSize()}px`,
                 width: "100%",
@@ -472,11 +507,192 @@ export function StopsTable() {
                   );
                 };
 
-                const stopName = stopNames?.[customer.id];
+                const stopName = stopNames?.[customer.id] ?? `Stop #${customer.id}`;
+                const badgeClass =
+                  gantt?.severity === "violated"
+                    ? "bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
+                    : gantt?.severity === "tight"
+                      ? "bg-[var(--warning-soft-bg)] text-[var(--warning-soft-text)]"
+                      : "bg-[var(--bg-subtle)] text-[var(--text-primary)]";
+
+                if (hasNamedStops) {
+                  const showWarningChip =
+                    gantt?.severity === "violated" || gantt?.severity === "tight";
+                  const chipVariant = gantt?.severity === "violated" ? "violated" : "tight";
+                  const chipLabel = gantt?.severity === "violated" ? "Violated" : "Tight";
+
+                  if (density === "compact") {
+                    const eLabel = !Number.isFinite(customer.e)
+                      ? "—"
+                      : formatClockTime(customer.e, startTimeSec);
+                    const lLabel = !Number.isFinite(customer.l)
+                      ? "—"
+                      : customer.l >= NO_TIME_WINDOW_INF
+                        ? "∞"
+                        : formatClockTime(customer.l, startTimeSec);
+                    const sLabel = !Number.isFinite(customer.s)
+                      ? "—"
+                      : formatDurationCompact(customer.s);
+
+                    return (
+                      <div
+                        key={customer.id}
+                        data-stop-row="true"
+                        style={{
+                          position: "absolute",
+                          top: 0,
+                          left: 0,
+                          width: "100%",
+                          height: `${virtualRow.size}px`,
+                          transform: `translateY(${virtualRow.start}px)`,
+                        }}
+                        onMouseEnter={() => setHoveredCustomerId(customer.id)}
+                        onMouseLeave={() => setHoveredCustomerId(null)}
+                        onClick={() => setSelectedCustomerId(customer.id, true)}
+                        title={
+                          validationError ??
+                          `#${customer.id} · ${stopName} · ${eLabel}–${lLabel} · Svc ${sLabel}`
+                        }
+                        className={`group flex cursor-pointer items-center justify-between gap-2 overflow-hidden border-b border-[var(--border-subtle)] px-2.5 text-xs transition-colors ${
+                          isSelected
+                            ? "bg-[var(--info-soft-bg)]"
+                            : isHovered
+                              ? "bg-[var(--bg-subtle)]"
+                              : "hover:bg-[var(--bg-subtle)]"
+                        }`}
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                          <span
+                            className={`font-mono-tabular inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1 text-xs font-semibold ${badgeClass}`}
+                          >
+                            {customer.id}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-xs font-medium text-[var(--text-primary)]">
+                            {stopName}
+                          </span>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
+                            {eLabel}–{lLabel}
+                          </span>
+                          <span className="font-mono-tabular hidden text-xs text-[var(--text-muted)] sm:inline">
+                            · {sLabel}
+                          </span>
+                          {showWarningChip && (
+                            <span
+                              aria-label={chipLabel}
+                              className={`h-2 w-2 rounded-full ${
+                                chipVariant === "violated"
+                                  ? "bg-[var(--danger)]"
+                                  : "bg-[#F28C28]"
+                              }`}
+                            />
+                          )}
+                          <span className={`font-mono-tabular w-11 text-right text-xs ${slackColorClass}`}>
+                            {gantt
+                              ? gantt.latest >= NO_TIME_WINDOW_INF
+                                ? "∞"
+                                : formatSignedDurationCompact(gantt.slackToLatest)
+                              : "—"}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={isLocked}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              deleteCustomer(customer.id);
+                            }}
+                            title={`Delete stop #${customer.id}`}
+                            aria-label={`Delete stop ${customer.id}`}
+                            className="hidden h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--text-muted)] transition-opacity hover:bg-[var(--danger-soft-bg)] hover:text-[var(--danger-soft-text)] focus:inline-flex group-hover:inline-flex disabled:cursor-not-allowed disabled:hidden"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={customer.id}
+                      data-stop-row="true"
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        width: "100%",
+                        height: `${virtualRow.size}px`,
+                        transform: `translateY(${virtualRow.start}px)`,
+                      }}
+                      onMouseEnter={() => setHoveredCustomerId(customer.id)}
+                      onMouseLeave={() => setHoveredCustomerId(null)}
+                      onClick={() => setSelectedCustomerId(customer.id, true)}
+                      title={validationError ?? `#${customer.id} · ${stopName}`}
+                      className={`group flex cursor-pointer flex-col justify-center gap-0.5 border-b border-[var(--border-subtle)] px-3 py-1 text-xs transition-colors ${
+                        isSelected
+                          ? "bg-[var(--info-soft-bg)]"
+                          : isHovered
+                            ? "bg-[var(--bg-subtle)]"
+                            : "hover:bg-[var(--bg-subtle)]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className={`font-mono-tabular inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1 text-xs font-semibold ${badgeClass}`}
+                          >
+                            {customer.id}
+                          </span>
+                          <span className="truncate text-[13px] font-medium text-[var(--text-primary)]">
+                            {stopName}
+                          </span>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          {showWarningChip && <StatusChip variant={chipVariant} label={chipLabel} />}
+                          <button
+                            type="button"
+                            disabled={isLocked}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              deleteCustomer(customer.id);
+                            }}
+                            title={`Delete stop #${customer.id}`}
+                            aria-label={`Delete stop ${customer.id}`}
+                            className="flex h-5 w-5 cursor-pointer items-center justify-center rounded text-[var(--text-muted)] opacity-0 transition-opacity hover:bg-[var(--danger-soft-bg)] hover:text-[var(--danger-soft-text)] focus:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-0"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pl-7 text-xs text-[var(--text-secondary)]">
+                        <div className="flex items-center gap-1">
+                          <span className="w-[46px]">{renderEditableCell("e", terms.earliest)}</span>
+                          <span className="text-[var(--text-muted)]">–</span>
+                          <span className="w-[46px]">{renderEditableCell("l", terms.latest)}</span>
+                          <span className="text-[var(--text-muted)]">·</span>
+                          <span className="text-[var(--text-muted)]">Svc</span>
+                          <span className="w-[38px]">{renderEditableCell("s", terms.service)}</span>
+                        </div>
+                        <span className={`font-mono-tabular shrink-0 text-xs ${slackColorClass}`}>
+                          {gantt
+                            ? gantt.latest >= NO_TIME_WINDOW_INF
+                              ? "∞"
+                              : formatSignedDurationCompact(gantt.slackToLatest)
+                            : "—"}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }
 
                 return (
                   <div
                     key={customer.id}
+                    data-stop-row="true"
                     style={{
                       position: "absolute",
                       top: 0,
@@ -488,18 +704,18 @@ export function StopsTable() {
                     onMouseEnter={() => setHoveredCustomerId(customer.id)}
                     onMouseLeave={() => setHoveredCustomerId(null)}
                     onClick={() => setSelectedCustomerId(customer.id, true)}
-                    title={validationError ?? (stopName ? `#${customer.id} · ${stopName}` : undefined)}
+                    title={validationError ?? (stopNames?.[customer.id] ? `#${customer.id} · ${stopName}` : undefined)}
                     className={`group grid cursor-pointer grid-cols-[32px_62px_62px_42px_minmax(74px,1fr)_24px] items-center gap-1 border-b border-[var(--border-subtle)] px-2.5 text-[13px] transition-colors ${
                       isSelected
-                        ? "bg-[var(--accent-soft-bg)]"
+                        ? "bg-[var(--info-soft-bg)]"
                         : isHovered
                           ? "bg-[var(--bg-subtle)]"
                           : "hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
                     <span
-                      title={stopName ? `#${customer.id} · ${stopName}` : `#${customer.id}`}
-                      className="font-mono-tabular text-[13px] font-medium text-[var(--text-secondary)]"
+                      title={stopNames?.[customer.id] ? `#${customer.id} · ${stopName}` : `#${customer.id}`}
+                      className={`font-mono-tabular inline-flex h-5 w-6 items-center justify-center rounded-full text-xs font-semibold ${badgeClass}`}
                     >
                       {customer.id}
                     </span>

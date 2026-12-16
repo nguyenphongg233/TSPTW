@@ -7,6 +7,7 @@ import {
   ArrowUpDown,
   Clock,
   Filter,
+  MapPin,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -60,14 +61,14 @@ function getSeverityIcon(severity: GanttStop["severity"]): string {
 
 export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
   const instance = useWorkbenchStore((s) => s.instance);
-  const uiMode = useWorkbenchStore((s) => s.uiMode);
   const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
   const hoveredCustomerId = useWorkbenchStore((s) => s.hoveredCustomerId);
   const selectedCustomerId = useWorkbenchStore((s) => s.selectedCustomerId);
   const setHoveredCustomerId = useWorkbenchStore((s) => s.setHoveredCustomerId);
   const setSelectedCustomerId = useWorkbenchStore((s) => s.setSelectedCustomerId);
+  const setWorkspaceTab = useWorkbenchStore((s) => s.setWorkspaceTab);
 
-  const terms = useMemo(() => getTerminology(uiMode), [uiMode]);
+  const terms = useMemo(() => getTerminology(), []);
   const isGeo = instance?.coordinateSource === "geo";
   const startTimeSec = instance?.geoMeta?.startTimeSec ?? 28800;
   const stopNames = instance?.geoMeta?.stopNames;
@@ -282,17 +283,33 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
         )}
 
         {/* Jump to Stop # */}
-        <div className="relative ml-auto flex items-center">
-          <Search className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-[var(--text-muted)]" />
-          <input
-            type="text"
-            value={jumpQuery}
-            onChange={(e) => setJumpQuery(e.target.value)}
-            onKeyDown={handleJumpKeyDown}
-            placeholder="Jump to Stop #"
-            aria-label="Jump to Stop #"
-            className="w-32 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] py-0.5 pl-7 pr-2 text-xs tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent-brand)] focus:outline-none"
-          />
+        <div className="relative ml-auto flex items-center gap-1.5">
+          {selectedCustomerId !== null && (
+            <button
+              type="button"
+              data-testid="gantt-show-on-map-btn"
+              onClick={() => {
+                setSelectedCustomerId(selectedCustomerId, true);
+                setWorkspaceTab("map");
+              }}
+              className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-[var(--selected-border)]/40 bg-[var(--info-soft-bg)] px-2 text-xs font-medium text-[var(--info-soft-text)] transition-colors hover:border-[var(--selected-border)]"
+            >
+              <MapPin className="h-3.5 w-3.5 shrink-0" />
+              <span>Show #{selectedCustomerId} on Map</span>
+            </button>
+          )}
+          <div className="relative flex items-center">
+            <Search className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-[var(--text-muted)]" />
+            <input
+              type="text"
+              value={jumpQuery}
+              onChange={(e) => setJumpQuery(e.target.value)}
+              onKeyDown={handleJumpKeyDown}
+              placeholder="Jump to Stop #"
+              aria-label="Jump to Stop #"
+              className="w-32 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] py-0.5 pl-7 pr-2 text-xs tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent-brand)] focus:outline-none"
+            />
+          </div>
         </div>
 
         {/* Time-axis range zoom slider */}
@@ -346,8 +363,7 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
             <span>
               <span className="font-semibold tabular-nums">{counts.violated}</span>{" "}
-              {counts.violated === 1 ? "stop misses its" : "stops miss their"}{" "}
-              {uiMode === "advanced" ? "latest deadline [l]" : `${terms.latest.toLowerCase()} deadline`}.
+              {counts.violated === 1 ? "stop misses its" : "stops miss their"} latest deadline [l].
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -490,9 +506,11 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
                         ? `Stop #${stop.customerId}${stopNames?.[stop.customerId] ? ` (${stopNames[stop.customerId]})` : ""} (Order ${stop.order}) | ${terms.earliest}–${terms.latest} [${formatClockTime(stop.earliest, startTimeSec)}, ${formatClockTime(stop.latest, startTimeSec)}] | Arrival ${formatClockTime(stop.arrivalTime, startTimeSec)} | ${terms.waiting} ${formatDurationCompact(stop.waitingTime)} | ${terms.service} ${formatDurationCompact(stop.service)} | Finish ${formatClockTime(stop.finishTime, startTimeSec)} | ${terms.slack} ${formatSignedDurationCompact(stop.slackToLatest)}`
                         : `Stop #${stop.customerId} (Order ${stop.order}) | ${terms.earliest}–${terms.latest} [${stop.earliest}, ${stop.latest}] | Arrival ${stop.arrivalTime} | ${terms.waiting} ${stop.waitingTime} | ${terms.service} ${stop.service} | Finish ${stop.finishTime} | ${terms.slack} ${formatSlack(stop)}`
                   }
+                  data-selected={isSelected ? "true" : "false"}
+                  data-stop-id={stop.customerId}
                   className={`flex cursor-pointer items-center border-b border-[var(--border-subtle)]/40 px-2.5 text-xs transition-colors ${
                     isSelected
-                      ? "bg-[var(--accent-soft-bg)] ring-1 ring-inset ring-[var(--accent-brand)]/50"
+                      ? "bg-[var(--info-soft-bg)] ring-1 ring-inset ring-[var(--selected-border)]/60"
                       : isHovered
                         ? "bg-[var(--bg-hover)]"
                         : virtualRow.index % 2 === 0

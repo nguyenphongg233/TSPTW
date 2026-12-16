@@ -3,71 +3,42 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
-  BarChart3,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Code2,
-  Compass,
-  Cpu,
-  Database,
-  Download,
-  FilePlus2,
-  GanttChartSquare,
-  History,
   Info,
-  LogIn,
-  LogOut,
-  MapPin,
-  Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
-  Play,
+  Keyboard,
   RefreshCw,
   Sliders,
-  SlidersHorizontal,
-  Square,
-  Sun,
   Table2,
   Upload,
   X,
 } from "lucide-react";
-import { ReplayScrubber } from "@/components/canvas/ReplayScrubber";
-import { GeoRouteMap } from "@/components/canvas/GeoRouteMap";
-import { RouteCanvas, type EdgeOverlayData } from "@/components/canvas/RouteCanvas";
+import { formatSolverLabel, type Coordinate2D } from "@tsptw/shared";
+import { MapCard } from "@/components/canvas/MapCard";
+import type { EdgeOverlayData } from "@/components/canvas/RouteCanvas";
 import { AnalyticsView } from "@/components/analytics/AnalyticsView";
+import { AuthModal } from "@/components/auth/AuthModal";
 import { TimeWindowGantt, type GanttFilterRequest } from "@/components/charts/TimeWindowGantt";
 import { ImportPanel } from "@/components/controls/ImportPanel";
-import { PresetPicker } from "@/components/controls/PresetPicker";
 import { SolverConfigPanel } from "@/components/controls/SolverConfigPanel";
 import { StopsTable } from "@/components/controls/StopsTable";
 import { RunHistoryPanel } from "@/components/history/RunHistoryPanel";
-import type { SolverConfig } from "@tsptw/shared";
-import { Tooltip } from "@/components/ui/Tooltip";
+import { PageContainer } from "@/components/layout/PageContainer";
+import { SideNav, type NavItemDescriptor } from "@/components/layout/SideNav";
+import { SolverStatusBar } from "@/components/layout/SolverStatusBar";
+import { TabRow } from "@/components/layout/TabRow";
+import { TopBar } from "@/components/layout/TopBar";
 import { ExportDrawer } from "@/components/modals/ExportDrawer";
-import { AuthModal } from "@/components/auth/AuthModal";
+import { UnderlineTabs, type UnderlineTabItem } from "@/components/ui/UnderlineTabs";
 import { BenchmarksView } from "@/components/views/BenchmarksView";
 import { DeveloperApiView } from "@/components/views/DeveloperApiView";
-import { useAuthStore } from "@/store/auth-store";
+import { getObjectiveUnit } from "@/lib/chart-format";
 import { computeEdgeDiff } from "@/lib/edge-diff";
-import {
-  formatObjective,
-  getObjectiveCaption,
-  getObjectiveUnit,
-} from "@/lib/chart-format";
 import { deriveGanttStops } from "@/lib/gantt-schedule";
-import { getModifiedParams, validateSolverConfig } from "@/lib/solver-params";
-import {
-  formatReferenceGap,
-  getReferenceTooltip,
-  getTerminology,
-} from "@/lib/ui-labels";
+import { validateSolverConfig } from "@/lib/solver-params";
+import { getTerminology } from "@/lib/ui-labels";
+import { useAuthStore } from "@/store/auth-store";
 import {
   selectActiveSnapshot,
   useWorkbenchStore,
-  type AppNavView,
   type LeftTabMode,
   type WorkbenchStatus,
 } from "@/store/workbench-store";
@@ -80,62 +51,56 @@ export interface AppShellProps {
   onCancel: () => Promise<void>;
 }
 
-function formatDurationMs(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined || !Number.isFinite(ms)) return "—";
-  if (ms < 1000) return `${Math.round(ms)}ms`;
-  return `${(ms / 1000).toFixed(2)}s`;
+const DEFAULT_PANEL_WIDTHS: Record<LeftTabMode, number> = {
+  stops: 368,
+  config: 368,
+  import: 368,
+};
+
+const PANEL_WIDTHS_STORAGE_KEY = "tsptw_panel_widths_v2";
+const WORKSPACE_SIDEBAR_KEY = "tsptw_workspace_sidebar_expanded";
+
+function clampPanelWidth(w: number): number {
+  return Math.max(320, Math.min(560, Math.round(w)));
 }
 
-function formatInt(val: number | null | undefined): string {
-  if (val === null || val === undefined || !Number.isFinite(val)) return "—";
-  return Math.round(val).toLocaleString();
+function haversineMeters(a: Coordinate2D, b: Coordinate2D): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.y - a.y);
+  const dLng = toRad(b.x - a.x);
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h =
+    sinLat * sinLat + Math.cos(toRad(a.y)) * Math.cos(toRad(b.y)) * sinLng * sinLng;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
 }
 
-function statusIndicatorMeta(status: WorkbenchStatus): {
-  label: string;
-  dotClass: string;
-  pulse?: boolean;
-} {
-  switch (status) {
-    case "queued":
-      return {
-        label: "Queued",
-        dotClass: "bg-[var(--accent)]",
-        pulse: true,
-      };
-    case "running":
-      return {
-        label: "Running",
-        dotClass: "bg-[var(--accent)]",
-        pulse: true,
-      };
-    case "completed":
-      return {
-        label: "Completed",
-        dotClass: "bg-[var(--success)]",
-      };
-    case "infeasible":
-      return {
-        label: "Infeasible",
-        dotClass: "bg-[var(--danger)]",
-      };
-    case "cancelled":
-      return {
-        label: "Cancelled",
-        dotClass: "bg-[var(--warning)]",
-      };
-    case "failed":
-    case "timed_out":
-      return {
-        label: status === "timed_out" ? "Timed Out" : "Failed",
-        dotClass: "bg-[var(--danger)]",
-      };
-    default:
-      return {
-        label: "Idle",
-        dotClass: "bg-[var(--text-tertiary)]",
-      };
+function computeStraightRouteMeters(
+  coords: Coordinate2D[],
+  route: number[],
+  closed: boolean,
+): number | null {
+  if (coords.length < 2 || route.length === 0) return null;
+  const map = new Map<number, Coordinate2D>();
+  for (const pt of coords) {
+    map.set(pt.id, pt);
   }
+  const depot = map.get(0) ?? coords[0];
+  if (!depot) return null;
+
+  let total = 0;
+  let prev = depot;
+  for (const id of route) {
+    if (id === 0) continue;
+    const pt = map.get(id);
+    if (!pt) continue;
+    total += haversineMeters(prev, pt);
+    prev = pt;
+  }
+  if (closed) {
+    total += haversineMeters(prev, depot);
+  }
+  return total;
 }
 
 export function AppShell({
@@ -146,7 +111,6 @@ export function AppShell({
   onCancel,
 }: AppShellProps) {
   const theme = useWorkbenchStore((s) => s.theme);
-  const uiMode = useWorkbenchStore((s) => s.uiMode);
   const activeNav = useWorkbenchStore((s) => s.activeNav);
   const workspaceTab = useWorkbenchStore((s) => s.workspaceTab);
   const leftTab = useWorkbenchStore((s) => s.leftTab);
@@ -155,6 +119,8 @@ export function AppShell({
   const instance = useWorkbenchStore((s) => s.instance);
   const hasValidationErrors = useWorkbenchStore((s) => s.hasValidationErrors);
   const config = useWorkbenchStore((s) => s.config);
+  const lastAppliedConfig = useWorkbenchStore((s) => s.lastAppliedConfig);
+  const activeRunConfig = useWorkbenchStore((s) => s.activeRunConfig);
   const serverLimits = useWorkbenchStore((s) => s.serverLimits);
   const configFieldErrors = useWorkbenchStore((s) => s.configFieldErrors);
   const focusRequestNonce = useWorkbenchStore((s) => s.focusRequestNonce);
@@ -164,12 +130,12 @@ export function AppShell({
   const summary = useWorkbenchStore((s) => s.summary);
   const replayIndex = useWorkbenchStore((s) => s.replayIndex);
   const showEdgeDiff = useWorkbenchStore((s) => s.showEdgeDiff);
+  const geoRouteGeometry = useWorkbenchStore((s) => s.geoRouteGeometry);
   const connectionState = useWorkbenchStore((s) => s.connectionState);
   const lastError = useWorkbenchStore((s) => s.lastError);
   const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
 
   const setTheme = useWorkbenchStore((s) => s.setTheme);
-  const setUiMode = useWorkbenchStore((s) => s.setUiMode);
   const setActiveNav = useWorkbenchStore((s) => s.setActiveNav);
   const setWorkspaceTab = useWorkbenchStore((s) => s.setWorkspaceTab);
   const setStopsFilter = useWorkbenchStore((s) => s.setStopsFilter);
@@ -181,16 +147,26 @@ export function AppShell({
   const setToast = useWorkbenchStore((s) => s.setToast);
   const setLastError = useWorkbenchStore((s) => s.setLastError);
   const updateConfig = useWorkbenchStore((s) => s.updateConfig);
+  const requestFocusConfigParam = useWorkbenchStore((s) => s.requestFocusConfigParam);
   const clearToEmptyCanvas = useWorkbenchStore((s) => s.clearToEmptyCanvas);
   const createBlankGeoCanvas = useWorkbenchStore((s) => s.createBlankGeoCanvas);
 
-  const [railCollapsed, setRailCollapsed] = useState(false);
+  const [workspaceSidebarExpanded, setWorkspaceSidebarExpanded] = useState(false);
+  const [otherSidebarCollapsed, setOtherSidebarCollapsed] = useState(false);
+  const [infeasibleDismissed, setInfeasibleDismissed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(true);
-  const [kpiDetailsOpen, setKpiDetailsOpen] = useState(false);
+  const [panelWidths, setPanelWidths] = useState<Record<LeftTabMode, number>>(DEFAULT_PANEL_WIDTHS);
+  const [isResizingPanel, setIsResizingPanel] = useState(false);
+  const resizeStartRef = useRef<{ startX: number; startWidth: number; tab: LeftTabMode } | null>(
+    null,
+  );
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [fitTrigger, setFitTrigger] = useState(0);
   const [ganttFilterRequest, setGanttFilterRequest] = useState<GanttFilterRequest | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
-  const kpiDetailsRef = useRef<HTMLDivElement | null>(null);
 
   const authLoaded = useAuthStore((s) => s.loaded);
   const authLoading = useAuthStore((s) => s.loading);
@@ -215,6 +191,9 @@ export function AppShell({
   useEffect(() => {
     const prev = prevSolveStatusRef.current;
     prevSolveStatusRef.current = status;
+    if (status === "queued" || status === "running") {
+      setInfeasibleDismissed(false);
+    }
     if (
       authLoaded &&
       (prev === "queued" || prev === "running") &&
@@ -231,12 +210,6 @@ export function AppShell({
     }
   }, [authModalOpen, authError, setToast, clearAuthError]);
 
-  const usageLabel = authUsage.periodType === "day" ? "Solves today" : "Solves this month";
-  const usageLimitText = authUsage.solvesLimit === null ? "∞" : String(authUsage.solvesLimit);
-  const usagePct =
-    authUsage.solvesLimit && authUsage.solvesLimit > 0
-      ? Math.min(100, Math.round((authUsage.solvesUsed / authUsage.solvesLimit) * 100))
-      : 0;
   const userInitials = authUser
     ? authUser.displayName
         .split(/\s+/)
@@ -246,34 +219,27 @@ export function AppShell({
         .join("") || "U"
     : "U";
 
+  const sidebarKey = authUser?.id
+    ? `${WORKSPACE_SIDEBAR_KEY}:${authUser.id}`
+    : WORKSPACE_SIDEBAR_KEY;
+
   useEffect(() => {
-    if (!kpiDetailsOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (kpiDetailsRef.current && !kpiDetailsRef.current.contains(event.target as Node)) {
-        setKpiDetailsOpen(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setKpiDetailsOpen(false);
-      }
-    };
-    window.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [kpiDetailsOpen]);
+    try {
+      const saved = window.localStorage.getItem(sidebarKey);
+      if (saved === "1") setWorkspaceSidebarExpanded(true);
+      else if (saved === "0") setWorkspaceSidebarExpanded(false);
+    } catch {
+      // ignore
+    }
+  }, [sidebarKey]);
 
-  const term = useMemo(() => getTerminology(uiMode), [uiMode]);
+  const term = useMemo(() => getTerminology(), []);
 
-  const allConfigErrors = useMemo(
-    () => ({ ...validateSolverConfig(config), ...configFieldErrors }),
-    [config, configFieldErrors],
+  const appliedConfigErrors = useMemo(
+    () => validateSolverConfig(lastAppliedConfig),
+    [lastAppliedConfig],
   );
-  const firstConfigError = Object.values(allConfigErrors)[0] ?? null;
-  const modifiedParamCount = useMemo(() => getModifiedParams(config).length, [config]);
+  const firstConfigError = Object.values(appliedConfigErrors)[0] ?? null;
 
   const isSolving = status === "queued" || status === "running";
   const canSolve = Boolean(
@@ -289,6 +255,7 @@ export function AppShell({
       setInspectorOpen(true);
     }
   }, [focusRequestNonce]);
+
   const isHistoricalSnapshot =
     snapshots.length > 1 && replayIndex >= 0 && replayIndex < snapshots.length - 1;
 
@@ -316,9 +283,16 @@ export function AppShell({
       setTheme(resolvedTheme);
       document.documentElement.dataset.theme = resolvedTheme;
 
-      const savedMode = window.localStorage.getItem("tsptw_ui_mode");
-      if (savedMode === "simple" || savedMode === "advanced") {
-        setUiMode(savedMode);
+      window.localStorage.removeItem("tsptw_ui_mode");
+
+      const savedWidths = window.localStorage.getItem(PANEL_WIDTHS_STORAGE_KEY);
+      if (savedWidths) {
+        const parsed = JSON.parse(savedWidths) as Partial<Record<LeftTabMode, number>>;
+        setPanelWidths({
+          stops: clampPanelWidth(parsed.stops ?? DEFAULT_PANEL_WIDTHS.stops),
+          config: clampPanelWidth(parsed.config ?? DEFAULT_PANEL_WIDTHS.config),
+          import: clampPanelWidth(parsed.import ?? DEFAULT_PANEL_WIDTHS.import),
+        });
       }
 
       const savedOnboarding = window.localStorage.getItem("tsptw_onboarding_dismissed");
@@ -329,13 +303,53 @@ export function AppShell({
       setTheme("light");
       document.documentElement.dataset.theme = "light";
     }
-  }, [setTheme, setUiMode, dismissOnboarding]);
+  }, [setTheme, dismissOnboarding]);
 
   useEffect(() => {
-    if (typeof window !== "undefined" && window.innerWidth < 1280) {
-      setInspectorOpen(false);
+    if (typeof window !== "undefined") {
+      if (window.innerWidth < 1280) {
+        setOtherSidebarCollapsed(true);
+      }
+      if (window.innerWidth < 1024) {
+        setInspectorOpen(false);
+      }
     }
   }, []);
+
+  // Panel drag resize handlers
+  useEffect(() => {
+    if (!isResizingPanel) return;
+
+    const onPointerMove = (e: PointerEvent) => {
+      const st = resizeStartRef.current;
+      if (!st) return;
+      const delta = st.startX - e.clientX;
+      const nextWidth = clampPanelWidth(st.startWidth + delta);
+      setPanelWidths((prev) => ({ ...prev, [st.tab]: nextWidth }));
+    };
+
+    const onPointerUp = () => {
+      setIsResizingPanel(false);
+      resizeStartRef.current = null;
+      setPanelWidths((current) => {
+        try {
+          window.localStorage.setItem(PANEL_WIDTHS_STORAGE_KEY, JSON.stringify(current));
+        } catch {
+          // ignore
+        }
+        return current;
+      });
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+    };
+  }, [isResizingPanel]);
 
   const toggleTheme = useCallback(() => {
     const next: "light" | "dark" = theme === "dark" ? "light" : "dark";
@@ -344,7 +358,7 @@ export function AppShell({
     try {
       window.localStorage.setItem("tsptw-theme", next);
     } catch {
-      // ignore storage quota or privacy mode errors
+      // ignore storage quota errors
     }
   }, [theme, setTheme]);
 
@@ -376,6 +390,10 @@ export function AppShell({
       }
 
       if (e.key === "Escape") {
+        if (shortcutsOpen) {
+          setShortcutsOpen(false);
+          return;
+        }
         if (exportOpen) return;
         if (isSolving) {
           e.preventDefault();
@@ -386,6 +404,12 @@ export function AppShell({
 
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (isEditableTarget(e.target as HTMLElement | null)) return;
+
+      if (e.key === "\\") {
+        e.preventDefault();
+        setInspectorOpen((v) => !v);
+        return;
+      }
 
       if (e.key === "f" || e.key === "F") {
         e.preventDefault();
@@ -414,7 +438,7 @@ export function AppShell({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [authModalOpen, canSolve, isSolving, exportOpen, onSolve, onCancel]);
+  }, [authModalOpen, canSolve, isSolving, exportOpen, shortcutsOpen, onSolve, onCancel]);
 
   const latestTelemetry = telemetry.length > 0 ? telemetry[telemetry.length - 1] : null;
 
@@ -422,6 +446,13 @@ export function AppShell({
   const completionTime =
     activeSnapshot?.completionTime ?? summary?.bestSolution?.completionTime ?? null;
   const waitingTime = activeSnapshot?.waitingTime ?? summary?.bestSolution?.waitingTime ?? null;
+  const serviceTime = useMemo(
+    () =>
+      instance
+        ? instance.customers.reduce((acc, c) => acc + (Number.isFinite(c.s) ? c.s : 0), 0)
+        : null,
+    [instance],
+  );
   const feasibleFlag =
     activeSnapshot !== null
       ? activeSnapshot.feasible
@@ -431,43 +462,83 @@ export function AppShell({
   const iterations = summary?.totalIters ?? latestTelemetry?.iter ?? activeSnapshot?.iter ?? null;
   const runtimeMs =
     summary?.totalMs ?? latestTelemetry?.elapsedMs ?? activeSnapshot?.elapsedMs ?? null;
-  const timeToBestMs = summary?.timeToBestMs ?? activeSnapshot?.elapsedMs ?? null;
 
   const objectiveUnit = getObjectiveUnit(instance?.coordinateSource);
-  const objectiveCaption = getObjectiveCaption(objectiveUnit);
-  const referenceGap = useMemo(
-    () =>
-      instance?.bks !== null && instance?.bks !== undefined
-        ? formatReferenceGap(travelCost, instance.bks, instance)
-        : null,
-    [travelCost, instance],
-  );
 
-  const violatedStops = useMemo(() => {
+  const ganttStops = useMemo(() => {
     if (!activeSnapshot || !instance) return [];
-    return deriveGanttStops(activeSnapshot, instance.customers).filter(
-      (stop) => stop.severity === "violated",
-    );
+    return deriveGanttStops(activeSnapshot, instance.customers);
   }, [activeSnapshot, instance]);
 
+  const violatedStops = useMemo(
+    () => ganttStops.filter((stop) => stop.severity === "violated"),
+    [ganttStops],
+  );
+  const tightStops = useMemo(
+    () => ganttStops.filter((stop) => stop.severity === "tight"),
+    [ganttStops],
+  );
+
   const violatedCount = violatedStops.length;
+  const tightCount = tightStops.length;
   const hasViolation = status === "infeasible" || feasibleFlag === false || violatedCount > 0;
-  const statusMeta = statusIndicatorMeta(status);
+
+  const isGeoMode = instance?.coordinateSource === "geo";
+  const hasProblem = Boolean(instance && instance.n > 0);
+  const hasSolvedResult = Boolean(activeSnapshot || summary || snapshots.length > 0);
+
+  const straightMeters = useMemo(() => {
+    if (!isGeoMode || !instance || !activeSnapshot) return null;
+    return computeStraightRouteMeters(
+      instance.coords,
+      activeSnapshot.route,
+      instance.geoMeta?.routeMode === "closed",
+    );
+  }, [isGeoMode, instance, activeSnapshot]);
+
+  const distanceMeters = useMemo(() => {
+    if (!hasSolvedResult || !activeSnapshot || !isGeoMode) return null;
+    if (
+      geoRouteGeometry &&
+      geoRouteGeometry.seq === activeSnapshot.seq &&
+      geoRouteGeometry.distanceMeters > 0
+    ) {
+      return geoRouteGeometry.distanceMeters;
+    }
+    return straightMeters;
+  }, [hasSolvedResult, activeSnapshot, isGeoMode, geoRouteGeometry, straightMeters]);
+
+  const distanceSourceLabel = useMemo(() => {
+    if (!hasSolvedResult || !activeSnapshot) {
+      return isGeoMode ? "OSRM / straight-line" : "2D Euclidean";
+    }
+    if (isGeoMode) {
+      if (
+        geoRouteGeometry &&
+        geoRouteGeometry.seq === activeSnapshot.seq &&
+        geoRouteGeometry.provider === "osrm"
+      ) {
+        return "Real road (OSRM)";
+      }
+      return "Straight-line est.";
+    }
+    return "2D Euclidean";
+  }, [hasSolvedResult, activeSnapshot, isGeoMode, geoRouteGeometry]);
 
   const handleIncreaseTimeLimit = useCallback(() => {
     const nextLimit = Math.min(
       serverLimits.maxTimeLimitSec,
-      Number((config.timeLimitSec + 5).toFixed(1)),
+      Number((lastAppliedConfig.timeLimitSec + 5).toFixed(1)),
     );
-    updateConfig({ timeLimitSec: nextLimit });
+    updateConfig({ timeLimitSec: nextLimit }, { commitImmediately: true });
     void onSolve();
-  }, [config.timeLimitSec, serverLimits.maxTimeLimitSec, updateConfig, onSolve]);
+  }, [lastAppliedConfig.timeLimitSec, serverLimits.maxTimeLimitSec, updateConfig, onSolve]);
 
   const handleTryNewSeed = useCallback(() => {
-    const nextSeed = (config.seed + 137) % 1000000;
-    updateConfig({ seed: nextSeed });
+    const nextSeed = (lastAppliedConfig.seed + 137) % 1000000;
+    updateConfig({ seed: nextSeed }, { commitImmediately: true });
     void onSolve();
-  }, [config.seed, updateConfig, onSolve]);
+  }, [lastAppliedConfig.seed, updateConfig, onSolve]);
 
   const handleInspectViolatedStops = useCallback(() => {
     setWorkspaceTab("schedule");
@@ -510,35 +581,53 @@ export function AppShell({
     });
   }, [createBlankGeoCanvas, setWorkspaceTab, setToast]);
 
-  const isGeoMode = instance?.coordinateSource === "geo";
-  const isCustomCanvas =
-    !instance || (!instance.presetRef && instance.coordinateSource === "explicit");
-  const hasProblem = Boolean(instance && instance.n > 0);
-  const hasSolvedResult = Boolean(activeSnapshot || summary || snapshots.length > 0);
-  const routeModeLabel = isGeoMode
-    ? instance?.geoMeta?.routeMode === "closed"
-      ? "Geo · Closed"
-      : "Geo · Open"
-    : isCustomCanvas
-      ? "Custom 2D"
-      : instance?.presetRef?.suite.toLowerCase().includes("closed")
-        ? "Closed-TSPTW"
-        : "Open-TSPTW";
+  const effectiveSidebarCollapsed =
+    activeNav === "studio" ? !workspaceSidebarExpanded : otherSidebarCollapsed;
 
-  const navItems: ReadonlyArray<{
-    id: AppNavView;
-    label: string;
-    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-  }> = [
-    { id: "studio", label: "Workspace", icon: Compass },
-    { id: "benchmarks", label: term.benchmarksNav, icon: Database },
-    { id: "history", label: term.historyNav, icon: History },
-    { id: "api", label: "Developer API", icon: Code2 },
-  ];
+  const toggleDesktopSidebar = useCallback(() => {
+    if (activeNav === "studio") {
+      setWorkspaceSidebarExpanded((prev) => {
+        const next = !prev;
+        try {
+          window.localStorage.setItem(sidebarKey, next ? "1" : "0");
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    } else {
+      setOtherSidebarCollapsed((prev) => !prev);
+    }
+  }, [activeNav, sidebarKey]);
+
+  const handleSidebarToggle = useCallback(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setMobileNavOpen((v) => !v);
+    } else {
+      toggleDesktopSidebar();
+    }
+  }, [toggleDesktopSidebar]);
+
+  const navItems = useMemo<readonly NavItemDescriptor[]>(
+    () => [
+      { id: "studio", label: "Workspace" },
+      { id: "benchmarks", label: term.benchmarksNav },
+      { id: "history", label: term.historyNav },
+      { id: "api", label: "Developer API" },
+    ],
+    [term.benchmarksNav, term.historyNav],
+  );
+
+  const currentPageTitle = useMemo(() => {
+    if (activeNav === "studio") return "Route Optimizer";
+    if (activeNav === "benchmarks") return term.benchmarksNav;
+    if (activeNav === "history") return term.historyNav;
+    return "Developer API";
+  }, [activeNav, term.benchmarksNav, term.historyNav]);
 
   const activeBanner: "error" | "infeasible" | "toast" | "onboarding" | null = lastError
     ? "error"
-    : status === "infeasible"
+    : status === "infeasible" && !infeasibleDismissed
       ? "infeasible"
       : toastMessage
         ? "toast"
@@ -546,1016 +635,484 @@ export function AppShell({
           ? "onboarding"
           : null;
 
-  return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
-      {/* Persistent Left Navigation Rail */}
-      <aside
-        aria-label="Primary navigation"
-        className={`flex h-full shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-app)] transition-[width] duration-150 ${
-          railCollapsed ? "w-[64px]" : "w-[232px]"
-        }`}
-      >
-        {/* Brand Header */}
+  const activePanelWidth = panelWidths[leftTab] ?? DEFAULT_PANEL_WIDTHS[leftTab];
+
+  const renderFloatingBanner = () => {
+    if (!activeBanner) return null;
+
+    if (activeBanner === "error" && lastError) {
+      return (
         <div
-          className={`flex h-[56px] shrink-0 items-center border-b border-[var(--border-subtle)] ${
-            railCollapsed ? "justify-center px-2" : "gap-2.5 px-4"
-          }`}
-        >
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <rect x="2" y="2" width="3.5" height="3.5" rx="0.5" stroke="currentColor" strokeWidth="1.5" />
-              <circle cx="12.25" cy="4.25" r="2" stroke="currentColor" strokeWidth="1.5" />
-              <circle cx="4.25" cy="12.25" r="2" stroke="currentColor" strokeWidth="1.5" />
-              <circle cx="12.25" cy="12.25" r="1.75" stroke="currentColor" strokeWidth="1.5" />
-              <path
-                d="M5.5 3.75H10.25M3.75 5.5V10.25M6.25 12.25H10.5M12.25 6.25V10.5"
-                stroke="currentColor"
-                strokeWidth="1.25"
-                strokeLinecap="square"
-              />
-            </svg>
-          </div>
-          {!railCollapsed && (
-            <div className="min-w-0">
-              <div className="truncate text-[13px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-                TSPTW Studio
-              </div>
-              <div className="truncate text-xs text-[var(--text-secondary)]">Route Optimizer</div>
-            </div>
-          )}
-        </div>
-
-        {/* Primary Nav Items */}
-        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-3">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeNav === item.id;
-            const showSolvingDot = item.id === "studio" && isSolving;
-            return (
-              <Tooltip
-                key={item.id}
-                content={railCollapsed ? item.label : null}
-                placement="right"
-                disabled={!railCollapsed}
-              >
-                <button
-                  type="button"
-                  onClick={() => setActiveNav(item.id)}
-                  aria-current={active ? "page" : undefined}
-                  className={`group relative flex h-9 items-center rounded-md transition-colors ${
-                    railCollapsed ? "justify-center px-0" : "justify-between px-2.5"
-                  } ${
-                    active
-                      ? "bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-y-1.5 left-0 w-[2px] rounded-r bg-[var(--accent)]"
-                  />
-                )}
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <Icon
-                    strokeWidth={1.5}
-                    className={`h-4 w-4 shrink-0 transition-colors ${
-                      active
-                        ? "text-[var(--text-primary)]"
-                        : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
-                    }`}
-                  />
-                  {!railCollapsed && <span className="truncate text-[13px]">{item.label}</span>}
-                </span>
-                {!railCollapsed && showSolvingDot && (
-                  <span
-                    aria-label="Solver running"
-                    className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--accent)]"
-                  />
-                )}
-                {railCollapsed && showSolvingDot && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute right-2 top-2 h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--accent)]"
-                  />
-                )}
-              </button>
-              </Tooltip>
-            );
-          })}
-        </nav>
-
-        {/* Bottom Sidebar: Account + Quota Card + Simple/Advanced Toggle + Theme/Collapse */}
-        <div className="shrink-0 space-y-2 px-2 pb-2">
-          {!railCollapsed && (
-            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-[var(--text-secondary)]">{usageLabel}</span>
-                <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
-                  {authUsage.solvesUsed} / {usageLimitText}
-                </span>
-              </div>
-              <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[var(--accent-soft-bg)]">
-                <div
-                  className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
-                  style={{ width: `${usagePct}%` }}
-                />
-              </div>
-              <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-[var(--text-secondary)]">{authPlan.name}</span>
-                {authUser?.role === "admin" && (
-                  <span className="rounded-full bg-[var(--accent-soft-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]">
-                    Admin
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
-
-          {!railCollapsed ? (
-            authenticated ? (
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft-bg)] text-xs font-semibold text-[var(--accent-soft-text)]">
-                    {userInitials}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-medium text-[var(--text-primary)]">
-                      {authUser?.displayName ?? "Signed in"}
-                    </div>
-                    {authUser?.email && (
-                      <div className="truncate text-xs text-[var(--text-secondary)]">
-                        {authUser.email}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={authLoading}
-                  onClick={() => void logout()}
-                  aria-label="Sign out"
-                  title="Sign out"
-                  className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <LogOut strokeWidth={1.5} className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => openAuthModal("login")}
-                  className="inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-[var(--accent-solid)] px-2 text-xs font-medium text-[var(--cta-primary-text)] transition-opacity hover:opacity-95"
-                >
-                  <LogIn strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0" />
-                  <span>Sign in</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openAuthModal("register")}
-                  className="inline-flex h-8 cursor-pointer items-center justify-center rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
-                >
-                  Sign up
-                </button>
-              </div>
-            )
-          ) : (
-            <div className="flex justify-center">
-              {authenticated ? (
-                <Tooltip content={`${authUser?.displayName ?? "Account"} — Sign out`} placement="right">
-                  <button
-                    type="button"
-                    disabled={authLoading}
-                    onClick={() => void logout()}
-                    aria-label="Sign out"
-                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--accent-soft-bg)] text-xs font-semibold text-[var(--accent-soft-text)] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {userInitials}
-                  </button>
-                </Tooltip>
-              ) : (
-                <Tooltip content="Sign in" placement="right">
-                  <button
-                    type="button"
-                    onClick={() => openAuthModal("login")}
-                    aria-label="Sign in"
-                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                  >
-                    <LogIn strokeWidth={1.5} className="h-3.5 w-3.5" />
-                  </button>
-                </Tooltip>
-              )}
-            </div>
-          )}
-
-          {/* Simple | Advanced Segmented Toggle */}
-          {!railCollapsed ? (
-            <div
-              role="group"
-              aria-label="Interface complexity mode"
-              className="grid grid-cols-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5"
-            >
-              {(["simple", "advanced"] as const).map((mode) => {
-                const selected = uiMode === mode;
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => setUiMode(mode)}
-                    className={`rounded px-2 py-1 text-xs font-medium capitalize transition-colors ${
-                      selected
-                        ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                        : "bg-transparent text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    {mode}
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="flex justify-center">
-              <button
-                type="button"
-                onClick={() => setUiMode(uiMode === "simple" ? "advanced" : "simple")}
-                aria-label={`Switch to ${uiMode === "simple" ? "Advanced" : "Simple"} mode`}
-                title={`Mode: ${uiMode === "simple" ? "Simple" : "Advanced"} — click to switch`}
-                className="group inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-              >
-                <SlidersHorizontal strokeWidth={1.5} className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Bottom Rail Controls: Theme Toggle + Collapse */}
-        <div
-          className={`flex shrink-0 border-t border-[var(--border-subtle)] px-2 ${
-            railCollapsed
-              ? "min-h-14 flex-col items-center justify-center gap-1 py-2"
-              : "h-14 items-center justify-between gap-1"
-          }`}
-        >
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-            title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-            className={`group inline-flex h-8 items-center rounded-md text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ${
-              railCollapsed ? "w-8 justify-center" : "flex-1 gap-2 px-2.5"
-            }`}
-          >
-            {theme === "dark" ? (
-              <Sun strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0" />
-            ) : (
-              <Moon strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0" />
-            )}
-            {!railCollapsed && <span>{theme === "dark" ? "Dark" : "Light"}</span>}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setRailCollapsed((v) => !v)}
-            aria-label={railCollapsed ? "Expand navigation rail" : "Collapse navigation rail"}
-            title={railCollapsed ? "Expand navigation rail" : "Collapse navigation rail"}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-          >
-            {railCollapsed ? (
-              <PanelLeftOpen strokeWidth={1.5} className="h-4 w-4" />
-            ) : (
-              <PanelLeftClose strokeWidth={1.5} className="h-4 w-4" />
-            )}
-          </button>
-        </div>
-      </aside>
-
-      {/* Right Main Column */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-app)]">
-        {/* Page-Aware Top Header (56px) */}
-        <header
-          className={`flex h-[56px] shrink-0 items-center justify-between gap-3 bg-[var(--bg-surface)] px-4 ${
-            activeNav === "studio" ? "" : "border-b border-[var(--border-subtle)]"
-          }`}
+          role="alert"
+          className="pointer-events-auto flex max-w-md items-center justify-between gap-2 rounded-xl border border-[var(--border-accent)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs text-[var(--danger-soft-text)] shadow-[var(--shadow-float)]"
         >
           <div className="flex min-w-0 items-center gap-2">
-            {(activeNav === "studio" || activeNav === "api") && (
-              <PresetPicker
-                onSelectPreset={handleSelectScenario}
-                onSelectGeoPreset={onSelectGeoPreset}
-              />
-            )}
-
-            {activeNav === "studio" && (
-              <>
-                <Tooltip content="Create blank 2D canvas" placement="bottom" wrapTrigger={isSolving}>
-                  <button
-                    type="button"
-                    disabled={isSolving}
-                    onClick={handleCreateCustom}
-                    className="group inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:text-[var(--text-tertiary)]"
-                  >
-                    <FilePlus2 strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
-                    <span className="hidden sm:inline">New 2D</span>
-                  </button>
-                </Tooltip>
-                <Tooltip content="Create blank real-world street map" placement="bottom" wrapTrigger={isSolving}>
-                  <button
-                    type="button"
-                    disabled={isSolving}
-                    onClick={handleCreateCustomGeo}
-                    className="group inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:text-[var(--text-tertiary)]"
-                  >
-                    <MapPin strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
-                    <span className="hidden sm:inline">New Map</span>
-                  </button>
-                </Tooltip>
-              </>
-            )}
-
-            {activeNav === "benchmarks" && (
-              <span className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
-                {term.benchmarksNav}
-              </span>
-            )}
-
-            {activeNav === "history" && (
-              <span className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
-                {term.historyNav}
-              </span>
-            )}
+            <AlertTriangle strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0" />
+            <span className="font-mono-tabular shrink-0 font-semibold">{lastError.code}:</span>
+            <span className="truncate">{lastError.message}</span>
           </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {connectionState === "reconnecting" && (
-              <span className="rounded-full bg-[var(--warning-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--warning-soft-text)]">
-                Reconnecting…
-              </span>
-            )}
-
-            {activeNav === "studio" && (
-              <Tooltip content="Select optimization solver engine" placement="bottom" wrapTrigger={isSolving}>
-                <div className="relative inline-flex items-center">
-                  <Cpu
-                    strokeWidth={1.5}
-                    className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--text-secondary)]"
-                  />
-                  <ChevronDown
-                    strokeWidth={1.5}
-                    className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-[var(--text-secondary)]"
-                  />
-                  <select
-                    aria-label="Solver engine"
-                    data-testid="header-solver-select"
-                    disabled={isSolving}
-                    value={config.solver}
-                    onChange={(e) =>
-                      updateConfig({ solver: e.target.value as SolverConfig["solver"] })
-                    }
-                    className="h-8 cursor-pointer appearance-none rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] pr-7 pl-7 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] focus:border-[var(--accent)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <option value="alns">ALNS v2</option>
-                    <option value="heuristic">Heuristic</option>
-                    <option value="ortools_gls">OR-Tools GLS</option>
-                    <option value="ortools_cpsat">OR-Tools CP-SAT</option>
-                  </select>
-                </div>
-              </Tooltip>
-            )}
-
-            {(activeNav === "studio" || Boolean(activeSnapshot)) && (
-              <Tooltip content="Export solution (E)" placement="bottom">
-                <button
-                  type="button"
-                  onClick={() => setExportOpen(true)}
-                  className="group inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                >
-                  <Download strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
-                  <span className="hidden sm:inline">Export</span>
-                </button>
-              </Tooltip>
-            )}
-
-            {activeNav === "studio" &&
-              (isSolving ? (
-                <button
-                  type="button"
-                  onClick={() => void onCancel()}
-                  className="inline-flex h-8 items-center gap-2 rounded-md bg-[var(--danger)] px-3.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
-                >
-                  <Square strokeWidth={1.5} className="h-3 w-3" />
-                  <span>Stop</span>
-                  <kbd className="font-code rounded bg-black/20 px-1 py-0.5 text-xs font-normal">
-                    Esc
-                  </kbd>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={!canSolve}
-                  onClick={() => void onSolve()}
-                  title={
-                    firstConfigError
-                      ? firstConfigError
-                      : hasValidationErrors
-                        ? "Fix invalid customer time windows before solving"
-                        : !instance || instance.n < 1
-                          ? "Load a preset or add at least 1 customer stop"
-                          : "Run TSPTW solver (Cmd/Ctrl+Enter)"
-                  }
-                  className="inline-flex h-8 items-center gap-2 rounded-md bg-[var(--accent-solid)] px-3.5 text-xs font-semibold text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--accent-solid-hover)] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Play strokeWidth={1.5} className="h-3 w-3" />
-                  <span>Run Solver</span>
-                  <kbd className="font-code rounded bg-white/15 px-1 py-0.5 text-xs font-normal text-current">
-                    ⌘↵
-                  </kbd>
-                </button>
-              ))}
-          </div>
-        </header>
-
-        {/* Single Prioritized Contextual Banner (at most 1 above canvas) */}
-        {activeBanner === "error" && lastError && (
-          <div
-            role="alert"
-            className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-4 py-1.5 text-xs text-[var(--danger-soft-text)]"
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <AlertTriangle strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0" />
-              <span className="font-mono-tabular shrink-0 font-semibold">{lastError.code}:</span>
-              <span className="truncate">{lastError.message}</span>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setLastError(null);
-                  void onSolve();
-                }}
-                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--danger-soft-text)] hover:bg-[var(--bg-subtle)]"
-              >
-                <RefreshCw strokeWidth={1.5} className="h-3 w-3" />
-                <span>Retry</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setLastError(null)}
-                aria-label="Dismiss error"
-                className="rounded p-0.5 hover:bg-[var(--bg-subtle)]"
-              >
-                <X strokeWidth={1.5} className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {activeBanner === "infeasible" && (
-          <div
-            role="alert"
-            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-4 py-1.5 text-xs text-[var(--danger-soft-text)]"
-          >
-            <div className="flex items-center gap-2">
-              <span className="font-semibold">Infeasible:</span>
-              <span className="text-[var(--text-primary)]">
-                No feasible route satisfied all time windows within {config.timeLimitSec}s.
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleIncreaseTimeLimit}
-                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs font-semibold text-[var(--danger-soft-text)] hover:bg-[var(--bg-subtle)]"
-              >
-                Increase Time Limit (+5s)
-              </button>
-              <button
-                type="button"
-                onClick={handleTryNewSeed}
-                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--danger-soft-text)] hover:bg-[var(--bg-subtle)]"
-              >
-                Try New Seed
-              </button>
-              <button
-                type="button"
-                onClick={handleInspectViolatedStops}
-                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--danger-soft-text)] hover:bg-[var(--bg-subtle)]"
-              >
-                Inspect Violated Stops
-              </button>
-            </div>
-          </div>
-        )}
-
-        {activeBanner === "toast" && toastMessage && (
-          <div
-            role="status"
-            className={`flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-1.5 text-xs ${
-              toastMessage.kind === "amber"
-                ? "bg-[var(--warning-soft-bg)] text-[var(--warning-soft-text)]"
-                : toastMessage.kind === "error"
-                  ? "bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
-                  : "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-            }`}
-          >
-            <span className="truncate">{toastMessage.text}</span>
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
-              onClick={() => setToast(null)}
-              aria-label="Dismiss notification"
-              className="rounded p-0.5 hover:bg-[var(--bg-subtle)]"
+              onClick={() => {
+                setLastError(null);
+                void onSolve();
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--danger-soft-text)] hover:bg-[var(--bg-subtle)]"
+            >
+              <RefreshCw strokeWidth={1.5} className="h-3 w-3" />
+              <span>Retry</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLastError(null)}
+              aria-label="Dismiss error"
+              className="cursor-pointer rounded p-0.5 hover:bg-[var(--bg-subtle)]"
             >
               <X strokeWidth={1.5} className="h-3.5 w-3.5" />
             </button>
           </div>
-        )}
+        </div>
+      );
+    }
 
-        {activeBanner === "onboarding" && onboardingBanner && (
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-1.5 text-xs text-[var(--text-secondary)]">
-            <div className="flex min-w-0 items-center gap-2">
-              <Info strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-              <span className="truncate">{onboardingBanner}</span>
-            </div>
+    if (activeBanner === "infeasible") {
+      return (
+        <div
+          role="alert"
+          className="pointer-events-auto flex max-w-lg flex-wrap items-center gap-2 rounded-xl border border-[var(--border-accent)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs text-[var(--danger-soft-text)] shadow-[var(--shadow-float)]"
+        >
+          <span className="font-semibold">Infeasible ({config.timeLimitSec}s):</span>
+          <button
+            type="button"
+            onClick={handleIncreaseTimeLimit}
+            className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--danger-soft-text)] hover:bg-[var(--bg-subtle)]"
+          >
+            +5s
+          </button>
+          <button
+            type="button"
+            onClick={handleTryNewSeed}
+            className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--danger-soft-text)] hover:bg-[var(--bg-subtle)]"
+          >
+            New Seed
+          </button>
+          <button
+            type="button"
+            onClick={handleInspectViolatedStops}
+            className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--danger-soft-text)] hover:bg-[var(--bg-subtle)]"
+          >
+            Schedule
+          </button>
+          <button
+            type="button"
+            onClick={() => setInfeasibleDismissed(true)}
+            aria-label="Dismiss infeasible alert"
+            className="cursor-pointer rounded p-0.5 hover:bg-[var(--bg-subtle)]"
+          >
+            <X strokeWidth={1.5} className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      );
+    }
+
+    if (activeBanner === "toast" && toastMessage) {
+      return (
+        <div
+          role="status"
+          data-testid="floating-toast"
+          className={`pointer-events-auto flex max-w-md items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-[12px] leading-[1.4] shadow-[var(--shadow-float)] ${
+            toastMessage.kind === "amber"
+              ? "bg-[var(--warning-soft-bg)] text-[var(--warning-soft-text)]"
+              : toastMessage.kind === "error"
+                ? "bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
+                : "bg-[var(--bg-surface)] text-[var(--text-primary)]"
+          }`}
+        >
+          <span className="truncate font-medium">{toastMessage.text}</span>
+          {toastMessage.actionLabel && toastMessage.onAction && (
             <button
               type="button"
-              onClick={dismissOnboardingBanner}
-              aria-label="Dismiss banner"
-              className="rounded p-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+              data-button-level="link"
+              onClick={toastMessage.onAction}
+              className="shrink-0 cursor-pointer font-semibold text-[var(--accent-soft-text)] hover:underline"
             >
-              <X strokeWidth={1.5} className="h-3.5 w-3.5" />
+              {toastMessage.actionLabel}
             </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss notification"
+            className="cursor-pointer rounded p-0.5 text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)]"
+          >
+            <X strokeWidth={1.5} className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      );
+    }
+
+    if (activeBanner === "onboarding" && onboardingBanner) {
+      return (
+        <div className="pointer-events-auto flex max-w-md items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-secondary)] shadow-[var(--shadow-float)]">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Info strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+            <span className="truncate">{onboardingBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={dismissOnboardingBanner}
+            aria-label="Dismiss banner"
+            className="cursor-pointer rounded p-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+          >
+            <X strokeWidth={1.5} className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  const inspectorTabItems = useMemo<ReadonlyArray<UnderlineTabItem<LeftTabMode>>>(
+    () => [
+      {
+        id: "stops",
+        label: "Stops",
+        icon: Table2,
+        domId: "inspector-tab-stops",
+        panelId: "inspector-panel-stops",
+      },
+      {
+        id: "config",
+        label: "Config",
+        icon: Sliders,
+        domId: "inspector-tab-config",
+        panelId: "inspector-panel-config",
+      },
+      {
+        id: "import",
+        label: "Import",
+        icon: Upload,
+        domId: "inspector-tab-import",
+        panelId: "inspector-panel-import",
+      },
+    ],
+    [],
+  );
+
+  const renderInspectorCard = () => (
+    <div
+      data-testid="instance-card"
+      className="relative flex h-full w-full flex-col overflow-hidden max-lg:rounded-[12px] max-lg:border max-lg:border-[var(--border-subtle)] max-lg:bg-[var(--bg-surface)] max-lg:shadow-[var(--shadow-float)] lg:rounded-none lg:border-0 lg:border-l lg:border-[var(--border-subtle)] lg:bg-transparent"
+    >
+      {/* Left-edge Resize Handle (desktop >= 1024px) */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize inspector panel"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          resizeStartRef.current = {
+            startX: e.clientX,
+            startWidth: activePanelWidth,
+            tab: leftTab,
+          };
+          setIsResizingPanel(true);
+        }}
+        className="absolute inset-y-0 left-0 z-20 hidden w-1.5 cursor-col-resize transition-colors hover:bg-[var(--accent)]/25 lg:block"
+      />
+
+      {/* Shared Left-Aligned 40px Underline Tabs (#25) */}
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3">
+        <UnderlineTabs
+          items={inspectorTabItems}
+          activeId={leftTab}
+          onSelect={(tab) => setLeftTab(tab)}
+          ariaLabel="Inspector tabs"
+          heightClassName="h-full"
+        />
+
+        <button
+          type="button"
+          onClick={() => setInspectorOpen(false)}
+          aria-label="Close inspector drawer"
+          className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] lg:hidden"
+        >
+          <X strokeWidth={1.5} className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div
+        role="tabpanel"
+        id={`inspector-panel-${leftTab}`}
+        aria-labelledby={`inspector-tab-${leftTab}`}
+        className="min-h-0 flex-1 overflow-hidden"
+      >
+        {leftTab === "stops" && <StopsTable externalSearchQuery={searchQuery} />}
+        {leftTab === "config" && <SolverConfigPanel />}
+        {leftTab === "import" && <ImportPanel />}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="adflux-stage flex h-screen w-screen overflow-hidden p-[var(--shell-inset)] gap-[var(--shell-inset)] text-[var(--text-primary)]">
+      {/* Single Primary Sidebar (>= 768px) — defaults to 56px collapsed on Workspace */}
+      <div className="hidden h-full md:flex">
+        <SideNav
+          activeNav={activeNav}
+          onSelectNav={setActiveNav}
+          navItems={navItems}
+          isSolving={isSolving}
+          collapsed={effectiveSidebarCollapsed}
+          onToggleCollapse={toggleDesktopSidebar}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onShowShortcuts={() => setShortcutsOpen(true)}
+          authenticated={authenticated}
+          authLoading={authLoading}
+          authUser={authUser}
+          authPlan={authPlan}
+          authUsage={authUsage}
+          userInitials={userInitials}
+          onOpenAuthModal={(mode) => openAuthModal(mode)}
+          onLogout={() => void logout()}
+        />
+      </div>
+
+      {/* Mobile Drawer (< 768px) */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-black/30 backdrop-blur-[1px]"
+            onClick={() => setMobileNavOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="adflux-stage relative z-10 h-full shadow-[var(--shadow-float)]">
+            <SideNav
+              activeNav={activeNav}
+              onSelectNav={(nav) => {
+                setActiveNav(nav);
+                setMobileNavOpen(false);
+              }}
+              navItems={navItems}
+              isSolving={isSolving}
+              collapsed={false}
+              onToggleCollapse={() => setMobileNavOpen(false)}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              onShowShortcuts={() => {
+                setMobileNavOpen(false);
+                setShortcutsOpen(true);
+              }}
+              authenticated={authenticated}
+              authLoading={authLoading}
+              authUser={authUser}
+              authPlan={authPlan}
+              authUsage={authUsage}
+              userInitials={userInitials}
+              onOpenAuthModal={(mode) => {
+                setMobileNavOpen(false);
+                openAuthModal(mode);
+              }}
+              onLogout={() => {
+                setMobileNavOpen(false);
+                void logout();
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Opaque White Content Panel */}
+      <div
+        data-testid="content-panel"
+        className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-surface)] md:rounded-[12px] md:ring-1 md:ring-[var(--border-subtle)]"
+      >
+        <TopBar
+          activeNav={activeNav}
+          pageTitle={currentPageTitle}
+          isSolving={isSolving}
+          canSolve={canSolve}
+          hasActiveSnapshot={Boolean(activeSnapshot)}
+          connectionState={connectionState}
+          solver={config.solver}
+          onSolverChange={(solver) => updateConfig({ solver }, { commitImmediately: true })}
+          firstConfigError={firstConfigError}
+          hasValidationErrors={hasValidationErrors}
+          stopCount={instance?.n ?? 0}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
+          showSearchInput={leftTab === "stops" && inspectorOpen}
+          onActivateSearch={() => {
+            setInspectorOpen(true);
+            setLeftTab("stops");
+            window.setTimeout(() => {
+              const inputs = Array.from(
+                document.querySelectorAll<HTMLInputElement>("[data-shortcut-search='true']"),
+              );
+              const firstVisible = inputs.find((el) => el.offsetParent !== null);
+              firstVisible?.focus();
+            }, 40);
+          }}
+          onToggleSidebar={handleSidebarToggle}
+          onSelectPreset={handleSelectScenario}
+          onSelectGeoPreset={onSelectGeoPreset}
+          onCreateCustom2D={handleCreateCustom}
+          onCreateCustomGeo={handleCreateCustomGeo}
+          onOpenExport={() => setExportOpen(true)}
+          onSolve={onSolve}
+          onCancel={onCancel}
+        />
+
+        {/* Non-studio pages keep top banner row when active; Workspace overlays toasts over the map */}
+        {activeNav !== "studio" && activeBanner && (
+          <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+            <PageContainer className="py-1.5">{renderFloatingBanner()}</PageContainer>
           </div>
         )}
 
-        {/* Main Content Area */}
-        <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg-app)]">
+        {/* Main Content Body (100% opaque white) */}
+        <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg-surface)]">
           {activeNav === "studio" && (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              {/* Merged 44px SubBar: Workspace Tabs (left) + Result Summary & Inspector Toggle (right) */}
-              <div
-                aria-label="Workspace navigation and solution summary"
-                className="relative flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6"
-              >
-                <div
-                  role="tablist"
-                  aria-label="Workspace views"
-                  className="inline-flex h-full shrink-0 items-center gap-5"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={workspaceTab === "map"}
-                    onClick={() => setWorkspaceTab("map")}
-                    className={`group relative inline-flex h-full items-center gap-1.5 px-0 text-xs font-medium transition-colors ${
-                      workspaceTab === "map"
-                        ? "text-[var(--text-primary)]"
-                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    <Compass
-                      strokeWidth={1.5}
-                      className={`h-3.5 w-3.5 transition-colors ${
-                        workspaceTab === "map"
-                          ? "text-[var(--text-primary)]"
-                          : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
-                      }`}
-                    />
-                    <span>Route Map</span>
-                    {workspaceTab === "map" && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
-                      />
-                    )}
-                  </button>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg-surface)]">
+              <TabRow
+                workspaceTab={workspaceTab}
+                onSelectTab={setWorkspaceTab}
+                hasSolvedResult={hasSolvedResult}
+                isSolving={isSolving}
+                hasTelemetry={telemetry.length > 0}
+                hasViolation={hasViolation}
+                hasProblem={hasProblem}
+                ignoreTimeWindows={config.ignoreTimeWindows}
+                timeLimitSec={lastAppliedConfig.timeLimitSec}
+                maxTimeLimitSec={serverLimits.maxTimeLimitSec}
+                onTimeLimitChange={(sec) =>
+                  updateConfig({ timeLimitSec: sec }, { commitImmediately: true })
+                }
+                onOpenConfigParam={(paramKey) => {
+                  setInspectorOpen(true);
+                  requestFocusConfigParam(paramKey);
+                }}
+                inspectorOpen={inspectorOpen}
+                onToggleInspector={() => setInspectorOpen((v) => !v)}
+                isHistoricalSnapshot={isHistoricalSnapshot}
+                snapshotSeq={activeSnapshot?.seq}
+                snapshotCount={snapshots.length}
+                onReturnToLiveOrBest={() =>
+                  setReplayIndex(isSolving ? -1 : snapshots.length - 1)
+                }
+                statPillProps={{
+                  isSolving,
+                  hasSolvedResult,
+                  status,
+                  errorMessage: lastError?.message ?? null,
+                  solverName: formatSolverLabel((activeRunConfig ?? lastAppliedConfig).solver),
+                  travelCost,
+                  waitingTime,
+                  serviceTime,
+                  completionTime,
+                  objectiveUnit,
+                  distanceMeters,
+                  isGeoMode,
+                  distanceSourceLabel,
+                  feasibleFlag,
+                  violatedCount,
+                  tightCount,
+                  stopCount: instance?.n ?? 0,
+                  runtimeMs,
+                  iterations,
+                  onRetry: () => {
+                    setLastError(null);
+                    void onSolve();
+                  },
+                  onJumpToViolated: handleJumpToFirstViolated,
+                }}
+              />
 
-                  <Tooltip
-                    content={
-                      hasSolvedResult || isSolving
-                        ? "Inspect arrival, waiting, and slack per stop"
-                        : "Run the solver to unlock"
-                    }
-                    placement="bottom"
-                    wrapTrigger={!hasSolvedResult && !isSolving}
-                    wrapperClassName="inline-flex h-full items-center"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={workspaceTab === "schedule"}
-                      disabled={!hasSolvedResult && !isSolving}
-                      onClick={() => setWorkspaceTab("schedule")}
-                      className={`group relative inline-flex h-full items-center gap-1.5 px-0 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:text-[var(--text-tertiary)] ${
-                        workspaceTab === "schedule"
-                          ? "text-[var(--text-primary)]"
-                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                      }`}
-                    >
-                      <GanttChartSquare
-                        strokeWidth={1.5}
-                        className={`h-3.5 w-3.5 transition-colors ${
-                          !hasSolvedResult && !isSolving
-                            ? "text-[var(--text-tertiary)]"
-                            : workspaceTab === "schedule"
-                              ? "text-[var(--text-primary)]"
-                              : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
-                        }`}
-                      />
-                      <span>Schedule</span>
-                      {hasViolation && (
-                        <span
-                          aria-label="Schedule violation"
-                          className="h-1.5 w-1.5 rounded-full bg-[var(--danger)]"
-                        />
-                      )}
-                      {workspaceTab === "schedule" && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
-                        />
-                      )}
-                    </button>
-                  </Tooltip>
-
-                  <Tooltip
-                    content={
-                      hasSolvedResult || isSolving || telemetry.length > 0
-                        ? "Inspect convergence curve and ALNS operator weights"
-                        : "Run the solver to unlock"
-                    }
-                    placement="bottom"
-                    wrapTrigger={!hasSolvedResult && !isSolving && telemetry.length === 0}
-                    wrapperClassName="inline-flex h-full items-center"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={workspaceTab === "analytics"}
-                      disabled={!hasSolvedResult && !isSolving && telemetry.length === 0}
-                      onClick={() => setWorkspaceTab("analytics")}
-                      className={`group relative inline-flex h-full items-center gap-1.5 px-0 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:text-[var(--text-tertiary)] ${
-                        workspaceTab === "analytics"
-                          ? "text-[var(--text-primary)]"
-                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                      }`}
-                    >
-                      <BarChart3
-                        strokeWidth={1.5}
-                        className={`h-3.5 w-3.5 transition-colors ${
-                          !hasSolvedResult && !isSolving && telemetry.length === 0
-                            ? "text-[var(--text-tertiary)]"
-                            : workspaceTab === "analytics"
-                              ? "text-[var(--text-primary)]"
-                              : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
-                        }`}
-                      />
-                      <span>Analytics</span>
-                      {workspaceTab === "analytics" && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
-                        />
-                      )}
-                    </button>
-                  </Tooltip>
-                </div>
-
-                {/* Right-Aligned Inline Result Summary + Inspector Toggle */}
-                <div className="flex min-w-0 items-center justify-end gap-2.5">
-                  {isHistoricalSnapshot && activeSnapshot && (
-                    <div className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[var(--warning-soft-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--warning-soft-text)]">
-                      <span className="tabular-nums">
-                        Snapshot #{activeSnapshot.seq}/{snapshots.length}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setReplayIndex(isSolving ? -1 : snapshots.length - 1)}
-                        className="underline decoration-current underline-offset-2 transition-opacity hover:opacity-80"
-                      >
-                        {isSolving ? "Return to Live" : "Return to Best"}
-                      </button>
-                    </div>
-                  )}
-
-                  {!hasSolvedResult && !isSolving ? (
-                    <div className="flex min-w-0 items-center gap-2.5 text-xs">
-                      <span className="truncate font-medium text-[var(--text-secondary)]">
-                        {hasProblem && instance
-                          ? `Ready · ${instance.n} stops`
-                          : "Click map to add stops or pick a dataset"}
-                      </span>
-                      {hasProblem && (
-                        <div className="hidden items-center rounded-md bg-[var(--bg-subtle)] p-0.5 sm:inline-flex">
-                          {(serverLimits.maxTimeLimitSec >= 15 ? [2, 5, 15] : [2, 5, Math.min(10, Math.floor(serverLimits.maxTimeLimitSec))]).map((sec) => (
-                            <button
-                              key={sec}
-                              type="button"
-                              onClick={() => updateConfig({ timeLimitSec: sec })}
-                              className={`tabular-nums rounded px-2 py-0.5 text-xs font-medium transition-colors ${
-                                config.timeLimitSec === sec
-                                  ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                                  : "bg-transparent text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
-                              }`}
-                            >
-                              {sec}s
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-                        <span
-                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusMeta.dotClass} ${
-                            statusMeta.pulse ? "animate-pulse" : ""
-                          }`}
-                        />
-                        <span className="hidden xl:inline">{statusMeta.label}</span>
-                      </span>
-
-                      <div
-                        title={objectiveCaption}
-                        className="inline-flex shrink-0 items-baseline gap-1.5 leading-none"
-                      >
-                        <span className="hidden text-xs leading-none text-[var(--text-secondary)] lg:inline">
-                          {objectiveCaption
-                            .replace(/^Total\s+/i, "")
-                            .replace(/^[a-z]/, (c) => c.toUpperCase())}
-                        </span>
-                        <span
-                          data-header-objective
-                          className="shrink-0 text-[16px] font-semibold leading-none tracking-[-0.015em] tabular-nums text-[var(--text-primary)]"
-                        >
-                          {formatObjective(travelCost, objectiveUnit, "kpi")}
-                        </span>
-                      </div>
-
-                      {feasibleFlag === true && (
-                        <span className="hidden shrink-0 items-center gap-1 rounded-md border border-[var(--success-soft-text)]/20 bg-[var(--success-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--success-soft-text)] xl:inline-flex">
-                          <span aria-hidden="true">✓</span>
-                          <span>Feasible</span>
-                        </span>
-                      )}
-
-                      {referenceGap && (
-                        <Tooltip content={getReferenceTooltip(instance)} placement="bottom">
-                          <span
-                            className={`hidden shrink-0 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums min-[1360px]:inline-flex ${
-                              referenceGap.tone === "better" || referenceGap.tone === "match"
-                                ? "border-[var(--success-soft-text)]/20 bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
-                                : referenceGap.gapPct <= 2
-                                  ? "border-[var(--warning-soft-text)]/20 bg-[var(--warning-soft-bg)] text-[var(--warning-soft-text)]"
-                                  : "border-[var(--danger-soft-text)]/20 bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
-                            }`}
-                          >
-                            {referenceGap.shortText}
-                          </span>
-                        </Tooltip>
-                      )}
-
-                      {violatedCount > 0 && (
-                        <Tooltip content="Inspect violated stops in right inspector and center map" placement="bottom">
-                          <button
-                            type="button"
-                            onClick={handleJumpToFirstViolated}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--danger-soft-text)]/20 bg-[var(--danger-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--danger-soft-text)] transition-opacity hover:opacity-85"
-                          >
-                            <span aria-hidden="true">✕</span>
-                            <span className="tabular-nums">
-                              {violatedCount} violation{violatedCount === 1 ? "" : "s"}
-                            </span>
-                          </button>
-                        </Tooltip>
-                      )}
-
-                      {/* Quiet Metrics Popover Trigger */}
-                      <div ref={kpiDetailsRef} className="relative shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setKpiDetailsOpen((prev) => !prev)}
-                          aria-expanded={kpiDetailsOpen}
-                          aria-label="Toggle run metrics"
-                          title="View Completion, Wait time, Iterations, and Runtime"
-                          className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors ${
-                            kpiDetailsOpen
-                              ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
-                              : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                          }`}
-                        >
-                          <span className="hidden xl:inline">Metrics</span>
-                          {kpiDetailsOpen ? (
-                            <ChevronUp strokeWidth={1.5} className="h-3.5 w-3.5" />
-                          ) : (
-                            <ChevronDown strokeWidth={1.5} className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-
-                        {kpiDetailsOpen && (
-                          <div
-                            role="dialog"
-                            aria-label="Run KPI details"
-                            className="absolute right-0 top-full z-40 mt-1.5 w-[320px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-float)]"
-                          >
-                            <div className="mb-2.5 flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)]">
-                              <span className="flex items-center gap-2">
-                                <span>Run Metrics</span>
-                                {uiMode === "advanced" && instance && (
-                                  <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary-on-subtle)]">
-                                    {routeModeLabel}
-                                  </span>
-                                )}
-                              </span>
-                              <span className="tabular-nums text-[var(--text-primary)]">
-                                {formatObjective(travelCost, objectiveUnit, "kpi")}
-                              </span>
-                            </div>
-                            <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-[var(--border-subtle)] pt-2.5">
-                              <div>
-                                <div className="text-xs text-[var(--text-secondary)]">Completion</div>
-                                <div className="text-sm font-medium tabular-nums text-[var(--text-primary)]">
-                                  {formatObjective(completionTime, objectiveUnit, "kpi")}
-                                </div>
-                              </div>
-                              <div>
-                                <div className="text-xs text-[var(--text-secondary)]">
-                                  {term.waiting}
-                                </div>
-                                <div className="text-sm font-medium tabular-nums text-[var(--text-primary)]">
-                                  {formatObjective(waitingTime, objectiveUnit, "kpi")}
-                                </div>
-                              </div>
-                              <div>
-                                <div className="text-xs text-[var(--text-secondary)]">Iterations</div>
-                                <div className="text-sm font-medium tabular-nums text-[var(--text-primary)]">
-                                  {formatInt(iterations)}
-                                </div>
-                              </div>
-                              <div>
-                                <div className="text-xs text-[var(--text-secondary)]">
-                                  Runtime / Time to best
-                                </div>
-                                <div className="text-sm font-medium tabular-nums text-[var(--text-primary)]">
-                                  {formatDurationMs(runtimeMs)} / {formatDurationMs(timeToBestMs)}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {workspaceTab === "map" && (
-                    <button
-                      type="button"
-                      onClick={() => setInspectorOpen((v) => !v)}
-                      aria-label="Toggle inspector"
-                      title="Toggle inspector"
-                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-colors ${
+              <PageContainer
+                style={{ "--panel-w": `${activePanelWidth}px` } as React.CSSProperties}
+                className={
+                  workspaceTab === "map"
+                    ? `relative grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-hidden py-2 ${
                         inspectorOpen
-                          ? "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
-                          : "border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                      }`}
-                    >
-                      {inspectorOpen ? (
-                        <PanelRightClose strokeWidth={1.5} className="h-4 w-4" />
-                      ) : (
-                        <PanelRightOpen strokeWidth={1.5} className="h-4 w-4" />
-                      )}
-                    </button>
-                  )}
-                </div>
+                          ? "lg:grid-cols-[minmax(0,1fr)_var(--panel-w)] lg:items-stretch"
+                          : ""
+                      }`
+                    : "hidden"
+                }
+              >
+                <MapCard
+                  isGeoMode={isGeoMode}
+                  isSolving={isSolving}
+                  edgeOverlay={edgeOverlay}
+                  fitTrigger={fitTrigger}
+                  bannerOverlay={renderFloatingBanner()}
+                />
 
-                {isSolving && (
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-[var(--accent-soft-bg)]">
-                    <div className="h-full w-1/3 animate-pulse bg-[var(--accent)]" />
-                  </div>
-                )}
-              </div>
-
-              {/* Workspace Body: Route Map | Schedule | Analytics */}
-              {workspaceTab === "map" && (
-                <div className="flex min-h-0 flex-1 overflow-hidden">
-                  <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-app)]">
-                    <div className="relative min-h-0 flex-1 overflow-hidden">
-                      {isGeoMode ? (
-                        <GeoRouteMap edgeOverlay={edgeOverlay} fitTrigger={fitTrigger} />
-                      ) : (
-                        <RouteCanvas edgeOverlay={edgeOverlay} fitTrigger={fitTrigger} />
-                      )}
-                    </div>
-                    {snapshots.length > 0 && <ReplayScrubber />}
-                  </div>
-
-                  {inspectorOpen && (
+                {inspectorOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30 bg-black/25 backdrop-blur-[1px] lg:hidden"
+                      onClick={() => setInspectorOpen(false)}
+                      aria-hidden="true"
+                    />
                     <aside
                       aria-label="Instance and solver inspector"
-                      className="flex h-full w-[340px] shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                      data-testid="instance-panel"
+                      className={`fixed inset-x-2.5 bottom-2.5 z-40 flex h-[62vh] flex-col min-h-0 lg:static lg:inset-auto lg:z-auto lg:h-full lg:w-full ${
+                        isResizingPanel ? "" : "transition-all duration-150"
+                      }`}
                     >
-                      <div
-                        role="tablist"
-                        aria-label="Inspector tabs"
-                        className="flex h-10 shrink-0 items-center border-b border-[var(--border-subtle)] px-2"
-                      >
-                        {(
-                          [
-                            { id: "stops", label: "Stops", icon: Table2 },
-                            { id: "config", label: "Config", icon: Sliders },
-                            { id: "import", label: "Import", icon: Upload },
-                          ] as const
-                        ).map((tab) => {
-                          const Icon = tab.icon;
-                          const active = leftTab === tab.id;
-                          return (
-                            <button
-                              key={tab.id}
-                              role="tab"
-                              id={`inspector-tab-${tab.id}`}
-                              aria-selected={active}
-                              aria-controls={`inspector-panel-${tab.id}`}
-                              type="button"
-                              onClick={() => setLeftTab(tab.id as LeftTabMode)}
-                              className={`group relative inline-flex h-full shrink-0 items-center justify-center gap-1 whitespace-nowrap px-2 text-xs font-medium transition-colors ${
-                                tab.id === "config" ? "flex-[1.35]" : "flex-1"
-                              } ${
-                                active
-                                  ? "text-[var(--text-primary)]"
-                                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                              }`}
-                            >
-                              <Icon
-                                strokeWidth={1.5}
-                                className={`h-3.5 w-3.5 shrink-0 transition-colors ${
-                                  active
-                                    ? "text-[var(--text-primary)]"
-                                    : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
-                                }`}
-                              />
-                              <span>{tab.label}</span>
-                              {tab.id === "stops" && hasProblem && !hasValidationErrors && (
-                                <span
-                                  title="Setup valid"
-                                  aria-label="Setup valid"
-                                  className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
-                                >
-                                  <Check strokeWidth={2.25} className="h-2.5 w-2.5" />
-                                </span>
-                              )}
-                              {tab.id === "config" && modifiedParamCount > 0 && (
-                                <span
-                                  title={`${modifiedParamCount} parameter${modifiedParamCount === 1 ? "" : "s"} modified from defaults`}
-                                  className="font-mono-tabular inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-[var(--accent-soft-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]"
-                                >
-                                  {modifiedParamCount} modified
-                                </span>
-                              )}
-                              {active && (
-                                <span
-                                  aria-hidden="true"
-                                  className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[var(--accent)]"
-                                />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div
-                        role="tabpanel"
-                        id={`inspector-panel-${leftTab}`}
-                        aria-labelledby={`inspector-tab-${leftTab}`}
-                        className="min-h-0 flex-1 overflow-hidden"
-                      >
-                        {leftTab === "stops" && <StopsTable />}
-                        {leftTab === "config" && <SolverConfigPanel />}
-                        {leftTab === "import" && <ImportPanel />}
-                      </div>
+                      {renderInspectorCard()}
                     </aside>
-                  )}
-                </div>
-              )}
+                  </>
+                )}
+              </PageContainer>
 
               {workspaceTab === "schedule" && (
-                <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-app)]">
-                  <TimeWindowGantt filterRequest={ganttFilterRequest} />
+                <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-surface)] py-3">
+                  <PageContainer className="h-full">
+                    <div className="h-full overflow-hidden rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-xs)]">
+                      <TimeWindowGantt filterRequest={ganttFilterRequest} />
+                    </div>
+                  </PageContainer>
                 </div>
               )}
 
               {workspaceTab === "analytics" && (
                 <div
                   data-analytics-scroller
-                  className="h-full min-h-0 flex-1 overflow-y-auto bg-[var(--bg-app)] pb-8"
+                  className="h-full min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] py-3 pb-8"
                 >
-                  <AnalyticsView />
+                  <PageContainer>
+                    <AnalyticsView />
+                  </PageContainer>
                 </div>
               )}
+
+              <SolverStatusBar
+                status={status}
+                hasSolvedResult={hasSolvedResult}
+                feasibleFlag={feasibleFlag}
+                violatedCount={violatedCount}
+                tightCount={tightCount}
+                travelCost={travelCost}
+                completionTime={completionTime}
+                distanceMeters={distanceMeters}
+                isGeoMode={isGeoMode}
+                objectiveUnit={objectiveUnit}
+                runtimeMs={runtimeMs}
+                iterations={iterations}
+                appliedConfig={lastAppliedConfig}
+                activeRunConfig={activeRunConfig}
+              />
             </div>
           )}
 
           {activeNav === "benchmarks" && (
-            <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-app)]">
+            <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-surface)]">
               <BenchmarksView
                 onLoadPreset={handleSelectScenario}
                 onLoadAndSolve={onLoadAndSolve}
@@ -1565,7 +1122,7 @@ export function AppShell({
           )}
 
           {activeNav === "history" && (
-            <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-app)]">
+            <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-surface)]">
               <RunHistoryPanel
                 fullPage
                 onOpenedInStudio={() => setActiveNav("studio")}
@@ -1574,12 +1131,66 @@ export function AppShell({
           )}
 
           {activeNav === "api" && (
-            <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-app)]">
+            <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-surface)]">
               <DeveloperApiView />
             </div>
           )}
         </main>
       </div>
+
+      {/* Keyboard Shortcuts Modal */}
+      {shortcutsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keyboard shortcuts"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
+          onClick={() => setShortcutsOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-float)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-accent)] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]">
+                  <Keyboard strokeWidth={1.5} className="h-4 w-4" />
+                </span>
+                <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">
+                  Keyboard Shortcuts
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(false)}
+                aria-label="Close shortcuts"
+                className="cursor-pointer rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+              >
+                <X strokeWidth={1.5} className="h-4 w-4" />
+              </button>
+            </div>
+            <dl className="mt-3 space-y-2.5 text-xs">
+              {[
+                { key: "⌘ / Ctrl + Enter", desc: "Run solver on current stops" },
+                { key: "Esc", desc: "Cancel running solve / close dialog" },
+                { key: "\\", desc: "Show or hide right panel" },
+                { key: "F", desc: "Fit route to viewport" },
+                { key: "E", desc: "Open export & PDF report drawer" },
+                { key: "/", desc: "Focus stop search" },
+                { key: "Space / ← / →", desc: "Play, pause & step replay" },
+                { key: "D", desc: "Toggle Edge Diff overlay" },
+              ].map((item) => (
+                <div key={item.key} className="flex items-center justify-between gap-3">
+                  <dt className="text-[var(--text-secondary)]">{item.desc}</dt>
+                  <dd className="font-mono-tabular shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 font-medium text-[var(--text-primary)]">
+                    {item.key}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      )}
 
       <ExportDrawer open={exportOpen} onClose={() => setExportOpen(false)} />
       <AuthModal />

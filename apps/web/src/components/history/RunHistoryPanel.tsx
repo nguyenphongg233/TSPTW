@@ -730,7 +730,6 @@ interface InstanceRunGroup {
 export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHistoryPanelProps) {
   const router = useRouter();
   const presetCatalog = useWorkbenchStore((s) => s.presetCatalog);
-  const uiMode = useWorkbenchStore((s) => s.uiMode);
   const setInstance = useWorkbenchStore((s) => s.setInstance);
   const updateConfig = useWorkbenchStore((s) => s.updateConfig);
   const startJobSession = useWorkbenchStore((s) => s.startJobSession);
@@ -912,7 +911,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
       }));
 
       setInstance(loadedInstance, null);
-      updateConfig(job.config);
+      updateConfig(job.config, { commitImmediately: true });
       startJobSession({
         jobId: job.id,
         status: job.status,
@@ -953,7 +952,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
       const job = await getJob(jobId);
       const loadedInstance = buildLoadedInstanceFromJob(job);
       setInstance(loadedInstance, null);
-      updateConfig(job.config);
+      updateConfig(job.config, { commitImmediately: true });
 
       setToast({
         kind: "info",
@@ -1171,7 +1170,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
               }}
               placeholder="Filter suite..."
               aria-label="Filter runs by suite"
-              className="h-8 w-44 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none"
+              className="h-8 w-44 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
         )}
@@ -1300,7 +1299,7 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
     return (
       <PageShell maxWidthClassName="max-w-[1520px]">
         <PageHeader
-          title={uiMode === "advanced" ? "History" : "Runs"}
+          title="History"
           description="Inspect past optimization runs, compare convergence curves, and replay saved configurations."
         />
 

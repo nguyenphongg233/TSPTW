@@ -1,9 +1,17 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Be_Vietnam_Pro, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
+const beVietnamPro = Be_Vietnam_Pro({
+  subsets: ["latin", "vietnamese"],
+  weight: ["400", "500", "600"],
+  variable: "--font-be-vietnam",
+  display: "swap",
+});
+
 const inter = Inter({
-  subsets: ["latin"],
+  subsets: ["latin", "vietnamese"],
+  weight: ["400", "500", "600"],
   variable: "--font-inter",
   display: "swap",
 });
@@ -15,9 +23,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "TSPTW Studio — Route Optimization & Time-Window Platform",
+  title: "TSPTW Studio — HUST Route Optimization & Time-Window Platform",
   description:
-    "Commercial route optimization platform with interactive 2D maps, time-window schedule verification, solution replay, and production REST/SSE APIs.",
+    "HUST ALNS Route Optimizer with layered AdFlux SaaS workspace, interactive Hanoi & Vietnam street maps, time-window verification, and live SSE streaming.",
 };
 
 export default function RootLayout({
@@ -26,7 +34,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="light" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+    <html
+      lang="en"
+      data-theme="light"
+      className={`${beVietnamPro.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+    >
       <body className="overflow-x-hidden antialiased">{children}</body>
     </html>
   );

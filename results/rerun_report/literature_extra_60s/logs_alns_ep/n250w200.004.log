@@ -1,0 +1,28 @@
+#iter = 0 | obj = 10892 | raw_init = 11584 | completion = 12945 | time = 0.0007s | op = Initial Heuristic + VND
+#iter = 10 | obj = 10883 | completion = 12945 | time = 0.0015s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 13 | obj = 10862 | completion = 12945 | time = 0.0017s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 16 | obj = 10855 | completion = 12945 | time = 0.0020s | op = Random Removal + Two Regret Insertion + VND
+#iter = 38 | obj = 10845 | completion = 12945 | time = 0.0038s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 63 | obj = 10844 | completion = 12945 | time = 0.0084s | op = Segment Removal + Greedy Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 677378 | Total Time = 60.0000s
+Restarts = 225 (ElitePool 30% = 33, Diversified 70% = 192) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [10845, 10845, 10845, 10845, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844]
+Raw Initial Objective = 11584 | Final Best Objective = 10844 | Time To Best (TTB) = 0.0084s (iter 63)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           158747      1           162818.00     1.0756      
+Segment Removal          135713      3           119720.00     0.7975      
+Related Removal          156466      0           158191.00     0.9484      
+Elite Edge Removal       226351      1           328936.00     1.4828      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         246120      2           303423.00     1.3028      
+Two Regret Insertion     214012      2           229993.00     0.9932      
+Three Regret Insertion   217145      1           236249.00     0.9760      
+=============================================================

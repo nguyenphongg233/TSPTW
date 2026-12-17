@@ -1,0 +1,17 @@
+\section{Kết luận và Hướng phát triển}
+
+\subsection{Kết luận}
+
+Project 1 đã xây dựng xong cả bộ giải tối ưu C++20 và nền tảng web hỗ trợ trực quan hóa:
+\begin{itemize}
+    \item \textbf{Thuật toán \texttt{ALNS-4VND-EP}:} Kết hợp đồ thị không--thời gian có hướng, bộ đệm tăng dần \textit{Waiting-Barrier Cache}, kiểm tra đuôi tuyến $O(1)$ trong \texttt{4-VND} và hai toán tử khai thác tập ưu tú (\texttt{Elite Edge Removal} và \texttt{TW-PX}). Trên tập đối sánh 540 bài ở ngưỡng 120s, thuật toán đạt $540/540$ ($100\%$) nghiệm khả thi, $539/540$ bài đạt hoặc vượt mốc BKS/Ref (chỉ kém 3 đơn vị ở bài \texttt{n40w180.003}), vượt kiểm chứng độc lập $465/465$ với 0 vi phạm và cải thiện được 2 giá trị BKS công bố (\texttt{AFG/rbg233.2 = 14,491}; \texttt{SilvaUrrutia/n400w300.001 = 16,667}). Thí nghiệm Multi-Seed Ablation (5 seed, 30s) trên $N=1{,}000$ xác nhận \texttt{ElitePool}, \texttt{TW-PX} và \texttt{Segment Removal} đóng vai trò quan trọng nhất đối với tốc độ hội tụ và tính khả thi, trong khi việc bỏ đơn lẻ các toán tử còn lại tạo khác biệt không đáng kể trong biên độ độ lệch chuẩn.
+    \item \textbf{Nền tảng \texttt{TSPTW Studio}:} Hệ thống 3 tầng tích hợp 4 bộ giải qua giao thức JSONL/SSE không làm thay đổi quỹ đạo \texttt{std::mt19937}, hỗ trợ định tuyến OSRM (Hà Nội, TP.HCM và bộ 64 khu vực địa phương theo danh mục cũ), Time Machine Replay, Gantt và triển khai cục bộ qua Docker + Cloudflare Tunnel với chi phí hạ tầng 0 VNĐ/tháng.
+\end{itemize}
+
+\subsection{Hướng phát triển}
+
+Các công việc dự kiến thực hiện tiếp gồm:
+\begin{itemize}
+    \item Hoàn thiện kiểm tra hạn mức gói cước theo tài khoản, cô lập lịch sử chạy theo \texttt{user\_id} và bổ sung trang quản trị trên nền tảng Auth/SQLite sẵn có (\texttt{docs/next-phase-backlog.md}).
+    \item Mở rộng bộ giải sang bài toán định tuyến nhiều xe có tải trọng (\texttt{VRPTW}) và cập nhật bộ dữ liệu mẫu địa phương Việt Nam theo danh mục 34 tỉnh/thành sau sáp nhập 1/7/2025.
+\end{itemize}

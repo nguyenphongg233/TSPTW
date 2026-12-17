@@ -1,0 +1,37 @@
+#iter = 0 | obj = 17435 | raw_init = 18865 | completion = 22902 | time = 0.0594s | op = Initial Heuristic + VND
+#iter = 5 | obj = 17330 | completion = 22902 | time = 0.0598s | op = Random Removal + Greedy Insertion + VND
+#iter = 6 | obj = 17314 | completion = 22902 | time = 0.0600s | op = Random Removal + Greedy Insertion + VND
+#iter = 11 | obj = 17310 | completion = 22902 | time = 0.0602s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 52 | obj = 17242 | completion = 22902 | time = 0.0644s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 70 | obj = 17241 | completion = 22902 | time = 0.0659s | op = Random Removal + Greedy Insertion + VND
+#iter = 105 | obj = 17230 | completion = 22902 | time = 0.0689s | op = Segment Removal + Greedy Insertion + VND
+#iter = 186 | obj = 17220 | completion = 22902 | time = 0.0750s | op = Random Removal + Two Regret Insertion + VND
+#iter = 187 | obj = 17194 | completion = 22902 | time = 0.0752s | op = Random Removal + Two Regret Insertion + VND
+#iter = 210 | obj = 17187 | completion = 22902 | time = 0.0772s | op = Related Removal + Three Regret Insertion + VND
+#iter = 245 | obj = 17185 | completion = 22902 | time = 0.0804s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 385 | obj = 17157 | completion = 22902 | time = 0.0917s | op = Related Removal + Greedy Insertion + VND
+#iter = 645 | obj = 17153 | completion = 22902 | time = 0.1148s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 646 | obj = 17131 | completion = 22902 | time = 0.1149s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 921 | obj = 17083 | completion = 22902 | time = 0.1402s | op = Random Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 796069 | Total Time = 60.0000s
+Restarts = 265 (ElitePool 30% = 80, Diversified 70% = 185) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083]
+Raw Initial Objective = 18865 | Final Best Objective = 17083 | Time To Best (TTB) = 0.1402s (iter 921)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           201204      6           226055.00     1.0605      
+Segment Removal          99894       2           56557.00      0.5873      
+Related Removal          193779      2           210920.00     1.1603      
+Elite Edge Removal       301192      4           501244.00     1.6801      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         225046      6           236327.00     1.1472      
+Two Regret Insertion     284567      5           377031.00     1.2688      
+Three Regret Insertion   286456      3           381418.00     1.3313      
+=============================================================

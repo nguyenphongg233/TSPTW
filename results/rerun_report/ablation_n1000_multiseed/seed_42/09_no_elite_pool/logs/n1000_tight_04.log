@@ -1,0 +1,22 @@
+#iter = 0 | obj = INFEASIBLE(995/1000) | time = 0.2611s | op = Partial Initialization
+#iter = 56 | obj = 60501 | completion = 80482 | time = 0.2646s | op = Related Removal + Three Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 212117 | Total Time = 30.0000s
+Restarts = 176 (ElitePool 30% = 0, Diversified 70% = 176) | ElitePool Size = 0/20
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 60501 | Time To Best (TTB) = 0.2646s (iter 56)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           74099       0           100521.00     1.3145      
+Segment Removal          66680       0           81193.00      1.2876      
+Related Removal          71338       1           92828.00      1.2907      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         64992       0           77123.00      1.1380      
+Two Regret Insertion     73452       0           98105.00      1.2984      
+Three Regret Insertion   73673       1           99314.00      1.4382      
+=============================================================

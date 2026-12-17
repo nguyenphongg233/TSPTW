@@ -1,0 +1,28 @@
+#iter = 0 | obj = 10892 | raw_init = 11584 | completion = 12945 | time = 0.0006s | op = Initial Heuristic + VND
+#iter = 10 | obj = 10883 | completion = 12945 | time = 0.0014s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 13 | obj = 10862 | completion = 12945 | time = 0.0016s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 16 | obj = 10855 | completion = 12945 | time = 0.0018s | op = Random Removal + Two Regret Insertion + VND
+#iter = 38 | obj = 10845 | completion = 12945 | time = 0.0038s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 63 | obj = 10844 | completion = 12945 | time = 0.0062s | op = Segment Removal + Greedy Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 1437077 | Total Time = 120.0000s
+Restarts = 478 (ElitePool 30% = 79, Diversified 70% = 399) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [10845, 10845, 10845, 10845, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844, 10844]
+Raw Initial Objective = 11584 | Final Best Objective = 10844 | Time To Best (TTB) = 0.0062s (iter 63)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           337512      1           346436.00     1.0431      
+Segment Removal          288231      3           253903.00     0.9336      
+Related Removal          332178      0           335447.00     0.9388      
+Elite Edge Removal       478942      1           696413.00     1.5378      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         522666      2           644422.00     1.3810      
+Two Regret Insertion     453994      2           487466.00     1.0759      
+Three Regret Insertion   460203      1           500311.00     1.0244      
+=============================================================

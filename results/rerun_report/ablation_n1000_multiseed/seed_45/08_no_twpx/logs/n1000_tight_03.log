@@ -1,0 +1,24 @@
+#iter = 0 | obj = INFEASIBLE(993/1000) | time = 0.2606s | op = Partial Initialization
+#iter = 28 | obj = 60816 | completion = 81016 | time = 0.2628s | op = Elite Edge Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 218280 | Total Time = 30.0000s
+Restarts = 181 (ElitePool 30% = 53, Diversified 70% = 128) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [60816, 60816, 60816, 60816, 60816, 60816, 60816, 60816, 60816, 60816, 60816, 60816, 60816, 60816, 60816, 60816, 60816, 60816, 60816, 60816]
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 60816 | Time To Best (TTB) = 0.2628s (iter 28)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           49662       0           56809.00      1.1891      
+Segment Removal          45103       0           46348.00      1.0039      
+Related Removal          47584       0           51859.00      1.1707      
+Elite Edge Removal       75931       1           131045.00     1.8056      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         67961       0           83040.00      1.0158      
+Two Regret Insertion     75532       1           102351.00     1.5122      
+Three Regret Insertion   74787       0           100670.00     1.5047      
+=============================================================

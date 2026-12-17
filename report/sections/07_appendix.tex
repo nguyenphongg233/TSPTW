@@ -1,0 +1,38 @@
+\section{So sánh các phương án triển khai \texttt{TSPTW Studio}}
+\label{app:deploy}
+
+Bảng~\ref{tab:deploy_comparison} tổng hợp đánh đổi giữa ba phương án vận hành nền tảng web đã được cấu hình hoặc dự kiến trong dự án.
+
+\begin{table}[htbp]
+\centering
+\caption{So sánh 3 phương án triển khai nền tảng \texttt{TSPTW Studio}}
+\label{tab:deploy_comparison}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}p{3.0cm}p{4.0cm}p{4.0cm}X@{}}
+\toprule
+\rowcolor{tablehead}
+\textbf{Tiêu chí} & \textbf{Local Docker + Cloudflare Tunnel (Hiện tại)} & \textbf{Split Vercel + Azure for Students} & \textbf{Cloud VM Chuyên dụng (2--4 vCPU)} \\
+\midrule
+Chi phí hạ tầng & \textbf{0 VNĐ/tháng} & 0 VNĐ (hạn mức sinh viên) & Trả phí theo tháng (\textbf{[TODO]}: tra SKU) \\
+Hiệu năng CPU & CPU máy chủ gốc, không bóp xung & Giới hạn 1.5 vCPU, 1.5 GB RAM & Ổn định theo gói thuê \\
+SSE \& SQLite WAL & Đầy đủ qua Caddy \texttt{flush -1} & Đầy đủ qua Caddy HTTPS & Đầy đủ \\
+Giới hạn mặc định & \texttt{1 job/lượt}, \texttt{10s} (tùy chỉnh) & \texttt{1 job/lượt}, \texttt{10s}, \texttt{6 req/phút} & Tùy cấu hình mở rộng \\
+Sẵn sàng 24/7 & Phụ thuộc máy host bật & 24/7 & 24/7 \\
+Phạm vi phù hợp & Demo Project 1, thực nghiệm & Thử nghiệm công khai nhỏ & Vận hành nhiều người dùng \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Kịch bản tái lập thực nghiệm trên mã nguồn hiện hành}
+\label{app:repro}
+
+Để chạy lại toàn bộ thực nghiệm trên phiên bản \texttt{./build/tsptw} hiện tại, sử dụng kịch bản điều phối tại gốc repository:
+\begin{itemize}
+    \item Kiểm tra trước kế hoạch chạy và thời gian ước tính:\\
+    \texttt{./scripts/rerun\_all\_report\_experiments.sh --dry-run}
+    \item Chạy toàn bộ (build Release, đối sánh 540 bài ở 120s, kiểm chứng 465 bài bằng \texttt{check\_solution.cpp}, bộ 60s cho biểu đồ và Multi-Seed 10-Config Ablation):\\
+    \texttt{./scripts/rerun\_all\_report\_experiments.sh}
+    \item Chỉ chạy riêng Multi-Seed Ablation (10 cấu hình $\times$ 15 bài $N=1{,}000$, 5 seed, 30s):\\
+    \texttt{./scripts/rerun\_all\_report\_experiments.sh --only ablation}
+\end{itemize}
+Kết quả được xuất vào thư mục độc lập \texttt{results/rerun\_report/} kèm các bảng tổng hợp Markdown/LaTeX dùng để trình bày số liệu và biểu đồ trong Chương~\ref{sec:experiments}.

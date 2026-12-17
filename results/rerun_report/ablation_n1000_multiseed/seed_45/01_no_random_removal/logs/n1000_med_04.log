@@ -1,0 +1,45 @@
+#iter = 0 | obj = INFEASIBLE(956/1000) | time = 0.2604s | op = Partial Initialization
+#iter = 150 | obj = 56253 | completion = 79935 | time = 0.2704s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 179 | obj = 56013 | completion = 79935 | time = 0.2739s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 180 | obj = 55975 | completion = 79935 | time = 0.2748s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 210 | obj = 55952 | completion = 79935 | time = 0.2824s | op = Related Removal + Greedy Insertion + VND
+#iter = 225 | obj = 55919 | completion = 79935 | time = 0.2859s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 231 | obj = 55917 | completion = 79935 | time = 0.2873s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 234 | obj = 55914 | completion = 79935 | time = 0.2880s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 274 | obj = 55880 | completion = 79935 | time = 0.2956s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 280 | obj = 55847 | completion = 79935 | time = 0.2968s | op = Segment Removal + Greedy Insertion + VND
+#iter = 296 | obj = 55830 | completion = 79935 | time = 0.2992s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 333 | obj = 55827 | completion = 79935 | time = 0.3058s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 370 | obj = 55826 | completion = 79935 | time = 0.3117s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 420 | obj = 55824 | completion = 79935 | time = 0.3209s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 580 | obj = 55799 | completion = 79935 | time = 0.3463s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 760 | obj = 55786 | completion = 79935 | time = 0.3813s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 789 | obj = 55769 | completion = 79935 | time = 0.3877s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 840 | obj = 55764 | completion = 79935 | time = 0.3969s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 1125 | obj = 55761 | completion = 79935 | time = 0.4552s | op = Related Removal + Three Regret Insertion + VND
+#iter = 1260 | obj = 55755 | completion = 79935 | time = 0.4833s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 1330 | obj = 55750 | completion = 79935 | time = 0.4957s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 2065 | obj = 55747 | completion = 79935 | time = 0.6325s | op = Related Removal + Two Regret Insertion + VND
+#iter = 2302 | obj = 55742 | completion = 79935 | time = 0.6780s | op = Related Removal + Two Regret Insertion + VND
+#iter = 3073 | obj = 55741 | completion = 79935 | time = 0.8414s | op = Elite Edge Removal + Three Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 151750 | Total Time = 30.0002s
+Restarts = 123 (ElitePool 30% = 26, Diversified 70% = 97) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741]
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 55741 | Time To Best (TTB) = 0.8414s (iter 3073)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Segment Removal          27421       4           13730.00      0.3408      
+Related Removal          50006       4           45283.00      1.1802      
+Elite Edge Removal       74286       15          98490.00      1.0970      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         38968       2           30197.00      0.5079      
+Two Regret Insertion     51690       9           53357.00      1.0529      
+Three Regret Insertion   61055       12          73949.00      1.2532      
+=============================================================

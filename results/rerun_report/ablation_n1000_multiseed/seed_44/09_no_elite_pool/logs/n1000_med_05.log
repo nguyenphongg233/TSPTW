@@ -1,0 +1,31 @@
+#iter = 0 | obj = INFEASIBLE(966/1000) | time = 0.2605s | op = Partial Initialization
+#iter = 80 | obj = 56372 | completion = 80580 | time = 0.2672s | op = Related Removal + Three Regret Insertion + VND
+#iter = 86 | obj = 56302 | completion = 80580 | time = 0.2686s | op = Related Removal + Three Regret Insertion + VND
+#iter = 105 | obj = 56174 | completion = 80580 | time = 0.2724s | op = Random Removal + Three Regret Insertion + VND
+#iter = 1306 | obj = 56167 | completion = 80580 | time = 0.5106s | op = Perturbation Restart + VND
+#iter = 1311 | obj = 56146 | completion = 80580 | time = 0.5115s | op = Related Removal + Three Regret Insertion + VND
+#iter = 1520 | obj = 56140 | completion = 80580 | time = 0.5510s | op = Related Removal + Three Regret Insertion + VND
+#iter = 1522 | obj = 56125 | completion = 80580 | time = 0.5519s | op = Related Removal + Two Regret Insertion + VND
+#iter = 7523 | obj = 56124 | completion = 80580 | time = 1.6855s | op = Perturbation Restart + VND
+#iter = 13523 | obj = 56120 | completion = 80580 | time = 2.8926s | op = Related Removal + Two Regret Insertion + VND
+#iter = 87938 | obj = 56118 | completion = 80580 | time = 18.1966s | op = Related Removal + Greedy Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 145213 | Total Time = 30.0000s
+Restarts = 120 (ElitePool 30% = 0, Diversified 70% = 120) | ElitePool Size = 0/20
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 56118 | Time To Best (TTB) = 18.1966s (iter 87938)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           62775       1           100900.00     1.7257      
+Segment Removal          31045       0           24725.00      0.7078      
+Related Removal          51393       7           67449.00      1.2802      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         40719       1           45070.00      0.9558      
+Two Regret Insertion     53384       2           76985.00      1.5763      
+Three Regret Insertion   51110       5           71019.00      1.5611      
+=============================================================

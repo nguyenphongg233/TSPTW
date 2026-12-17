@@ -892,8 +892,8 @@ def main():
         "-j",
         "--jobs",
         type=int,
-        default=1,
-        help="Parallel workers (default: 1 = strictly single-threaded sequential)",
+        default=12,
+        help="Parallel workers (default: 12)",
     )
     parser.add_argument(
         "--resume",

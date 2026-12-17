@@ -1,0 +1,40 @@
+\section{Tổng quan dự án và Mô hình bài toán}
+
+\subsection{Đặt vấn đề và phạm vi Project 1}
+
+Bài toán Người giao hàng có khung thời gian (\textit{Traveling Salesman Problem with Time Windows -- TSPTW}) yêu cầu tìm một lộ trình đi qua toàn bộ khách hàng đúng một lần. Tại mỗi điểm dừng $u$, quá trình phục vụ phải tuân thủ khung thời gian $[e_u, l_u]$ và mục tiêu là cực tiểu hóa tổng chi phí di chuyển. Ngay cả bài toán kiểm tra xem có tồn tại lộ trình khả thi hay không đã thuộc lớp $\mathcal{NP}$-đầy đủ, vì độ trễ tại một nút có thể lan truyền làm vi phạm hạn chót ở cuối tuyến.
+
+Khi giải TSPTW ở quy mô lớn ($N \le 1{,}000$) hoặc trên ma trận bất đối xứng ($t_{uv} \ne t_{vu}$), các bộ giải chính xác thường quá thời gian cho phép. Ngược lại, các heuristic xây dựng đơn giản khó duy trì tính khả thi khi khung thời gian hẹp. Bên cạnh đó, đầu ra dạng dãy số thuần túy khiến người dùng khó kiểm tra lịch trình, độ dư thời gian hay quỹ đạo hội tụ của thuật toán.
+
+Project 1 giải quyết đồng thời hai yêu cầu trên theo hai phần chính:
+\begin{itemize}
+    \item \textbf{Thuật toán \texttt{ALNS-4VND-EP} (C++20 đơn luồng):} Kết hợp tiền xử lý đồ thị không--thời gian có hướng, khởi tạo đa điểm, pha phục hồi khả thi, \texttt{ALNS}, tìm kiếm cục bộ \texttt{4-VND} và các toán tử khai thác tập nghiệm ưu tú \texttt{ElitePool}.
+    \item \textbf{Nền tảng web \texttt{TSPTW Studio}:} Ứng dụng 3 tầng (Fastify v5, Next.js, SQLite WAL) tích hợp 4 bộ giải (\texttt{ALNS-4VND-EP}, \texttt{Heuristic}, \texttt{OR-Tools GLS}, \texttt{OR-Tools CP-SAT}), trực quan hóa bản đồ thực tế và lịch sử cải thiện nghiệm, đóng gói chạy cục bộ bằng Docker và Cloudflare Tunnel.
+\end{itemize}
+
+\subsection{Phát biểu bài toán Open-TSPTW (\texttt{open\_travel\_v2})}
+
+Bài toán lõi được định danh trong mã nguồn là \texttt{open\_travel\_v2} trên đồ thị có hướng $G = (V, A)$:
+\begin{itemize}
+    \item \textbf{Depot:} Đỉnh $0$, thời điểm xuất phát cố định $F_0 = 0$.
+    \item \textbf{Tập khách hàng:} $V_c = \{1, 2, \dots, N\}$. Mỗi khách hàng $u \in V_c$ có bộ ba số nguyên không âm $(e_u, l_u, s_u)$, lần lượt là thời điểm mở cửa sớm nhất, hạn chót phải \textbf{hoàn thành} phục vụ ($e_u + s_u \le l_u$) và thời gian phục vụ.
+    \item \textbf{Ma trận di chuyển:} $t_{u,v} \ge 0$ với $u, v \in \{0, 1, \dots, N\}$, hỗ trợ cả ma trận đối xứng và bất đối xứng ($t_{u,v} \ne t_{v,u}$).
+\end{itemize}
+
+Cho một hoán vị khách hàng $\pi = (\pi_1, \dots, \pi_N)$ và quy ước $\pi_0 = 0$. Thời điểm đến $A_k$, bắt đầu phục vụ $B_k$ và hoàn thành $F_k$ tại vị trí $k \in \{1, \dots, N\}$ được xác định đệ quy:
+\begin{equation}
+    A_k = F_{k-1} + t_{\pi_{k-1}, \pi_k}, \qquad
+    B_k = \max(A_k, e_{\pi_k}), \qquad
+    F_k = B_k + s_{\pi_k}.
+\end{equation}
+Tuyến $\pi$ khả thi khi $F_k \le l_{\pi_k}$ với mọi $k = 1, \dots, N$. Nếu đến trước $e_{\pi_k}$, phương tiện chờ đến $e_{\pi_k}$ và thời gian chờ không tính vào hàm mục tiêu. Bài toán tuyến mở (không quay về đỉnh $0$) cực tiểu hóa tổng chi phí di chuyển:
+\begin{equation}
+    \min_{\pi} \; \mathrm{travelCost}(\pi) = \sum_{k=1}^{N} t_{\pi_{k-1}, \pi_k}.
+\end{equation}
+Vì tổng thời gian phục vụ $\sum_{u=1}^{N} s_u$ là hằng số, cực tiểu hóa tổng thời gian di chuyển cũng tương đương với cực tiểu hóa $\mathrm{travelCost}(\pi) + \sum_{u=1}^N s_u$. Giá trị $F_N$ được ghi nhận riêng là thời điểm hoàn thành tuyến (\texttt{completionTime}).
+
+\subsection{Quy đổi Closed-TSPTW, chế độ Pure TSP và định dạng tệp}
+
+Các bộ chuẩn quốc tế đều phát biểu cho bài toán tuyến đóng (\textit{Closed-TSPTW}), yêu cầu quay về depot $0$ trước hạn $l_0$. Để giải bằng cùng lõi \texttt{open\_travel\_v2}, bộ chuyển đổi thêm một đỉnh đích giả $\text{sink} = N + 1$ với $e_{\text{sink}} = e_0$, $l_{\text{sink}} = l_0$, $s_{\text{sink}} = 0$. Ma trận chi phí gán $t_{u,\text{sink}} = t_{u,0}$ và $t_{\text{sink},v} = M$ rất lớn với mọi $u, v \in V_c$. Hằng số $M$ ép $\text{sink}$ nằm ở cuối tuyến $\pi_{N+1}$, tạo tương ứng 1--1 giữa hai biến thể và giữ nguyên chi phí mục tiêu. Trên giao diện web, người dùng còn có thể chọn chế độ \textbf{Pure TSP} bằng cách đặt $s_u = 0$, $e_u = 0$, $l_u = 10^9$.
+
+Tệp đầu vào \texttt{.inp} gồm số nguyên $N$ ở dòng đầu, tiếp theo là $N$ dòng chứa $e_i \; l_i \; s_i$ và $N+1$ dòng cuối chứa ma trận $(N+1)\times(N+1)$. Tệp đầu ra \texttt{.out} ghi $N$ ở dòng 1 và hoán vị $\pi_1 \; \pi_2 \; \dots \; \pi_N$ ở dòng 2.

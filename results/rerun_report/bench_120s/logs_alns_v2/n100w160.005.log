@@ -1,0 +1,29 @@
+#iter = 0 | obj = 618 | raw_init = 753 | completion = 917 | time = 0.0005s | op = Initial Heuristic + VND
+#iter = 5 | obj = 606 | completion = 917 | time = 0.0008s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 8 | obj = 599 | completion = 917 | time = 0.0011s | op = Segment Removal + Greedy Insertion + VND
+#iter = 37 | obj = 598 | completion = 917 | time = 0.0045s | op = Related Removal + Two Regret Insertion + VND
+#iter = 47 | obj = 597 | completion = 917 | time = 0.0054s | op = Related Removal + Two Regret Insertion + VND
+#iter = 108 | obj = 587 | completion = 917 | time = 0.0103s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 316 | obj = 586 | completion = 917 | time = 0.0311s | op = Segment Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 1302246 | Total Time = 120.0000s
+Restarts = 433 (ElitePool 30% = 68, Diversified 70% = 365) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [587, 587, 587, 587, 586, 586, 586, 586, 586, 586, 586, 586, 586, 586, 586, 586, 586, 586, 586, 586]
+Raw Initial Objective = 753 | Final Best Objective = 586 | Time To Best (TTB) = 0.0311s (iter 316)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           311754      0           331868.00     1.0223      
+Segment Removal          295914      4           299817.00     0.9286      
+Related Removal          308704      2           326023.00     1.0966      
+Elite Edge Removal       385672      0           505145.00     1.1951      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         434768      1           489042.00     1.0958      
+Two Regret Insertion     433063      5           486124.00     1.0952      
+Three Regret Insertion   434213      0           487687.00     1.0069      
+=============================================================

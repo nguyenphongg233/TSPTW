@@ -1,0 +1,36 @@
+#iter = 0 | obj = INFEASIBLE(955/1000) | time = 0.2611s | op = Partial Initialization
+#iter = 60 | obj = 58113 | completion = 82684 | time = 0.2656s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 68 | obj = 58081 | completion = 82684 | time = 0.2667s | op = Random Removal + Three Regret Insertion + VND
+#iter = 85 | obj = 58074 | completion = 82684 | time = 0.2691s | op = Random Removal + Three Regret Insertion + VND
+#iter = 102 | obj = 57985 | completion = 82684 | time = 0.2735s | op = Related Removal + Two Regret Insertion + VND
+#iter = 113 | obj = 57903 | completion = 82684 | time = 0.2770s | op = Related Removal + Three Regret Insertion + VND
+#iter = 124 | obj = 57863 | completion = 82684 | time = 0.2794s | op = Related Removal + Two Regret Insertion + VND
+#iter = 148 | obj = 57848 | completion = 82684 | time = 0.2852s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 212 | obj = 57788 | completion = 82684 | time = 0.2983s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 3392 | obj = 57784 | completion = 82684 | time = 0.8998s | op = Related Removal + Two Regret Insertion + VND
+#iter = 3403 | obj = 57781 | completion = 82684 | time = 0.9024s | op = Random Removal + Three Regret Insertion + VND
+#iter = 4670 | obj = 57754 | completion = 82684 | time = 1.1437s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 8284 | obj = 57752 | completion = 82684 | time = 1.9053s | op = Related Removal + Three Regret Insertion + VND
+#iter = 16695 | obj = 57749 | completion = 82684 | time = 3.4614s | op = Related Removal + Two Regret Insertion + VND
+#iter = 71904 | obj = 57747 | completion = 82684 | time = 13.6034s | op = Random Removal + Three Regret Insertion + VND
+#iter = 122313 | obj = 57744 | completion = 82684 | time = 22.9582s | op = Random Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 159934 | Total Time = 30.0000s
+Restarts = 132 (ElitePool 30% = 0, Diversified 70% = 132) | ElitePool Size = 0/20
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 57744 | Time To Best (TTB) = 22.9582s (iter 122313)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           73641       5           111983.00     1.5497      
+Segment Removal          32668       4           22181.00      0.5193      
+Related Removal          53625       6           58969.00      1.0357      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         46041       0           47819.00      1.0006      
+Two Regret Insertion     57684       6           74550.00      1.2735      
+Three Regret Insertion   56209       9           70764.00      1.2881      
+=============================================================

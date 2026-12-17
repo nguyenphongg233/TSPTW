@@ -1,0 +1,37 @@
+#iter = 0 | obj = INFEASIBLE(954/1000) | time = 0.2614s | op = Partial Initialization
+#iter = 58 | obj = 55914 | completion = 79935 | time = 0.2642s | op = Random Removal + Three Regret Insertion + VND
+#iter = 60 | obj = 55843 | completion = 79935 | time = 0.2648s | op = Random Removal + Two Regret Insertion + VND
+#iter = 64 | obj = 55841 | completion = 79935 | time = 0.2653s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 159 | obj = 55812 | completion = 79935 | time = 0.2776s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 165 | obj = 55800 | completion = 79935 | time = 0.2795s | op = Random Removal + Two Regret Insertion + VND
+#iter = 175 | obj = 55798 | completion = 79935 | time = 0.2811s | op = Random Removal + Two Regret Insertion + VND
+#iter = 184 | obj = 55794 | completion = 79935 | time = 0.2818s | op = Random Removal + Greedy Insertion + VND
+#iter = 213 | obj = 55791 | completion = 79935 | time = 0.2861s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 215 | obj = 55767 | completion = 79935 | time = 0.2865s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 280 | obj = 55760 | completion = 79935 | time = 0.2943s | op = Random Removal + Three Regret Insertion + VND
+#iter = 464 | obj = 55758 | completion = 79935 | time = 0.3181s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 705 | obj = 55755 | completion = 79935 | time = 0.3534s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 910 | obj = 55753 | completion = 79935 | time = 0.3846s | op = Random Removal + Two Regret Insertion + VND
+#iter = 1825 | obj = 55752 | completion = 79935 | time = 0.5150s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 2940 | obj = 55741 | completion = 79935 | time = 0.6729s | op = Segment Removal + Three Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 217125 | Total Time = 30.0000s
+Restarts = 178 (ElitePool 30% = 48, Diversified 70% = 130) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741, 55741]
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 55741 | Time To Best (TTB) = 0.6729s (iter 2940)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           90129       7           117809.00     1.3330      
+Segment Removal          34306       5           17442.00      0.5757      
+Elite Edge Removal       92669       3           123489.00     1.4116      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         62256       1           62824.00      1.0900      
+Two Regret Insertion     73695       5           88516.00      1.4505      
+Three Regret Insertion   81153       9           107400.00     1.2028      
+=============================================================

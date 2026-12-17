@@ -1,0 +1,241 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage{geometry}
+\geometry{top=2.2cm, bottom=2.2cm, left=2.4cm, right=2.0cm}
+
+\usepackage{setspace}
+\setstretch{1.14}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{2.5em}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{colortbl}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{fancybox}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{positioning, shapes.geometric, arrows.meta, calc}
+\usepackage{hyperref}
+
+\definecolor{hustred}{RGB}{170, 29, 43}
+\definecolor{soictblue}{RGB}{24, 78, 138}
+\definecolor{slateink}{RGB}{30, 41, 59}
+\definecolor{mutedink}{RGB}{71, 85, 105}
+\definecolor{tablehead}{RGB}{241, 245, 249}
+\definecolor{accentbg}{RGB}{248, 250, 252}
+\definecolor{bordergray}{RGB}{203, 213, 225}
+\definecolor{emerald}{RGB}{4, 120, 87}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=soictblue,
+    citecolor=soictblue,
+    urlcolor=soictblue,
+    pdftitle={Bao Cao Project 1 - Open-TSPTW (ALNS-4VND-EP) va TSPTW Studio},
+    pdfauthor={Nguyen Phong - SOICT - HUST}
+}
+
+\titleformat{\section}
+    {\Large\bfseries\color{soictblue}}
+    {\thesection.}{0.55em}{}[\vspace{2pt}\titlerule]
+\titlespacing*{\section}{0pt}{13pt}{5pt}
+
+\titleformat{\subsection}
+    {\large\bfseries\color{slateink}}
+    {\thesubsection}{0.55em}{}
+\titlespacing*{\subsection}{0pt}{9pt}{3pt}
+
+\titleformat{\subsubsection}
+    {\normalsize\bfseries\itshape\color{slateink}}
+    {\thesubsubsection}{0.5em}{}
+\titlespacing*{\subsubsection}{0pt}{6pt}{2pt}
+
+\renewcommand{\arraystretch}{1.15}
+
+\captionsetup{
+    font=small,
+    labelfont=bf,
+    skip=5pt
+}
+
+\setlist[itemize]{topsep=3pt, itemsep=2pt, parsep=0pt}
+\setlist[enumerate]{topsep=3pt, itemsep=2pt, parsep=0pt}
+
+\pagestyle{fancy}
+\setlength{\headheight}{14pt}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\textit{Project 1 -- Open-TSPTW (\texttt{ALNS-4VND-EP}) \& TSPTW Studio}}
+\fancyhead[R]{\footnotesize\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\floatname{algorithm}{Thuật toán}
+\algrenewcommand\algorithmicrequire{\textbf{Input:}}
+\algrenewcommand\algorithmicensure{\textbf{Output:}}
+
+\newcommand{\webscreenshot}[4]{%
+\begin{figure}[htbp]
+    \centering
+    \IfFileExists{images/#1}{%
+        {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{bordergray}{white}{\includegraphics[width=0.99\textwidth]{images/#1}}}%
+    }{%
+        \begin{tikzpicture}
+            \node[
+                draw=soictblue!55,
+                dashed,
+                line width=0.8pt,
+                fill=accentbg,
+                rounded corners=3pt,
+                minimum width=0.95\textwidth,
+                minimum height=2.6cm,
+                text width=0.86\textwidth,
+                align=center,
+                inner sep=8pt
+            ] {%
+                {\small\color{soictblue}\textbf{[Thiếu ảnh chụp Web Studio]}}\\[3pt]
+                {\footnotesize\texttt{report/images/\detokenize{#1}}}\\[3pt]
+                {\footnotesize\color{mutedink}#4}%
+            };
+        \end{tikzpicture}%
+    }%
+    \caption{#2}
+    \label{#3}
+\end{figure}
+}
+
+\begin{document}
+
+% =====================================================================
+% TRANG BIA CHUAN HUST - SOICT
+% =====================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\thisfancypage{
+    \setlength{\fboxsep}{0pt}
+    \fbox}{}
+
+\begin{center}
+    \vspace*{0.6cm}
+    {\fontsize{13pt}{1}\selectfont\textbf{ĐẠI HỌC BÁCH KHOA HÀ NỘI}} \\[0.2cm]
+    {\fontsize{13pt}{1}\selectfont\textbf{TRƯỜNG CÔNG NGHỆ THÔNG TIN VÀ TRUYỀN THÔNG}} \\[0.2cm]
+    \rule{6cm}{1pt} \\[1.0cm]
+    \IfFileExists{images/BVP-logo bk-rgb.jpg}{\includegraphics[scale=0.3]{"images/BVP-logo bk-rgb.jpg"}\\[0.5cm]}{\vspace{1.1cm}}
+    \textbf{{\Large BÁO CÁO PROJECT 1}}\\[0.45cm]
+    \textbf{{\large Chủ đề: \textit{Giải bài toán Open-TSPTW bằng \texttt{ALNS-4VND-EP} \\ và Xây dựng Nền tảng Web TSPTW Studio}}}\\[0.45cm]
+\end{center}
+
+\vspace{1.6cm}
+\begin{flushleft}
+\hspace{1.4cm}\begin{tabular}{@{}ll@{}}
+    \textbf{Giảng viên hướng dẫn:} & \hspace{0.6cm}\textbf{TS. Phạm Quang Dũng} \\[0.35cm]
+    \textbf{Sinh viên thực hiện:} & \hspace{0.6cm}Nguyễn Phong \\[0.25cm]
+    \textbf{Mã số sinh viên:} & \hspace{0.6cm}202400066 \\[0.25cm]
+\end{tabular}
+\end{flushleft}
+
+\vfill
+\begin{center}
+\textbf{{\large Hà Nội -- 2026}}\\[0.4cm]
+\end{center}
+\end{titlepage}
+
+% =====================================================================
+% MUC LUC
+% =====================================================================
+\pagenumbering{roman}
+\tableofcontents
+\newpage
+
+\pagenumbering{arabic}
+
+\input{sections/01_overview_formulation}
+\input{sections/02_algorithm_alns}
+\input{sections/03_experiments_benchmarks}
+\input{sections/04_web_architecture}
+\input{sections/05_web_features_deployment}
+\input{sections/06_conclusion}
+
+% =====================================================================
+% TAI LIEU THAM KHAO
+% =====================================================================
+\begin{thebibliography}{13}
+\bibitem{dumas1995}
+Y. Dumas, J. Desrosiers, E. G\'elinas, and M. M. Solomon,
+``An optimal algorithm for the traveling salesman problem with time windows,''
+\textit{Operations Research}, vol. 43, no. 2, pp. 367--371, 1995.
+
+\bibitem{savelsbergh1985}
+M. W. P. Savelsbergh,
+``Local search in routing problems with time windows,''
+\textit{Annals of Operations Research}, vol. 4, no. 1, pp. 285--305, 1985.
+
+\bibitem{ropke2006}
+S. Ropke and D. Pisinger,
+``An adaptive large neighborhood search heuristic for the pickup and delivery problem with time windows,''
+\textit{Transportation Science}, vol. 40, no. 4, pp. 455--472, 2006.
+
+\bibitem{silva2010}
+R. F. da Silva and S. Urrutia,
+``A general VNS heuristic for the traveling salesman problem with time windows,''
+\textit{Discrete Optimization}, vol. 7, no. 4, pp. 203--211, 2010.
+
+\bibitem{ascheuer2001}
+N. Ascheuer, M. Fischetti, and M. Gr\"otschel,
+``Solving the asymmetric travelling salesman problem with time windows by branch-and-cut,''
+\textit{Mathematical Programming}, vol. 90, no. 3, pp. 475--506, 2001.
+
+\bibitem{ohlmann2007}
+J. W. Ohlmann and B. W. Thomas,
+``A compressed-annealing heuristic for the traveling salesman problem with time windows,''
+\textit{INFORMS Journal on Computing}, vol. 19, no. 1, pp. 80--90, 2007.
+
+\bibitem{gendreau1998}
+M. Gendreau, A. Hertz, G. Laporte, and M. Stan,
+``A generalized insertion heuristic for the traveling salesman problem with time windows,''
+\textit{Operations Research}, vol. 46, no. 3, pp. 330--335, 1998.
+
+\bibitem{baldacci2012}
+R. Baldacci, A. Mingozzi, and R. Roberti,
+``New state-space relaxations for solving the traveling salesman problem with time windows,''
+\textit{INFORMS Journal on Computing}, vol. 24, no. 3, pp. 356--371, 2012.
+
+\bibitem{lopezibanez2010}
+M. L\'opez-Ib\'a\~nez and C. Blum,
+``Beam-ACO for the travelling salesman problem with time windows,''
+\textit{Computers \& Operations Research}, vol. 37, no. 9, pp. 1570--1583, 2010.
+
+\bibitem{lopezibanez_repo}
+M. L\'opez-Ib\'a\~nez,
+``Benchmark Instances and Solution Checker for the Travelling Salesman Problem with Time Windows (TSPTW),''
+\url{https://lopez-ibanez.eu/tsptw-instances}, 2024.
+
+\bibitem{kuroiwa2024}
+R. Kuroiwa and J. C. Beck,
+``Domain-independent dynamic programming: Generic state space search for combinatorial optimization,''
+\textit{Artificial Intelligence}, vol. 332, p. 104125, 2024.
+
+\bibitem{ortools}
+L. Perron and F. Didier,
+``Google OR-Tools (CP-SAT \& Routing Solver),'' Google LLC,
+\url{https://developers.google.com/optimization}, 2024.
+\end{thebibliography}
+
+\clearpage
+\appendix
+\input{sections/07_appendix}
+
+\end{document}

@@ -1,0 +1,193 @@
+\section{Thực nghiệm, Kiểm chứng và Phân tích Kết quả}
+\label{sec:experiments}
+
+\subsection{Thiết lập thực nghiệm, mốc \texttt{Ref} và nguồn BKS}
+
+Mã nguồn C++20 được biên dịch bằng cờ \texttt{-O3 -Wall -Wextra} với 0 cảnh báo. Toàn bộ 4 bộ kiểm thử đơn vị \texttt{CTest} (\texttt{EvaluatorTest}, \texttt{HeuristicTest}, \texttt{ALNSTest}, \texttt{TelemetryTest}) đều vượt qua. Tập thực nghiệm gồm \textbf{540 bài toán}, chia thành 465 bài chuẩn quốc tế từ 5 bộ kinh điển và 75 bài Open-TSPTW tự sinh ($N = 10 \dots 1{,}000$). Mỗi tiến trình giải chạy trên đúng 1 luồng CPU ở hai cấu hình ngân sách: $120.0\text{s}$/bài (đối sánh 3 bộ giải \texttt{ALNS-4VND-EP}, \texttt{GVNS}, \texttt{OR-Tools GLS}) và $60.0\text{s}$/bài (đối chiếu với \texttt{CP-SAT} và thử nghiệm loại bỏ thành phần trên $N = 1{,}000$).
+
+\paragraph{Định nghĩa mốc \texttt{Ref} cho 75 bài tự sinh.}
+Giá trị \texttt{Ref} (\texttt{planted\_travel\_cost} trong \texttt{data/\allowbreak input/\allowbreak reference\_costs.csv}) được tạo trực tiếp trong hàm \texttt{generateTestCase} (\texttt{src/\allowbreak utils.cpp}). Bộ sinh chọn ngẫu nhiên tọa độ nguyên trong $[0, 1000]^2$, bắt đầu từ depot $0$ và lần lượt chọn ngẫu nhiên một khách hàng trong $K = 5$ nút gần nhất chưa đi qua để dựng tuyến cấy sẵn $\pi_{\text{planted}}$. Sau đó, khung thời gian $[e_u, l_u]$ được sinh bao quanh thời điểm đến và hoàn thành của $\pi_{\text{planted}}$. Vì vậy, \texttt{Ref} là \textbf{cận trên khả thi từ heuristic bán tham lam}, không phải nghiệm tối ưu, giải thích vì sao các bộ giải đạt mức chênh lệch âm ($-5.76\%$ đến $-10.38\%$) so với \texttt{Ref}.
+
+\paragraph{Nguồn gốc các giá trị BKS quốc tế.}
+Toàn bộ tệp bài toán gốc và giá trị BKS của 465 bài chuẩn được lấy từ kho lưu trữ TSPTW của Manuel L\'opez-Ib\'a\~nez \cite{lopezibanez_repo} (\texttt{data/\allowbreak lit\_raw/\allowbreak *-best-known-traveltime.txt} và \texttt{Traveltime\_Bounds.csv}):
+\begin{itemize}
+    \item \textbf{\texttt{AFG} (50 bài, $N=10\text{--}231$):} Đề xuất bởi Ascheuer et al. (2001) \cite{ascheuer2001}; giá trị BKS và cận dưới tổng hợp từ Ascheuer et al. (2001), Focacci et al. (2002), Dash et al. (2012), Baldacci et al. (2012) \cite{baldacci2012}, LocalSolver 11.5 và Kuroiwa \& Beck (2023a, 2024) \cite{kuroiwa2024}. Cụ thể, bài \texttt{rbg233.2} có BKS là $14{,}492$ (CAHDBS2, Kuroiwa \& Beck 2024) và cận dưới nới lỏng là $14{,}491$ (Baldacci et al. 2012).
+    \item \textbf{\texttt{Dumas} (135 bài, $N=20\text{--}200$):} Đề xuất bởi Dumas et al. (1995) \cite{dumas1995}; 133 BKS/cận từ Dumas et al. (1995) và 2 bài từ Kuroiwa \& Beck (2023a) theo \texttt{Traveltime\_Bounds.csv}.
+    \item \textbf{\texttt{GendreauDumasExtended} (130 bài, $N=20\text{--}100$):} Đề xuất bởi Gendreau et al. (1998) \cite{gendreau1998}; BKS và cận tổng hợp từ Baldacci et al. (2012) \cite{baldacci2012}, Bj\"ordal et al. (2020) và Rudich et al. (2023).
+    \item \textbf{\texttt{OhlmannThomas} (25 bài, $N=150\text{--}200$):} Đề xuất bởi Ohlmann \& Thomas (2007) \cite{ohlmann2007}; cận và nghiệm chuẩn theo Baldacci et al. (2012) \cite{baldacci2012}.
+    \item \textbf{\texttt{SilvaUrrutia} (125 bài, $N=200\text{--}400$):} Đề xuất bởi da Silva \& Urrutia (2010) \cite{silva2010}; giá trị BKS lấy từ tệp \texttt{SilvaUrrutia-best-known-traveltime.txt} trong kho \cite{lopezibanez_repo} (\textbf{[TODO]}: tệp gốc không ghi chú tác giả cập nhật riêng cho \texttt{n400w300.001 = 16,672}, cần đối chiếu thêm nếu trích bài báo gốc).
+\end{itemize}
+
+\noindent Toàn bộ các lượt chạy \texttt{ALNS-4VND-EP} (120s, 60s và 5-seed ablation) đều thực thi trên binary C++20 Release hiện hành (\texttt{./build/tsptw}) thông qua \texttt{scripts/\allowbreak rerun\_all\_report\_experiments.sh} (\texttt{-j 12}, mỗi tiến trình dùng 1 luồng CPU); các bộ giải đối chứng (\texttt{GVNS}, \texttt{OR-Tools GLS}, \texttt{CP-SAT}) dùng lại kết quả chuẩn đã lưu trong \texttt{results/}.
+
+\subsection{Kết quả đối sánh trên 540 bài (120s) và Kiểm chứng độc lập}
+
+Để dễ theo dõi, kết quả trên 540 bài ở ngưỡng 120s được tách thành hai bảng: Bảng~\ref{tab:bench_120s_quality} trình bày chất lượng nghiệm và Bảng~\ref{tab:bench_120s_resources} trình bày thời gian hội tụ cùng bộ nhớ tiến trình (xem thêm Hình~\ref{fig:bench120s_overview} và Hình~\ref{fig:alns_performance}).
+
+\begin{table}[htbp]
+\centering
+\caption{Chất lượng nghiệm của 3 bộ giải trên 540 bài toán (ngân sách 120.0s/bài, 1 luồng)}
+\label{tab:bench_120s_quality}
+\scriptsize
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabular}{@{}l c c c c c c c c@{}}
+\toprule
+\rowcolor{tablehead}
+\textbf{Bộ dữ liệu} & \textbf{$N$} & \textbf{Bài} & \textbf{\texttt{ALNS-4VND-EP}} & \textbf{Gap} & \textbf{\texttt{GVNS}} & \textbf{Gap} & \textbf{\texttt{OR-Tools GLS}} & \textbf{Gap} \\
+\rowcolor{tablehead}
+ & & & (Feas · $\le$BKS) & (\texttt{ALNS}) & (Feas · $\le$BKS) & (\texttt{GVNS}) & (Feas · $\le$BKS) & (\texttt{GLS}) \\
+\midrule
+\texttt{AFG} & 10--231 & 50 & \textbf{50/50 · 50/50} & \textbf{-0.0001\%} & 50/50 · 49/50 & +0.0001\% & 50/50 · 32/50 & +0.1504\% \\
+\texttt{SilvaUrrutia} & 200--400 & 125 & \textbf{125/125 · 125/125} & \textbf{-0.0002\%} & 125/125 · 119/125 & +0.0027\% & 25/125 · 5/125 & +1.6815\% \\
+\texttt{Dumas} & 20--200 & 135 & 135/135 · 135/135 & 0.0000\% & 135/135 · 135/135 & 0.0000\% & 134/135 · 116/135 & +0.0348\% \\
+\texttt{GendreauDumasExt} & 20--100 & 130 & 130/130 · 129/130 & +0.0083\% & 130/130 · 130/130 & 0.0000\% & 130/130 · 117/130 & +0.0337\% \\
+\texttt{OhlmannThomas} & 150--200 & 25 & 25/25 · 25/25 & 0.0000\% & 25/25 · 25/25 & 0.0000\% & 25/25 · 0/25 & +1.6014\% \\
+\texttt{Gen N=10..500} & 10--500 & 60 & \textbf{60/60 · 60/60} & \textbf{-5.7633\%} & 60/60 · 60/60 & -5.7350\% & 44/60 · 44/60 & -4.4263\% \\
+\texttt{Gen N=1000} & 1000 & 15 & \textbf{15/15 · 15/15} & \textbf{-10.3789\%} & 10/15 · 10/15 & -8.4160\% & 0/15 · 0/15 & --- \\
+\midrule
+\rowcolor{tablehead}
+\textbf{Tổng hợp} & \textbf{10--1,000} & \textbf{540} & \textbf{540/540 · 539/540} & --- & 535/540 · 528/540 & --- & 408/540 · 314/540 & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Thời gian tìm nghiệm tốt nhất (TTB) và bộ nhớ đỉnh tiến trình trên 540 bài (120.0s)}
+\label{tab:bench_120s_resources}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l c c c c c@{}}
+\toprule
+\rowcolor{tablehead}
+\textbf{Bộ dữ liệu} & \textbf{Bài} & \textbf{\texttt{ALNS-4VND-EP}} & \textbf{\texttt{ALNS-4VND-EP}} & \textbf{\texttt{GVNS}} & \textbf{\texttt{OR-Tools GLS}} \\
+\rowcolor{tablehead}
+ & & \textbf{Avg TTB (s)} & \textbf{RAM (C++20)} & \textbf{RAM (C++20)} & \textbf{RAM (Python)} \\
+\midrule
+\texttt{AFG} & 50 & 0.46 & 2.80 MB & 1.97 MB & 48.36 MB \\
+\texttt{SilvaUrrutia} & 125 & 0.27 & 3.65 MB & 2.48 MB & 57.84 MB \\
+\texttt{Dumas} & 135 & 0.00 & 2.74 MB & 2.00 MB & 48.99 MB \\
+\texttt{GendreauDumasExt} & 130 & 0.79 & 2.75 MB & 1.99 MB & 48.35 MB \\
+\texttt{OhlmannThomas} & 25 & 0.67 & 3.15 MB & 2.13 MB & 52.64 MB \\
+\texttt{Gen N=10..500} & 60 & 2.00 & 3.16 MB & 2.31 MB & 55.51 MB \\
+\texttt{Gen N=1000} & 15 & 6.33 & 9.10 MB & 6.81 MB & 128.20 MB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Phân tích đối đầu trực tiếp từng cặp trên 540 bài (120s)}
+\label{tab:head_to_head}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\rowcolor{tablehead}
+\textbf{Cặp đối đầu} & \textbf{Tổng} & \textbf{Thắng (đối thủ} & \textbf{Thắng (chi phí} & \textbf{Tổng thắng} & \textbf{Hoà} & \textbf{Thua} \\
+\rowcolor{tablehead}
+ & & \textbf{bất khả thi)} & \textbf{thấp hơn)} & & & \\
+\midrule
+\textbf{\texttt{ALNS-4VND-EP}} vs \texttt{GVNS} & 540 & 5 & 18 & \textbf{23} & 516 & 1 \\
+\textbf{\texttt{ALNS-4VND-EP}} vs \texttt{OR-Tools GLS} & 540 & 132 & 100 & \textbf{232} & 307 & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig5_bench120s_overview.png}
+    \caption{Tỷ lệ đạt/vượt BKS/Ref và bộ nhớ đỉnh tiến trình trung bình (C++20 binary vs Python process) trên 540 bài}
+    \label{fig:bench120s_overview}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig6_alns_performance.png}
+    \caption{Thời gian TTB trung bình của \texttt{ALNS-4VND-EP} và phân tách đối đầu trực tiếp trên 540 bài}
+    \label{fig:alns_performance}
+\end{figure}
+
+Số liệu trong Bảng~\ref{tab:bench_120s_quality}--\ref{tab:head_to_head} cho thấy bốn kết quả chính:
+\begin{itemize}
+    \item \textbf{Tính khả thi và chất lượng nghiệm:} \texttt{ALNS-4VND-EP} đạt $540/540$ ($100\%$) nghiệm khả thi và $539/540$ ($99.8\%$) bài đạt hoặc vượt mốc BKS/Ref. Duy nhất 1 bài trong \texttt{GendreauDumasExtended} (\texttt{n40w180.003}, $N=40$) đạt $282$ so với BKS $279$. Ở nhóm $N = 1{,}000$, \texttt{OR-Tools GLS} không tìm được nghiệm khả thi ($0/15$) và \texttt{GVNS} giải được $10/15$ bài.
+    \item \textbf{Phân tách thắng lợi đối đầu:} Trước \texttt{GVNS}, 23 bài thắng gồm 5 bài \texttt{GVNS} bất khả thi (đều ở $N=1{,}000$) và 18 bài cùng khả thi nhưng \texttt{ALNS-4VND-EP} có chi phí thấp hơn; 516 bài hoà và 1 bài thua (\texttt{n40w180.003}). Trước \texttt{OR-Tools GLS}, 232 bài thắng gồm 132 bài đối thủ bất khả thi (chủ yếu ở \texttt{SilvaUrrutia} và nhóm tự sinh lớn) và 100 bài thắng nhờ chi phí thấp hơn; 307 bài hoà và 1 bài thua (\texttt{n40w180.003}).
+    \item \textbf{Bản chất so sánh bộ nhớ (RAM):} \texttt{ALNS-4VND-EP} và \texttt{GVNS} là binary C++20 biên dịch trực tiếp nên Peak RAM trung bình chỉ ở mức $2.74\text{--}9.10\text{ MB}$ và $1.97\text{--}6.81\text{ MB}$. Trong khi đó, \texttt{OR-Tools GLS} chạy qua tiến trình thông dịch Python (\texttt{ortools\_routing\_solver.py}) nạp runtime CPython và thư viện binding nên Peak RAM đạt $48.35\text{--}128.20\text{ MB}$. Do đó, mức chênh lệch $14.1\times\text{--}17.9\times$ phản ánh chi phí bộ nhớ của cả tiến trình triển khai thực tế chứ không chỉ cấu trúc dữ liệu thuần túy của thuật toán.
+    \item \textbf{Kiểm chứng độc lập:} Toàn bộ $465/465$ tệp nghiệm trên 5 bộ chuẩn quốc tế đã được kiểm tra trên dữ liệu gốc bằng trình chấm \texttt{scripts/check\_solution.cpp} \cite{lopezibanez2010} với $0$ vi phạm ràng buộc ($464/465$ đạt $\le$ BKS). Thuật toán tìm được hai nghiệm tốt hơn BKS ghi trong tệp chuẩn: \texttt{AFG/rbg233.2} ($N=231$) đạt $14{,}491$ (\texttt{TTB = 8.13s}, \texttt{makespan = 26,220}), thấp hơn BKS $14{,}492$ \cite{kuroiwa2024} và chạm đúng cận dưới $14{,}491$ của Baldacci et al. (2012) \cite{baldacci2012}; \texttt{SilvaUrrutia/n400w300.001} ($N=400$) đạt $16{,}667$ (\texttt{TTB = 0.82s}, \texttt{makespan = 21,733}), thấp hơn 5 đơn vị so với BKS $16{,}672$.
+\end{itemize}
+
+\subsection{Đối chiếu với \texttt{CP-SAT} và khả năng mở rộng}
+
+Trên 75 bài tự sinh ở ngân sách 60s (Hình~\ref{fig:convergence} và Hình~\ref{fig:scalability}), \texttt{OR-Tools CP-SAT} chứng minh tối ưu (\texttt{OPTIMAL}) cho 38 bài ($N \le 50$ và các bài khung hẹp $N \le 500$), đạt tổng cộng 45/75 bài khả thi và không giải được bài nào ở $N = 1{,}000$ hoặc khung rộng $N \ge 200$. Trên toàn bộ 38/38 bài \texttt{OPTIMAL} đó, \texttt{ALNS-4VND-EP} (ở cả hai ngưỡng 60s và 120s) đều tìm ra đúng chi phí tối ưu toàn cục.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig1_convergence.png}
+    \caption{Quỹ đạo hội tụ giữa \texttt{ALNS-4VND-EP} và \texttt{GVNS Baseline} trên các bài khung rộng $N=200\text{--}1000$ (ngân sách 60s)}
+    \label{fig:convergence}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig3_scalability.png}
+    \caption{Tỷ lệ khả thi từ $N=10 \to 1000$ (75 bài tự sinh) và tỷ lệ chạm BKS trên \texttt{SilvaUrrutia} (ngân sách 60s)}
+    \label{fig:scalability}
+\end{figure}
+
+\subsection{Nghiên cứu loại bỏ thành phần (Multi-Seed Ablation) trên \texorpdfstring{$N = 1{,}000$}{N = 1,000}}
+
+Để đánh giá vai trò của từng toán tử ALNS và hai thành phần \texttt{ElitePool}, ta thực hiện thí nghiệm loại bỏ 10 cấu hình trên 15 bài lớn $N = 1{,}000$ (\texttt{tight}, \texttt{med}, \texttt{wide}) qua 5 hạt giống ngẫu nhiên (\texttt{seed = 42..46}), ngân sách $30.0\text{s}$/lượt (tổng 750 lượt chạy, kịch bản \texttt{scripts/run\_ablation\_multiseed.py}). Ngoài 7 cấu hình tắt từng toán tử phá hủy/sửa chữa, thí nghiệm bổ sung hai cấu hình:
+\begin{itemize}
+    \item \textbf{\texttt{w/o TW-PX} (\texttt{--no-twpx}):} Chỉ tắt phép lai ghép phân hoạch \texttt{TW-PX}, vẫn giữ \texttt{ElitePool}, \texttt{Elite Edge Removal} và \texttt{Elite Restart}.
+    \item \textbf{\texttt{w/o ElitePool} (\texttt{--no-elite}):} Tắt hoàn toàn \texttt{ElitePool}. Theo cài đặt trong \texttt{src/main.cpp} (\texttt{useElitePool = false; enableEliteEdgeRemoval = false}), cờ này đồng thời tắt cả \texttt{Elite Edge Removal}, \texttt{TW-PX} và \texttt{Elite Restart}, chỉ giữ lại \texttt{Perturbation Kick} khi trì trệ.
+\end{itemize}
+
+Kết quả trung bình $\pm$ độ lệch chuẩn mẫu qua 5 seed được tổng hợp ở Bảng~\ref{tab:ablation} và trực quan hóa ở Hình~\ref{fig:op_weights}--\ref{fig:ablation}. Dựa trên số liệu đo được, có thể rút ra bốn nhận xét khách quan:
+\begin{enumerate}
+    \item \textbf{Tác động rõ nhất thuộc về \texttt{ElitePool} (\texttt{--no-elite}):} Khi tắt toàn bộ tập ưu tú, sai lệch chi phí ghép cặp so với bản đầy đủ tăng $+0.1110\% \pm 0.0252\%$ ($54{,}142.2 \pm 11.5$ so với $54{,}090.2 \pm 0.5$), thua $48/75$ cặp (thắng $0$), và thời gian hội tụ chậm hơn $3.6\times$ (TTB tăng từ $4.34 \pm 0.69\text{s}$ lên $15.60 \pm 1.42\text{s}$).
+    \item \textbf{Đóng góp của lai ghép \texttt{TW-PX} (\texttt{--no-twpx}):} Tắt riêng \texttt{TW-PX} làm chi phí tăng nhẹ $+0.0055\% \pm 0.0026\%$ (thua 15, hòa 59, thắng 1) nhưng khiến thời gian tìm nghiệm tốt nhất tăng gần gấp đôi ($8.52 \pm 0.84\text{s}$ so với $4.34 \pm 0.69\text{s}$).
+    \item \textbf{Vai trò giữ khả thi của \texttt{Segment Removal} (\texttt{--no-segment}):} Khi bỏ toán tử tháo đoạn liên tiếp, thuật toán mất khả thi $2/75$ lượt (bài \texttt{n1000\_wide\_03} tại \texttt{seed = 45, 46}), với mức tăng chi phí trên các cặp khả thi là $+0.0364\% \pm 0.0318\%$ (lưu ý giá trị trung bình chung $54{,}322.1 \pm 289.7$ bị đội lên một phần do thiếu 2 mẫu \texttt{wide} chi phí thấp đó).
+    \item \textbf{Các toán tử đơn lẻ còn lại không tạo khác biệt rõ rệt:} Bỏ đơn lẻ \texttt{Random}, \texttt{Related}, \texttt{Elite Edge}, \texttt{Greedy}, \texttt{2-Regret} hoặc \texttt{3-Regret} vẫn giữ nguyên khả thi $75/75$; sai lệch trung bình chỉ nằm trong khoảng $-0.0021\%$ đến $+0.0028\%$ và đều giao thoa trong biên $\pm 1\text{--}1.2$ độ lệch chuẩn. Điều này cho thấy khi các láng giềng \texttt{4-VND} và \texttt{TW-PX} vẫn hoạt động, hệ thống tự bù trừ tốt khi thiếu một toán tử riêng lẻ (thậm chí tắt riêng \texttt{Elite Edge Removal} đạt $-0.0021\% \pm 0.0017\%$ và TTB $2.93\text{s}$ vì \texttt{TW-PX} vẫn tận dụng được \texttt{ElitePool}).
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\caption{Kết quả Multi-Seed Ablation 10 cấu hình trên 15 bài $N = 1{,}000$ (5 seed: 42--46, 30.0s/lượt)}
+\label{tab:ablation}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+\rowcolor{tablehead}
+\textbf{Cấu hình} & \textbf{Nhóm} & \textbf{Feas} & \textbf{Avg Cost} & \textbf{$\Delta\%$ vs Full} & \textbf{Avg TTB} & \textbf{Thua / Hoà / Thắng} \\
+\rowcolor{tablehead}
+ & & & \textbf{(Mean $\pm$ Std)} & \textbf{(Mean $\pm$ Std)} & \textbf{(s)} & \textbf{(vs Full)} \\
+\midrule
+\rowcolor{accentbg}
+\texttt{Full ALNS-4VND-EP} & Baseline & 75/75 & 54,090.2 $\pm$ 0.5 & $+0.0000\% \pm 0.0000\%$ & 4.34 $\pm$ 0.69 & 0 / 75 / 0 \\
+\texttt{w/o Random Removal} & Destroy & 75/75 & 54,090.2 $\pm$ 0.6 & $+0.0001\% \pm 0.0019\%$ & 4.13 $\pm$ 1.11 & 3 / 68 / 4 \\
+\texttt{w/o Segment Removal} & Destroy & 73/75 & 54,322.1 $\pm$ 289.7 & $+0.0364\% \pm 0.0318\%$ & 6.41 $\pm$ 0.85 & 11 / 60 / 2 \\
+\texttt{w/o Related (Shaw)} & Destroy & 75/75 & 54,089.6 $\pm$ 0.3 & $-0.0013\% \pm 0.0014\%$ & 4.74 $\pm$ 1.07 & 3 / 67 / 5 \\
+\texttt{w/o Elite Edge Removal} & Destroy & 75/75 & \textbf{54,089.2 $\pm$ 0.2} & $-0.0021\% \pm 0.0017\%$ & \textbf{2.93 $\pm$ 0.89} & 1 / 66 / 8 \\
+\texttt{w/o Greedy Insertion} & Repair & 75/75 & 54,089.7 $\pm$ 0.4 & $-0.0011\% \pm 0.0019\%$ & 6.15 $\pm$ 0.99 & 3 / 66 / 6 \\
+\texttt{w/o 2-Regret Insertion} & Repair & 75/75 & 54,091.4 $\pm$ 1.5 & $+0.0028\% \pm 0.0037\%$ & 4.70 $\pm$ 0.32 & 7 / 65 / 3 \\
+\texttt{w/o 3-Regret Insertion} & Repair & 75/75 & 54,090.1 $\pm$ 0.5 & $-0.0002\% \pm 0.0022\%$ & 6.28 $\pm$ 1.79 & 5 / 66 / 4 \\
+\texttt{w/o TW-PX Crossover} & ElitePool & 75/75 & 54,092.7 $\pm$ 1.3 & $+0.0055\% \pm 0.0026\%$ & 8.52 $\pm$ 0.84 & 15 / 59 / 1 \\
+\texttt{w/o ElitePool (All EP)} & ElitePool & 75/75 & 54,142.2 $\pm$ 11.5 & $+0.1110\% \pm 0.0252\%$ & 15.60 $\pm$ 1.42 & 48 / 27 / 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig2_operator_weights.png}
+    \caption{Đóng góp tìm kỷ lục và trọng số thích nghi cuối cùng của 7 toán tử trên 75 bài tự sinh (60s)}
+    \label{fig:op_weights}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig4_ablation.png}
+    \caption{Phân tích Multi-Seed Ablation 10 cấu hình trên $N = 1{,}000$ (5 seed, 30.0s/lượt, thanh sai số $\pm 1$ độ lệch chuẩn)}
+    \label{fig:ablation}
+\end{figure}

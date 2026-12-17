@@ -1,0 +1,45 @@
+#iter = 0 | obj = INFEASIBLE(966/1000) | time = 0.2609s | op = Partial Initialization
+#iter = 80 | obj = 56442 | completion = 80580 | time = 0.2651s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 84 | obj = 56392 | completion = 80580 | time = 0.2660s | op = Random Removal + Greedy Insertion + VND
+#iter = 89 | obj = 56365 | completion = 80580 | time = 0.2676s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 102 | obj = 56359 | completion = 80580 | time = 0.2695s | op = Random Removal + Two Regret Insertion + VND
+#iter = 105 | obj = 56304 | completion = 80580 | time = 0.2703s | op = Related Removal + Two Regret Insertion + VND
+#iter = 119 | obj = 56275 | completion = 80580 | time = 0.2737s | op = Related Removal + Two Regret Insertion + VND
+#iter = 128 | obj = 56274 | completion = 80580 | time = 0.2762s | op = Segment Removal + Greedy Insertion + VND
+#iter = 135 | obj = 56264 | completion = 80580 | time = 0.2775s | op = Related Removal + Two Regret Insertion + VND
+#iter = 149 | obj = 56255 | completion = 80580 | time = 0.2807s | op = Related Removal + Greedy Insertion + VND
+#iter = 150 | obj = 56175 | completion = 80580 | time = 0.2815s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 194 | obj = 56168 | completion = 80580 | time = 0.2886s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 210 | obj = 56158 | completion = 80580 | time = 0.2921s | op = Related Removal + Two Regret Insertion + VND
+#iter = 280 | obj = 56154 | completion = 80580 | time = 0.3073s | op = Segment Removal + Greedy Insertion + VND
+#iter = 395 | obj = 56152 | completion = 80580 | time = 0.3284s | op = Random Removal + Two Regret Insertion + VND
+#iter = 468 | obj = 56147 | completion = 80580 | time = 0.3436s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 544 | obj = 56135 | completion = 80580 | time = 0.3584s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 555 | obj = 56129 | completion = 80580 | time = 0.3599s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 660 | obj = 56126 | completion = 80580 | time = 0.3826s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 689 | obj = 56124 | completion = 80580 | time = 0.3879s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 772 | obj = 56118 | completion = 80580 | time = 0.4025s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 945 | obj = 56116 | completion = 80580 | time = 0.4437s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 1589 | obj = 56113 | completion = 80580 | time = 0.5634s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 3825 | obj = 56111 | completion = 80580 | time = 0.9832s | op = Related Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 152982 | Total Time = 30.0003s
+Restarts = 125 (ElitePool 30% = 14, Diversified 70% = 111) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111, 56111]
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 56111 | Time To Best (TTB) = 0.9832s (iter 3825)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           46101       3           68580.00      1.5608      
+Segment Removal          20298       4           13508.00      0.4334      
+Related Removal          34407       6           38272.00      1.1992      
+Elite Edge Removal       52095       10          86477.00      1.6350      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         67435       5           80082.00      1.0723      
+Two Regret Insertion     85466       18          126755.00     1.5663      
+=============================================================

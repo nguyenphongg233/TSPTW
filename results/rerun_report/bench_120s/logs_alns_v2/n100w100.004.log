@@ -1,0 +1,29 @@
+#iter = 0 | obj = 705 | raw_init = 798 | completion = 844 | time = 0.0004s | op = Initial Heuristic + VND
+#iter = 23 | obj = 704 | completion = 844 | time = 0.0028s | op = Segment Removal + Greedy Insertion + VND
+#iter = 33 | obj = 693 | completion = 849 | time = 0.0036s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 276 | obj = 692 | completion = 849 | time = 0.0234s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 280 | obj = 689 | completion = 849 | time = 0.0238s | op = Segment Removal + Greedy Insertion + VND
+#iter = 572 | obj = 686 | completion = 849 | time = 0.0477s | op = Related Removal + Three Regret Insertion + VND
+#iter = 2659 | obj = 684 | completion = 849 | time = 0.1999s | op = Segment Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 1557944 | Total Time = 120.0000s
+Restarts = 518 (ElitePool 30% = 63, Diversified 70% = 455) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684]
+Raw Initial Objective = 798 | Final Best Objective = 684 | Time To Best (TTB) = 0.1999s (iter 2659)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           379634      0           374217.00     0.9807      
+Segment Removal          358569      5           334344.00     0.9324      
+Related Removal          378547      1           371961.00     1.0053      
+Elite Edge Removal       440908      0           504990.00     1.2266      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         505426      2           500313.00     1.0053      
+Two Regret Insertion     528768      2           547338.00     1.0813      
+Three Regret Insertion   523464      2           537861.00     1.1273      
+=============================================================

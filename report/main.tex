@@ -4,7 +4,7 @@
 \usepackage[T5]{fontenc}
 \usepackage[vietnamese]{babel}
 \usepackage{geometry}
-\geometry{top=2.2cm, bottom=2.2cm, left=2.4cm, right=2.0cm}
+\geometry{top=2.0cm, bottom=2.0cm, left=2.2cm, right=1.9cm}
 
 \usepackage{setspace}
 \setstretch{1.14}
@@ -13,6 +13,8 @@
 \setlength{\emergencystretch}{2.5em}
 
 \usepackage{amsmath, amssymb, amsthm}
+\newtheorem{proposition}{Mệnh đề}
+\newtheorem{lemma}{Bổ đề}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{tabularx}
@@ -46,40 +48,40 @@
     linkcolor=soictblue,
     citecolor=soictblue,
     urlcolor=soictblue,
-    pdftitle={Bao Cao Project 1 - Open-TSPTW (ALNS-4VND-EP) va TSPTW Studio},
+    pdftitle={Bao Cao Project 1 - ALNS-4VND-EP cho Open-TSPTW},
     pdfauthor={Nguyen Phong - SOICT - HUST}
 }
 
 \titleformat{\section}
     {\Large\bfseries\color{soictblue}}
     {\thesection.}{0.55em}{}[\vspace{2pt}\titlerule]
-\titlespacing*{\section}{0pt}{13pt}{5pt}
+\titlespacing*{\section}{0pt}{11pt}{4pt}
 
 \titleformat{\subsection}
     {\large\bfseries\color{slateink}}
     {\thesubsection}{0.55em}{}
-\titlespacing*{\subsection}{0pt}{9pt}{3pt}
+\titlespacing*{\subsection}{0pt}{8pt}{2pt}
 
 \titleformat{\subsubsection}
     {\normalsize\bfseries\itshape\color{slateink}}
     {\thesubsubsection}{0.5em}{}
-\titlespacing*{\subsubsection}{0pt}{6pt}{2pt}
+\titlespacing*{\subsubsection}{0pt}{5pt}{1.5pt}
 
-\renewcommand{\arraystretch}{1.15}
+\renewcommand{\arraystretch}{1.16}
 
 \captionsetup{
     font=small,
     labelfont=bf,
-    skip=5pt
+    skip=4pt
 }
 
-\setlist[itemize]{topsep=3pt, itemsep=2pt, parsep=0pt}
-\setlist[enumerate]{topsep=3pt, itemsep=2pt, parsep=0pt}
+\setlist[itemize]{topsep=2.5pt, itemsep=2pt, parsep=0pt}
+\setlist[enumerate]{topsep=2.5pt, itemsep=2pt, parsep=0pt}
 
 \pagestyle{fancy}
 \setlength{\headheight}{14pt}
 \fancyhf{}
-\fancyhead[L]{\footnotesize\textit{Project 1 -- Open-TSPTW (\texttt{ALNS-4VND-EP}) \& TSPTW Studio}}
+\fancyhead[L]{\footnotesize\textit{Project 1 -- Thiết kế thuật toán \texttt{ALNS-4VND-EP} cho Open-TSPTW}}
 \fancyhead[R]{\footnotesize\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
 
@@ -95,20 +97,12 @@
     }{%
         \begin{tikzpicture}
             \node[
-                draw=soictblue!55,
-                dashed,
-                line width=0.8pt,
-                fill=accentbg,
-                rounded corners=3pt,
-                minimum width=0.95\textwidth,
-                minimum height=2.6cm,
-                text width=0.86\textwidth,
-                align=center,
-                inner sep=8pt
+                draw=soictblue!55, dashed, line width=0.8pt, fill=accentbg,
+                rounded corners=3pt, minimum width=0.92\textwidth, minimum height=2.2cm,
+                text width=0.84\textwidth, align=center, inner sep=8pt
             ] {%
-                {\small\color{soictblue}\textbf{[Thiếu ảnh chụp Web Studio]}}\\[3pt]
-                {\footnotesize\texttt{report/images/\detokenize{#1}}}\\[3pt]
-                {\footnotesize\color{mutedink}#4}%
+                {\small\color{soictblue}\textbf{[Thiếu ảnh chụp Web Studio]}}\\[2pt]
+                {\footnotesize\texttt{report/images/\detokenize{#1}}}%
             };
         \end{tikzpicture}%
     }%
@@ -135,7 +129,7 @@
     \rule{6cm}{1pt} \\[1.0cm]
     \IfFileExists{images/BVP-logo bk-rgb.jpg}{\includegraphics[scale=0.3]{"images/BVP-logo bk-rgb.jpg"}\\[0.5cm]}{\vspace{1.1cm}}
     \textbf{{\Large BÁO CÁO PROJECT 1}}\\[0.45cm]
-    \textbf{{\large Chủ đề: \textit{Giải bài toán Open-TSPTW bằng \texttt{ALNS-4VND-EP} \\ và Xây dựng Nền tảng Web TSPTW Studio}}}\\[0.45cm]
+    \textbf{{\large Chủ đề: \textit{Thiết kế thuật toán \texttt{ALNS-4VND-EP} cho bài toán Open-TSPTW \\ và xây dựng công cụ trực quan hóa \texttt{TSPTW Studio}}}}\\[0.45cm]
 \end{center}
 
 \vspace{1.6cm}
@@ -154,9 +148,18 @@
 \end{titlepage}
 
 % =====================================================================
-% MUC LUC
+% TOM TAT & MUC LUC
 % =====================================================================
 \pagenumbering{roman}
+\section*{Tóm tắt}
+\addcontentsline{toc}{section}{Tóm tắt}
+Báo cáo trình bày việc thiết kế, cài đặt và kiểm chứng thuật toán metaheuristic \textbf{\texttt{ALNS-4VND-EP}} (bằng C++20 đơn luồng) cho bài toán Người giao hàng tuyến mở có khung thời gian (\textit{Open-TSPTW}, hỗ trợ ma trận đối xứng lẫn bất đối xứng và quy đổi Closed-TSPTW qua đỉnh đích giả), cùng công cụ trực quan hóa \texttt{TSPTW Studio}. Trọng tâm của bộ giải kết hợp tiền xử lý thu hẹp khung kiểu Dumas mở rộng cho tuyến mở, phục hồi khả thi \texttt{Localized Ejection}, bộ đệm chèn \textit{Waiting-Barrier Top-3 Cache} (chính xác trong chế độ $m \le 1{,}600$), tìm kiếm cục bộ \texttt{4-VND} giới hạn theo ứng viên ($K=48$ khi $N>350$) và lai ghép \texttt{TW-PX} trên cấu trúc tóm tắt đoạn \texttt{BiSegment}. Trong thực nghiệm chạy lại đồng đều ở mức tải \texttt{-j 12} (120.0s/bài, 1 seed = 42), \texttt{ALNS-4VND-EP} đạt $465/465$ khả thi và $464/465$ $\le$ BKS trên 465 bài chuẩn quốc tế (Gap $+0.0022\%$, Avg TTB $0.46\text{s}$; đạt $14{,}491$ trên \texttt{rbg233.2} khớp cận dưới Baldacci et al.~\cite{baldacci2012} và $16{,}667$ trên \texttt{n400w300.001}), đồng thời đạt $75/75$ khả thi trên 75 bài tự sinh tới $N=1{,}000$ (so với $70/75$ của \texttt{GVNS} và $44/75$ của \texttt{OR-Tools GLS}) và khớp $38/38$ bài được \texttt{CP-SAT} chứng minh \texttt{OPTIMAL}.
+
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+This report presents the design, implementation, and experimental verification of \textbf{\texttt{ALNS-4VND-EP}}, a single-threaded C++20 metaheuristic for the Open Traveling Salesman Problem with Time Windows (\textit{Open-TSPTW}), supporting both symmetric and asymmetric travel matrices as well as Closed-TSPTW instances via a dummy-sink reduction, accompanied by the \texttt{TSPTW Studio} visualization platform. The solver integrates open-route Dumas-style time-window tightening, \texttt{Localized Ejection} feasibility repair, a \textit{Waiting-Barrier Top-3 Cache} (exact for route lengths $m \le 1{,}600$), candidate-restricted \texttt{4-VND} ($K=48$ for $N>350$), and \texttt{TW-PX} partition crossover over a \texttt{BiSegment} Time-Warp segment summary. Under matched \texttt{-j 12} concurrency on an Apple M5 Pro workstation (120.0s/instance, single seed $= 42$), \texttt{ALNS-4VND-EP} achieves $465/465$ feasibility and $464/465$ $\le$ BKS across 465 international benchmarks (avg gap $+0.0022\%$, avg TTB $0.46\text{s}$; reaching $14{,}491$ on \texttt{rbg233.2}, matching the published lower bound of Baldacci et al.~\cite{baldacci2012}, and $16{,}667$ on \texttt{n400w300.001}), $75/75$ feasibility on 75 generated open instances up to $N=1{,}000$ (vs.\ $70/75$ for \texttt{GVNS} and $44/75$ for \texttt{OR-Tools GLS}), and matches all $38/38$ instances proven \texttt{OPTIMAL} by \texttt{CP-SAT}.
+\newpage
+
 \tableofcontents
 \newpage
 
@@ -165,14 +168,15 @@
 \input{sections/01_overview_formulation}
 \input{sections/02_algorithm_alns}
 \input{sections/03_experiments_benchmarks}
-\input{sections/04_web_architecture}
-\input{sections/05_web_features_deployment}
-\input{sections/06_conclusion}
+\input{sections/04_web_studio}
+\input{sections/05_conclusion}
 
 % =====================================================================
 % TAI LIEU THAM KHAO
 % =====================================================================
-\begin{thebibliography}{13}
+\begin{thebibliography}{26}
+\footnotesize
+\setlength{\itemsep}{0.6pt}
 \bibitem{dumas1995}
 Y. Dumas, J. Desrosiers, E. G\'elinas, and M. M. Solomon,
 ``An optimal algorithm for the traveling salesman problem with time windows,''
@@ -221,7 +225,7 @@ M. L\'opez-Ib\'a\~nez and C. Blum,
 \bibitem{lopezibanez_repo}
 M. L\'opez-Ib\'a\~nez,
 ``Benchmark Instances and Solution Checker for the Travelling Salesman Problem with Time Windows (TSPTW),''
-\url{https://lopez-ibanez.eu/tsptw-instances}, 2024.
+\url{https://lopez-ibanez.eu/tsptw-instances}, 2024 (truy cập trong kỳ Project 1 -- 2026).
 
 \bibitem{kuroiwa2024}
 R. Kuroiwa and J. C. Beck,
@@ -230,12 +234,78 @@ R. Kuroiwa and J. C. Beck,
 
 \bibitem{ortools}
 L. Perron and F. Didier,
-``Google OR-Tools (CP-SAT \& Routing Solver),'' Google LLC,
-\url{https://developers.google.com/optimization}, 2024.
-\end{thebibliography}
+``Google OR-Tools (Routing Solver \& CP-SAT Solver), v9.15.6755,'' Google LLC,
+\url{https://developers.google.com/optimization} (truy cập 2026; dùng tách biệt cho đối chứng \texttt{GLS} và \texttt{CP-SAT}).
 
-\clearpage
-\appendix
-\input{sections/07_appendix}
+\bibitem{zobrist1970}
+A. L. Zobrist,
+``A new hashing method with application for game playing,''
+Computer Sciences Department, University of Wisconsin, Tech. Rep. 88, 1970.
+
+\bibitem{kirkpatrick1983}
+S. Kirkpatrick, C. D. Gelatt, and M. P. Vecchi,
+``Optimization by simulated annealing,''
+\textit{Science}, vol. 220, no. 4598, pp. 671--680, 1983.
+
+\bibitem{bentley1992}
+J. L. Bentley,
+``Fast algorithms for geometric traveling salesman problems,''
+\textit{ORSA Journal on Computing}, vol. 4, no. 4, pp. 387--411, 1992.
+
+\bibitem{potvin1993}
+J.-Y. Potvin and J.-M. Rousseau,
+``A parallel route building algorithm for the vehicle routing and scheduling problem with time windows,''
+\textit{European Journal of Operational Research}, vol. 66, no. 3, pp. 331--340, 1993.
+
+\bibitem{torgerson1952}
+W. S. Torgerson,
+``Multidimensional scaling: I. Theory and method,''
+\textit{Psychometrika}, vol. 17, no. 4, pp. 401--419, 1952.
+
+\bibitem{vidal2013}
+T. Vidal, T. G. Crainic, M. Gendreau, and C. Prins,
+``A hybrid genetic algorithm with adaptive diversity management for a large class of vehicle routing problems with time-windows,''
+\textit{Computers \& Operations Research}, vol. 40, no. 1, pp. 475--489, 2013.
+
+\bibitem{mladenovic1997}
+N. Mladenovi\'c and P. Hansen,
+``Variable neighborhood search,''
+\textit{Computers \& Operations Research}, vol. 24, no. 11, pp. 1097--1100, 1997.
+
+\bibitem{wilcoxon1945}
+F. Wilcoxon,
+``Individual comparisons by ranking methods,''
+\textit{Biometrics Bulletin}, vol. 1, no. 6, pp. 80--83, 1945.
+
+\bibitem{holm1979}
+S. Holm,
+``A simple sequentially rejective multiple test procedure,''
+\textit{Scandinavian Journal of Statistics}, vol. 6, no. 2, pp. 65--70, 1979.
+
+\bibitem{lin1965}
+S. Lin,
+``Computer solutions of the traveling salesman problem,''
+\textit{Bell System Technical Journal}, vol. 44, no. 10, pp. 2245--2269, 1965.
+
+\bibitem{or1976}
+I. Or,
+``Traveling salesman-type combinatorial problems and their relation to the logistics of regional blood banking,''
+Ph.D. dissertation, Northwestern University, Evanston, IL, 1976.
+
+\bibitem{solomon1987}
+M. M. Solomon,
+``Algorithms for the vehicle routing and scheduling problems with time window constraints,''
+\textit{Operations Research}, vol. 35, no. 2, pp. 254--265, 1987.
+
+\bibitem{shaw1998}
+P. Shaw,
+``Using constraint programming and local search methods to solve vehicle routing problems,''
+in \textit{Principles and Practice of Constraint Programming -- CP98}, LNCS vol. 1520, pp. 417--431, 1998.
+
+\bibitem{voudouris1999}
+C. Voudouris and E. Tsang,
+``Guided local search and its application to the traveling salesman problem,''
+\textit{European Journal of Operational Research}, vol. 113, no. 2, pp. 469--499, 1999.
+\end{thebibliography}
 
 \end{document}

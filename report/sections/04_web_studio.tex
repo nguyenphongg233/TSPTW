@@ -1,0 +1,114 @@
+\section{Công cụ trực quan hóa \texttt{TSPTW Studio} và triển khai cục bộ}
+
+\subsection{Kiến trúc Monorepo và giao thức JSONL/SSE}
+
+\texttt{TSPTW Studio} được tổ chức theo cấu trúc \textit{pnpm monorepo} gồm gói hợp đồng \texttt{@tsptw/shared} (Zod), API \texttt{apps/api} (Fastify v5 + SQLite WAL) và giao diện \texttt{apps/web} (Next.js + Tailwind CSS + ECharts + MapLibre GL), minh họa ở Hình~\ref{fig:web_arch}. Công cụ này phục vụ trực quan hóa, tái lập và phân tích thực nghiệm cho bộ giải ở Chương~2.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.95cm and 1.1cm,
+    box/.style={
+        draw=soictblue!75, fill=accentbg, rounded corners=3pt,
+        minimum height=1.1cm, text width=3.55cm, align=center, font=\small, inner sep=4pt
+    },
+    widebox/.style={
+        draw=soictblue!75, fill=white, rounded corners=3pt,
+        minimum height=1.05cm, text width=4.8cm, align=center, font=\small, inner sep=4pt
+    },
+    extbox/.style={
+        draw=bordergray, dashed, fill=white, rounded corners=3pt,
+        minimum height=1.05cm, text width=3.55cm, align=center, font=\small, inner sep=4pt
+    },
+    arrow/.style={-{Stealth[length=5pt]}, thick, soictblue!85},
+    biarrow/.style={{Stealth[length=4.5pt]}-{Stealth[length=4.5pt]}, thick, soictblue!75, dashed},
+    streamarrow/.style={-{Stealth[length=5pt]}, thick, emerald!80!black}
+]
+
+\node[box, fill=soictblue!10] (web) {\textbf{Next.js Studio UI}\\(\texttt{apps/web :3000})\\Canvas, MapLibre, Gantt};
+\node[box, right=1.55cm of web, fill=hustred!8, draw=hustred!75] (caddy) {\textbf{Caddy + Tunnel}\\(\texttt{caddy:8080})\\Same-Origin HTTPS, SSE};
+\node[box, right=1.55cm of caddy, fill=emerald!8, draw=emerald!75] (api) {\textbf{Fastify v5 API}\\(\texttt{apps/api :4000})\\JobManager, MDS, OSRM};
+
+\node[extbox, below=1.65cm of web] (osrm) {\textbf{OSRM + CARTO}\\Định tuyến thực tế};
+\node[extbox, below=1.65cm of caddy] (db) {\textbf{SQLite (WAL)}\\Jobs, Telemetry, Auth};
+
+\node[widebox, below=1.65cm of api] (cpp) {\textbf{C++20 Native Solver}\\(\texttt{build/tsptw --stream-json})\\\texttt{ALNS-4VND-EP} \& \texttt{Heuristic}};
+\node[widebox, below=0.95cm of cpp] (py) {\textbf{Python OR-Tools Runner}\\(\texttt{ortools\_stream\_solver.py})\\\texttt{OR-Tools GLS} \& \texttt{CP-SAT}};
+
+\draw[arrow] (web) -- node[above, font=\footnotesize] {REST / SSE} (caddy);
+\draw[arrow] (caddy) -- node[above, font=\footnotesize] {\texttt{/api/v1/*}} (api);
+
+\draw[arrow] ([xshift=-0.6cm]api.south) -- node[left, font=\footnotesize, pos=0.52] {\texttt{shell:false}} ([xshift=-0.6cm]cpp.north);
+\draw[streamarrow] ([xshift=0.25cm]cpp.north) -- node[right, font=\footnotesize, pos=0.52] {JSONL v1} ([xshift=0.25cm]api.south);
+
+\draw[arrow] ([yshift=0.18cm]api.east) -- ++(1.35,0) node[above, font=\footnotesize, pos=0.5] {\texttt{shell:false}} |- ([yshift=0.16cm]py.east);
+\draw[streamarrow] ([yshift=-0.16cm]py.east) -- ++(2.25,0) |- node[right, font=\footnotesize, pos=0.22] {JSONL v1} ([yshift=-0.18cm]api.east);
+
+\draw[biarrow] (api.south west) -- node[below, sloped, font=\footnotesize, pos=0.52] {Read/Write} (db.north east);
+\draw[arrow, dashed] (web) -- node[left, font=\footnotesize] {Tiles} (osrm);
+\draw[arrow, dashed] ([xshift=-1.1cm]api.south) -- ++(0,-0.66) -| ([xshift=0.35cm]osrm.north) node[above, font=\footnotesize, pos=0.30, fill=white, inner sep=1pt] {Proxy / OSRM};
+\end{tikzpicture}%
+}
+\caption{Kiến trúc hệ thống công cụ \texttt{TSPTW Studio}}
+\label{fig:web_arch}
+\end{figure}
+
+Khi bật \texttt{--stream-json}, lõi C++20 xuất sự kiện JSONL v1 (\texttt{init}, \texttt{best\_solution}, \texttt{telemetry} mỗi $200\text{ms}$, \texttt{summary}). Quá trình xuất telemetry không tiêu thụ số ngẫu nhiên từ \texttt{std::mt19937}; kiểm thử \texttt{TelemetryTest} (\texttt{tests/telemetry\_test.cpp}, dừng trước vòng lặp 1 với \texttt{initOnlyStop = 1}) xác nhận nghiệm khởi tạo (\texttt{route}, \texttt{travelCost}, \texttt{finishTime}) giống nhau hoàn toàn khi bật hoặc tắt streaming. Tuy nhiên, tính tái lập này được kiểm chứng ở mức \emph{nghiệm khởi tạo và không tiêu thụ RNG}; với giới hạn thời gian tường cố định, phụ phí I/O vẫn có thể làm thay đổi nhẹ tổng số vòng lặp và nghiệm cuối.
+
+Toàn hệ thống vượt qua \textbf{96 kiểm thử tự động ở mức đơn vị và tích hợp}: 26 API (\texttt{apps/api/}), 63 logic giao diện (\texttt{apps/web/}), 3 schema dùng chung (\texttt{packages/shared/}) bằng \texttt{vitest} và 4 \texttt{CTest} ở lõi C++20; riêng luồng đầu--cuối (E2E) trên trình duyệt thật được xác nhận thủ công và chưa có bộ Playwright tự động. Ở tầng backend, \texttt{JobManager} khởi chạy tiến trình qua \texttt{shell: false}, hỗ trợ hủy job, phát bù sự kiện SSE theo \texttt{Last-Event-ID} trên SQLite WAL và chiếu tọa độ Classical MDS \cite{torgerson1952}. Dữ liệu bản đồ dùng OSRM cho mẫu Hà Nội (25 điểm), TP.HCM (25 điểm) và 64 tệp địa phương trong \texttt{data/geo/provinces/}; bộ tệp này dựng theo 63 tỉnh/thành trước sáp nhập 1/7/2025 kèm khu vực Hà Tây/Sơn Tây, trong khi cơ cấu hành chính hiện hành là 34 tỉnh/thành. Bảng~\ref{tab:studio_tests} tổng hợp phạm vi kiểm chứng của nền tảng.
+
+\begin{table}[htbp]
+\centering
+\caption{Ma trận kiểm chứng chức năng và luồng nghiên cứu của \texttt{TSPTW Studio} (tổng 96 kiểm thử)}
+\label{tab:studio_tests}
+\scriptsize
+\begin{tabularx}{\textwidth}{@{}p{3.6cm} p{5.2cm} p{2.3cm} X@{}}
+\toprule
+\rowcolor{tablehead}
+\textbf{Chức năng / Luồng} & \textbf{Kịch bản kiểm chứng} & \textbf{Trạng thái} & \textbf{Bằng chứng mã nguồn} \\
+\midrule
+Nạp bài toán (\texttt{.inp}/JSON) & Phân tích Open/Closed \& kiểm tra schema Zod & Đạt (3/3) & \texttt{packages/shared} (\texttt{vitest}) \\
+Thực thi lõi \& Telemetry & Khởi tạo, \texttt{4-VND}, \texttt{TW-PX}, dừng tiền vòng 1 & Đạt (4/4) & \texttt{CTest} (\texttt{Evaluator}, \texttt{Heuristic}, \texttt{ALNS}, \texttt{Telemetry}) \\
+Quản lý Job, SSE \& OSRM & Chạy thật binary, hủy tiến trình, phát bù SSE & Đạt (26/26) & \texttt{apps/api/*.test.ts} (\texttt{vitest}) \\
+Phân tích, Gantt \& Edge Diff & Biểu đồ hội tụ, Time Machine Replay, \texttt{Edge Diff} & Đạt (63/63) & \texttt{apps/web/*.test.ts} (\texttt{vitest}) \\
+\bottomrule
+\end{tabularx}
+\par\vspace{3pt}\raggedright\scriptsize\textit{Ghi chú:} 96 kiểm thử tự động chỉ bao phủ mức đơn vị và tích hợp (schema, lõi C++20, API và hàm logic giao diện); các thao tác E2E trên trình duyệt thật (Hình~\ref{fig:web_workspace_diff}--\ref{fig:web_analytics_dashboard}) được kiểm tra trực quan thủ công, chưa tự động hóa bằng Playwright.
+\end{table}
+
+\subsection{Giao diện nghiên cứu và lý do triển khai cục bộ}
+
+Quy trình nghiên cứu khép kín trên \texttt{TSPTW Studio} gồm: (1) nạp bài toán và chọn cấu hình thuật toán; (2) theo dõi hội tụ thời gian thực qua JSONL/SSE; (3) tua lại từng kỷ lục với \textit{Time Machine Replay} kết hợp \textit{Spotlight Edge Diff} (Hình~\ref{fig:web_workspace_diff}; nhãn \texttt{ALNS v2} trên ảnh chụp tương ứng với \texttt{ALNS-4VND-EP}); và (4) phân tích trọng số toán tử trên tab \texttt{Analytics} (Hình~\ref{fig:web_analytics_dashboard}) rồi lưu trữ tái lập trên SQLite.
+
+\webscreenshot{web_workspace_diff.png}{Giao diện Workspace giải \texttt{n1000\_med\_01} ($N=1{,}000$) với Time Machine Replay và Spotlight Edge Diff}{fig:web_workspace_diff}{Workspace.}
+
+\webscreenshot{web_analytics_dashboard.png}{Bảng Analytics hiển thị đường hội tụ, trọng số 7 toán tử và thống kê \texttt{4-VND}, \texttt{TW-PX}, \texttt{ElitePool}}{fig:web_analytics_dashboard}{Analytics.}
+
+Hệ thống triển khai cục bộ qua \textbf{Docker + Cloudflare Tunnel} (\texttt{deploy/\allowbreak docker-\allowbreak compose.\allowbreak tunnel.yml}) để tận dụng máy cá nhân mà không tốn chi phí thuê cloud server hàng tháng, dù vẫn tiêu thụ phần cứng, điện năng và đường truyền mạng tại chỗ. Lựa chọn này xuất phát từ bốn ràng buộc kỹ thuật đối chiếu ở Bảng~\ref{tab:deploy_comparison}:
+\begin{itemize}
+    \item \textbf{Chiếm dụng CPU kéo dài:} Mỗi lượt giải dùng $100\%$ một nhân CPU liên tục trong $10\text{--}120\text{s}$.
+    \item \textbf{Dung lượng RAM tổng thể của container API:} Mỗi tiến trình Python OR-Tools tiêu tốn $48\text{--}130\text{ MB}$ RAM (Bảng~\ref{tab:bench_120s_resources}); hạn mức $2\text{ GB}$ cho container API bao gồm runtime Node.js/Fastify, bộ đệm trang SQLite WAL, phụ phí hệ điều hành và khả năng chạy đồng thời nhiều tiến trình con solver (C++20 và Python).
+    \item \textbf{Giới hạn nền tảng Serverless:} Gói miễn phí thường ngắt hàm sau $10\text{s}$ và không giữ được hàng đợi hay luồng SSE dài hạn.
+    \item \textbf{Giảm xung nhịp CPU (\textit{CPU throttling}) trên VM giá rẻ:} Các gói cloud \textit{burstable} dễ giảm xung nhịp khi tải nặng kéo dài, còn gói sinh viên (\texttt{docker-compose.azure.yml}) chỉ cấp $1.5\text{ vCPU} / 1.5\text{ GB}$ RAM.
+\end{itemize}
+
+\paragraph{Bảo mật khi triển khai qua Cloudflare Tunnel:} Kết nối \texttt{cloudflared} chỉ mở luồng \emph{outbound} được mã hóa tới mạng biên Cloudflare (không mở cổng \textit{inbound} trực tiếp trên máy cá nhân), kết hợp chấm dứt TLS tại biên và reverse proxy Caddy nội bộ. Ở tầng ứng dụng, API áp dụng xác thực người dùng lưu trong SQLite, cô lập tiến trình solver qua \texttt{shell: false} (tránh chèn lệnh shell), cùng giới hạn thời gian tường và số tác vụ đồng thời để ngăn cạn kiệt tài nguyên.
+
+\begin{table}[htbp]
+\centering
+\caption{Đối chiếu phương án triển khai \texttt{TSPTW Studio}}
+\label{tab:deploy_comparison}
+\scriptsize
+\begin{tabularx}{\textwidth}{@{}p{2.9cm} p{4.2cm} p{4.2cm} X@{}}
+\toprule
+\rowcolor{tablehead}
+\textbf{Tiêu chí} & \textbf{Local Docker + Tunnel (Hiện tại)} & \textbf{Vercel + Azure for Students} & \textbf{Cloud VM Chuyên dụng} \\
+\midrule
+Chi phí hạ tầng & \textbf{Không phát sinh phí thuê cloud server}; sử dụng phần cứng, điện năng và đường truyền mạng tại chỗ. & 0 VNĐ (hạn mức SV) & Trả phí theo gói thuê \\
+Hiệu năng CPU & CPU gốc, không giảm xung nhịp & 1.5 vCPU, 1.5 GB RAM & Ổn định theo gói \\
+Hỗ trợ SSE \& SQLite & Đầy đủ (Caddy \texttt{flush -1}) & Đầy đủ & Đầy đủ \\
+Sẵn sàng 24/7 & Phụ thuộc máy cá nhân & 24/7 & 24/7 \\
+\bottomrule
+\end{tabularx}
+\end{table}

@@ -1,0 +1,48 @@
+#iter = 0 | obj = INFEASIBLE(955/1000) | time = 0.2616s | op = Partial Initialization
+#iter = 90 | obj = 58032 | completion = 82684 | time = 0.2672s | op = Related Removal + Greedy Insertion + VND
+#iter = 99 | obj = 58002 | completion = 82684 | time = 0.2684s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 105 | obj = 57993 | completion = 82684 | time = 0.2697s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 217 | obj = 57976 | completion = 82684 | time = 0.2877s | op = Random Removal + Two Regret Insertion + VND
+#iter = 225 | obj = 57973 | completion = 82684 | time = 0.2896s | op = Random Removal + Two Regret Insertion + VND
+#iter = 513 | obj = 57968 | completion = 82684 | time = 0.3598s | op = Random Removal + Greedy Insertion + VND
+#iter = 520 | obj = 57960 | completion = 82684 | time = 0.3615s | op = Related Removal + Three Regret Insertion + VND
+#iter = 532 | obj = 57955 | completion = 82684 | time = 0.3641s | op = Related Removal + Two Regret Insertion + VND
+#iter = 566 | obj = 57872 | completion = 82684 | time = 0.3708s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 963 | obj = 57860 | completion = 82684 | time = 0.4501s | op = Random Removal + Greedy Insertion + VND
+#iter = 968 | obj = 57813 | completion = 82684 | time = 0.4519s | op = Related Removal + Two Regret Insertion + VND
+#iter = 1200 | obj = 57812 | completion = 82684 | time = 0.4985s | op = Random Removal + Greedy Insertion + VND
+#iter = 1205 | obj = 57807 | completion = 82684 | time = 0.5001s | op = Related Removal + Greedy Insertion + VND
+#iter = 1920 | obj = 57802 | completion = 82684 | time = 0.6508s | op = Related Removal + Two Regret Insertion + VND
+#iter = 1943 | obj = 57799 | completion = 82684 | time = 0.6541s | op = Random Removal + Two Regret Insertion + VND
+#iter = 2120 | obj = 57798 | completion = 82684 | time = 0.6856s | op = Related Removal + Two Regret Insertion + VND
+#iter = 2131 | obj = 57786 | completion = 82684 | time = 0.6894s | op = Related Removal + Three Regret Insertion + VND
+#iter = 4532 | obj = 57771 | completion = 82684 | time = 1.2094s | op = Perturbation Restart + VND
+#iter = 4534 | obj = 57768 | completion = 82684 | time = 1.2103s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 4541 | obj = 57767 | completion = 82684 | time = 1.2120s | op = Random Removal + Greedy Insertion + VND
+#iter = 10552 | obj = 57765 | completion = 82684 | time = 2.4802s | op = Related Removal + Two Regret Insertion + VND
+#iter = 12975 | obj = 57763 | completion = 82684 | time = 2.9980s | op = Random Removal + Three Regret Insertion + VND
+#iter = 28467 | obj = 57758 | completion = 82684 | time = 6.3209s | op = Related Removal + Greedy Insertion + VND
+#iter = 32083 | obj = 57749 | completion = 82684 | time = 7.1098s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 52484 | obj = 57747 | completion = 82684 | time = 11.2918s | op = Perturbation Restart + VND
+#iter = 104091 | obj = 57744 | completion = 82684 | time = 22.0161s | op = Random Removal + Three Regret Insertion + VND
+#iter = 111300 | obj = 57743 | completion = 82684 | time = 23.4856s | op = Random Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 142690 | Total Time = 30.0000s
+Restarts = 116 (ElitePool 30% = 0, Diversified 70% = 116) | ElitePool Size = 0/20
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 57743 | Time To Best (TTB) = 23.4856s (iter 111300)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           65178       10          98882.00      1.4865      
+Segment Removal          29228       5           20009.00      0.8358      
+Related Removal          48284       10          53877.00      1.0708      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         40835       7           42277.00      1.1702      
+Two Regret Insertion     51790       13          67392.00      1.2134      
+Three Regret Insertion   50065       5           63099.00      1.2259      
+=============================================================

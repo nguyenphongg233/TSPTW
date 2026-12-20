@@ -1,0 +1,30 @@
+#iter = 0 | obj = 8432 | raw_init = 8891 | completion = 16955 | time = 0.0002s | op = Initial Heuristic + VND
+#iter = 1 | obj = 8427 | completion = 17031 | time = 0.0003s | op = Related Removal + Greedy Insertion + VND
+#iter = 3 | obj = 8426 | completion = 17031 | time = 0.0005s | op = Related Removal + Greedy Insertion + VND
+#iter = 7 | obj = 8424 | completion = 17057 | time = 0.0008s | op = Segment Removal + Greedy Insertion + VND
+#iter = 25 | obj = 8410 | completion = 17032 | time = 0.0017s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 84 | obj = 8406 | completion = 17113 | time = 0.0045s | op = Random Removal + Three Regret Insertion + VND
+#iter = 241 | obj = 8402 | completion = 16955 | time = 0.0115s | op = Segment Removal + Greedy Insertion + VND
+#iter = 245 | obj = 8400 | completion = 17032 | time = 0.0117s | op = Elite Edge Removal + Three Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 3016502 | Total Time = 120.0000s
+Restarts = 1005 (ElitePool 30% = 27, Diversified 70% = 978) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [8400, 8400, 8400, 8400, 8400, 8400, 8400, 8400, 8400, 8400, 8400, 8400, 8400, 8400, 8400, 8400, 8400, 8400, 8400, 8400]
+Raw Initial Objective = 8891 | Final Best Objective = 8400 | Time To Best (TTB) = 0.0117s (iter 245)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           701461      1           884293.00     1.0680      
+Segment Removal          675659      3           822576.00     1.1369      
+Related Removal          698388      2           877728.00     1.2733      
+Elite Edge Removal       940077      1           1575755.00    1.5762      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         998709      4           1369101.00    1.2044      
+Two Regret Insertion     1007424     1           1391624.00    1.3091      
+Three Regret Insertion   1009452     2           1399627.00    1.3716      
+=============================================================

@@ -1,0 +1,28 @@
+#iter = 0 | obj = 705 | raw_init = 798 | completion = 844 | time = 0.0006s | op = Initial Heuristic + VND
+#iter = 8 | obj = 704 | completion = 844 | time = 0.0015s | op = Segment Removal + Greedy Insertion + VND
+#iter = 12 | obj = 693 | completion = 849 | time = 0.0018s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 595 | obj = 689 | completion = 849 | time = 0.0480s | op = Segment Removal + Greedy Insertion + VND
+#iter = 1157 | obj = 686 | completion = 849 | time = 0.0879s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 2170 | obj = 684 | completion = 849 | time = 0.1591s | op = Elite Edge Removal + Greedy Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 1546001 | Total Time = 120.0000s
+Restarts = 514 (ElitePool 30% = 109, Diversified 70% = 405) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684, 684]
+Raw Initial Objective = 798 | Final Best Objective = 684 | Time To Best (TTB) = 0.1591s (iter 2170)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           374985      0           368646.00     0.9878      
+Segment Removal          353378      2           328402.00     0.9344      
+Related Removal          372629      0           364596.00     0.9608      
+Elite Edge Removal       444866      3           521045.00     1.1500      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         505045      3           506402.00     1.0132      
+Two Regret Insertion     523187      1           544458.00     0.9722      
+Three Regret Insertion   517626      1           531829.00     1.0435      
+=============================================================

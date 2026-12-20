@@ -1,0 +1,29 @@
+#iter = 0 | obj = 699 | raw_init = 892 | completion = 968 | time = 0.0010s | op = Initial Heuristic + VND
+#iter = 10 | obj = 695 | completion = 968 | time = 0.0031s | op = Segment Removal + Greedy Insertion + VND
+#iter = 13 | obj = 694 | completion = 968 | time = 0.0038s | op = Segment Removal + Greedy Insertion + VND
+#iter = 50 | obj = 691 | completion = 968 | time = 0.0108s | op = Random Removal + Greedy Insertion + VND
+#iter = 60 | obj = 682 | completion = 968 | time = 0.0136s | op = Segment Removal + Greedy Insertion + VND
+#iter = 200 | obj = 681 | completion = 968 | time = 0.0406s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 1041 | obj = 677 | completion = 951 | time = 0.2094s | op = Random Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 611165 | Total Time = 120.0000s
+Restarts = 203 (ElitePool 30% = 6, Diversified 70% = 197) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [677, 677, 677, 677, 677, 677, 677, 677, 677, 677, 677, 677, 677, 677, 677, 677, 677, 677, 677, 677]
+Raw Initial Objective = 892 | Final Best Objective = 677 | Time To Best (TTB) = 0.2094s (iter 1041)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           153086      2           157242.00     1.0420      
+Segment Removal          135351      4           123987.00     0.9544      
+Related Removal          152455      0           156346.00     0.9473      
+Elite Edge Removal       170086      0           195723.00     1.3740      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         201097      4           205667.00     1.1122      
+Two Regret Insertion     203362      2           210406.00     1.1141      
+Three Regret Insertion   206519      0           217225.00     1.0747      
+=============================================================

@@ -1,0 +1,45 @@
+#iter = 0 | obj = INFEASIBLE(959/1000) | time = 0.2613s | op = Partial Initialization
+#iter = 98 | obj = 54892 | completion = 79622 | time = 0.2683s | op = Related Removal + Three Regret Insertion + VND
+#iter = 179 | obj = 54865 | completion = 79622 | time = 0.2855s | op = Related Removal + Two Regret Insertion + VND
+#iter = 370 | obj = 54847 | completion = 79622 | time = 0.3221s | op = Related Removal + Three Regret Insertion + VND
+#iter = 532 | obj = 54841 | completion = 79622 | time = 0.3567s | op = Random Removal + Three Regret Insertion + VND
+#iter = 544 | obj = 54822 | completion = 79622 | time = 0.3606s | op = Random Removal + Two Regret Insertion + VND
+#iter = 555 | obj = 54821 | completion = 79622 | time = 0.3638s | op = Random Removal + Greedy Insertion + VND
+#iter = 561 | obj = 54762 | completion = 79622 | time = 0.3653s | op = Related Removal + Greedy Insertion + VND
+#iter = 574 | obj = 54739 | completion = 79622 | time = 0.3685s | op = Related Removal + Two Regret Insertion + VND
+#iter = 628 | obj = 54723 | completion = 79622 | time = 0.3782s | op = Related Removal + Three Regret Insertion + VND
+#iter = 638 | obj = 54717 | completion = 79622 | time = 0.3802s | op = Random Removal + Greedy Insertion + VND
+#iter = 648 | obj = 54709 | completion = 79622 | time = 0.3829s | op = Random Removal + Greedy Insertion + VND
+#iter = 655 | obj = 54700 | completion = 79622 | time = 0.3848s | op = Related Removal + Three Regret Insertion + VND
+#iter = 2521 | obj = 54696 | completion = 79622 | time = 0.7878s | op = Related Removal + Three Regret Insertion + VND
+#iter = 2930 | obj = 54656 | completion = 79622 | time = 0.8853s | op = Random Removal + Two Regret Insertion + VND
+#iter = 2955 | obj = 54630 | completion = 79622 | time = 0.8902s | op = Random Removal + Two Regret Insertion + VND
+#iter = 5250 | obj = 54624 | completion = 79622 | time = 1.3955s | op = Random Removal + Three Regret Insertion + VND
+#iter = 5700 | obj = 54598 | completion = 79622 | time = 1.4877s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 6904 | obj = 54597 | completion = 79622 | time = 1.7417s | op = Related Removal + Greedy Insertion + VND
+#iter = 11710 | obj = 54577 | completion = 79622 | time = 2.7617s | op = Related Removal + Two Regret Insertion + VND
+#iter = 11721 | obj = 54546 | completion = 79622 | time = 2.7637s | op = Related Removal + Two Regret Insertion + VND
+#iter = 26122 | obj = 54538 | completion = 79622 | time = 5.8752s | op = Perturbation Restart + VND
+#iter = 42922 | obj = 54536 | completion = 79622 | time = 9.3699s | op = Perturbation Restart + VND
+#iter = 47722 | obj = 54535 | completion = 79622 | time = 10.4145s | op = Perturbation Restart + VND
+#iter = 47739 | obj = 54528 | completion = 79622 | time = 10.4192s | op = Related Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 139530 | Total Time = 30.0000s
+Restarts = 113 (ElitePool 30% = 0, Diversified 70% = 113) | ElitePool Size = 0/20
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 54528 | Time To Best (TTB) = 10.4192s (iter 47739)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           62241       8           94476.00      1.4645      
+Segment Removal          29017       1           20658.00      0.8534      
+Related Removal          48272       12          56818.00      0.8399      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         37412       5           36633.00      0.9097      
+Two Regret Insertion     52142       8           70493.00      1.2667      
+Three Regret Insertion   49976       8           64826.00      1.1193      
+=============================================================

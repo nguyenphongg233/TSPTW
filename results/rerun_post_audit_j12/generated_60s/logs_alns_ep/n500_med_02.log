@@ -1,0 +1,28 @@
+#iter = 0 | obj = INFEASIBLE(475/500) | time = 0.2604s | op = Partial Initialization
+#iter = 32 | obj = 41313 | completion = 53150 | time = 0.2615s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 48 | obj = 41303 | completion = 53150 | time = 0.2633s | op = Related Removal + Three Regret Insertion + VND
+#iter = 66 | obj = 41283 | completion = 53150 | time = 0.2650s | op = Related Removal + Three Regret Insertion + VND
+#iter = 70 | obj = 41267 | completion = 53150 | time = 0.2653s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 89 | obj = 41230 | completion = 53150 | time = 0.2665s | op = Elite Edge Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 733926 | Total Time = 60.0000s
+Restarts = 305 (ElitePool 30% = 49, Diversified 70% = 256) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [41230, 41230, 41230, 41230, 41230, 41230, 41230, 41230, 41230, 41230, 41230, 41230, 41230, 41230, 41230, 41230, 41230, 41230, 41230, 41230]
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 41230 | Time To Best (TTB) = 0.2665s (iter 89)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           194720      0           256527.00     1.3931      
+Segment Removal          103270      1           72757.00      0.6265      
+Related Removal          169253      2           193803.00     1.2031      
+Elite Edge Removal       266567      2           475878.00     1.7896      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         219038      0           266242.00     1.2353      
+Two Regret Insertion     263773      2           384634.00     1.6137      
+Three Regret Insertion   250999      3           348089.00     1.2790      
+=============================================================

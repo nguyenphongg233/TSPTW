@@ -1,0 +1,38 @@
+#iter = 0 | obj = 13862 | raw_init = 14766 | completion = 18371 | time = 0.0037s | op = Initial Heuristic + VND
+#iter = 2 | obj = 13849 | completion = 18371 | time = 0.0039s | op = Random Removal + Greedy Insertion + VND
+#iter = 9 | obj = 13797 | completion = 18371 | time = 0.0045s | op = Related Removal + Two Regret Insertion + VND
+#iter = 20 | obj = 13796 | completion = 18371 | time = 0.0053s | op = Random Removal + Greedy Insertion + VND
+#iter = 23 | obj = 13788 | completion = 18371 | time = 0.0055s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 35 | obj = 13783 | completion = 18371 | time = 0.0066s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 55 | obj = 13771 | completion = 18371 | time = 0.0079s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 105 | obj = 13752 | completion = 18371 | time = 0.0116s | op = Random Removal + Two Regret Insertion + VND
+#iter = 175 | obj = 13694 | completion = 18371 | time = 0.0167s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 181 | obj = 13688 | completion = 18371 | time = 0.0172s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 206 | obj = 13659 | completion = 18371 | time = 0.0191s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 245 | obj = 13652 | completion = 18371 | time = 0.0226s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 280 | obj = 13641 | completion = 18371 | time = 0.0247s | op = Related Removal + Three Regret Insertion + VND
+#iter = 283 | obj = 13616 | completion = 18371 | time = 0.0250s | op = Related Removal + Two Regret Insertion + VND
+#iter = 774 | obj = 13608 | completion = 18371 | time = 0.0595s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 1026 | obj = 13606 | completion = 18371 | time = 0.0772s | op = Elite Edge Removal + Greedy Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 913033 | Total Time = 60.0000s
+Restarts = 303 (ElitePool 30% = 39, Diversified 70% = 264) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [13606, 13606, 13606, 13606, 13606, 13606, 13606, 13606, 13606, 13606, 13606, 13606, 13606, 13606, 13606, 13606, 13606, 13606, 13606, 13606]
+Raw Initial Objective = 14766 | Final Best Objective = 13606 | Time To Best (TTB) = 0.0772s (iter 1026)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           227533      3           251806.00     0.8280      
+Segment Removal          116071      2           66738.00      0.4304      
+Related Removal          209501      3           214954.00     0.8564      
+Elite Edge Removal       359747      7           623116.00     1.4568      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         233544      3           221652.00     0.7543      
+Two Regret Insertion     333288      4           450093.00     1.0647      
+Three Regret Insertion   346020      8           484869.00     1.2430      
+=============================================================

@@ -1,0 +1,46 @@
+#iter = 0 | obj = INFEASIBLE(955/1000) | time = 0.2615s | op = Partial Initialization
+#iter = 128 | obj = 58247 | completion = 82684 | time = 0.2730s | op = Related Removal + Three Regret Insertion + VND
+#iter = 130 | obj = 58226 | completion = 82684 | time = 0.2737s | op = Related Removal + Three Regret Insertion + VND
+#iter = 135 | obj = 58199 | completion = 82684 | time = 0.2750s | op = Related Removal + Greedy Insertion + VND
+#iter = 138 | obj = 58150 | completion = 82684 | time = 0.2759s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 172 | obj = 58117 | completion = 82684 | time = 0.2838s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 173 | obj = 58087 | completion = 82684 | time = 0.2848s | op = Related Removal + Two Regret Insertion + VND
+#iter = 179 | obj = 58082 | completion = 82684 | time = 0.2859s | op = Random Removal + Greedy Insertion + VND
+#iter = 231 | obj = 58065 | completion = 82684 | time = 0.2984s | op = Random Removal + Two Regret Insertion + VND
+#iter = 300 | obj = 58039 | completion = 82684 | time = 0.3145s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 313 | obj = 58037 | completion = 82684 | time = 0.3169s | op = Segment Removal + Greedy Insertion + VND
+#iter = 329 | obj = 57943 | completion = 82684 | time = 0.3213s | op = Related Removal + Greedy Insertion + VND
+#iter = 340 | obj = 57928 | completion = 82684 | time = 0.3244s | op = Random Removal + Greedy Insertion + VND
+#iter = 345 | obj = 57886 | completion = 82684 | time = 0.3257s | op = Related Removal + Two Regret Insertion + VND
+#iter = 360 | obj = 57872 | completion = 82684 | time = 0.3286s | op = Random Removal + Greedy Insertion + VND
+#iter = 364 | obj = 57867 | completion = 82684 | time = 0.3298s | op = Random Removal + Two Regret Insertion + VND
+#iter = 386 | obj = 57865 | completion = 82684 | time = 0.3338s | op = Random Removal + Three Regret Insertion + VND
+#iter = 1246 | obj = 57801 | completion = 82684 | time = 0.5180s | op = Random Removal + Two Regret Insertion + VND
+#iter = 1262 | obj = 57789 | completion = 82684 | time = 0.5228s | op = Random Removal + Three Regret Insertion + VND
+#iter = 3810 | obj = 57784 | completion = 82684 | time = 1.0641s | op = Random Removal + Three Regret Insertion + VND
+#iter = 3824 | obj = 57779 | completion = 82684 | time = 1.0662s | op = Related Removal + Three Regret Insertion + VND
+#iter = 3853 | obj = 57775 | completion = 82684 | time = 1.0708s | op = Random Removal + Two Regret Insertion + VND
+#iter = 3870 | obj = 57772 | completion = 82684 | time = 1.0730s | op = Related Removal + Greedy Insertion + VND
+#iter = 4019 | obj = 57756 | completion = 82684 | time = 1.1013s | op = Related Removal + Two Regret Insertion + VND
+#iter = 20920 | obj = 57751 | completion = 82684 | time = 4.6728s | op = Related Removal + Two Regret Insertion + VND
+#iter = 25723 | obj = 57750 | completion = 82684 | time = 5.6864s | op = Segment Removal + Two Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 139141 | Total Time = 30.0004s
+Restarts = 114 (ElitePool 30% = 0, Diversified 70% = 114) | ElitePool Size = 0/20
+Raw Initial Objective = NOT_FEASIBLE | Final Best Objective = 57750 | Time To Best (TTB) = 5.6864s (iter 25723)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           63438       10          96020.00      1.5861      
+Segment Removal          28807       5           19935.00      0.6315      
+Related Removal          46896       10          52707.00      1.1248      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         40385       7           42193.00      1.1249      
+Two Regret Insertion     50039       11          64979.00      1.2714      
+Three Regret Insertion   48717       7           61490.00      1.3141      
+=============================================================

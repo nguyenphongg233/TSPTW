@@ -1,0 +1,40 @@
+#iter = 0 | obj = 17093 | raw_init = 18624 | completion = 21733 | time = 0.1047s | op = Initial Heuristic + VND
+#iter = 1 | obj = 16896 | completion = 21733 | time = 0.1050s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 35 | obj = 16884 | completion = 21733 | time = 0.1077s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 52 | obj = 16835 | completion = 21733 | time = 0.1088s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 57 | obj = 16801 | completion = 21733 | time = 0.1091s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 62 | obj = 16773 | completion = 21733 | time = 0.1096s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 70 | obj = 16762 | completion = 21733 | time = 0.1107s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 75 | obj = 16746 | completion = 21733 | time = 0.1115s | op = Related Removal + Three Regret Insertion + VND
+#iter = 121 | obj = 16738 | completion = 21733 | time = 0.1155s | op = Related Removal + Three Regret Insertion + VND
+#iter = 140 | obj = 16726 | completion = 21733 | time = 0.1175s | op = Random Removal + Greedy Insertion + VND
+#iter = 385 | obj = 16714 | completion = 21733 | time = 0.1352s | op = Random Removal + Three Regret Insertion + VND
+#iter = 1020 | obj = 16703 | completion = 21733 | time = 0.1871s | op = Segment Removal + Three Regret Insertion + VND
+#iter = 1365 | obj = 16701 | completion = 21733 | time = 0.2153s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 1750 | obj = 16686 | completion = 21733 | time = 0.2480s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 1995 | obj = 16676 | completion = 21733 | time = 0.2684s | op = Related Removal + Three Regret Insertion + VND
+#iter = 2524 | obj = 16672 | completion = 21733 | time = 0.3115s | op = Elite Edge Removal + Greedy Insertion + VND
+#iter = 2732 | obj = 16671 | completion = 21733 | time = 0.3274s | op = Segment Removal + Two Regret Insertion + VND
+#iter = 3255 | obj = 16667 | completion = 21733 | time = 0.3655s | op = Elite Edge Removal + Three Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 814381 | Total Time = 60.0001s
+Restarts = 271 (ElitePool 30% = 19, Diversified 70% = 252) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [16667, 16667, 16667, 16667, 16667, 16667, 16667, 16667, 16667, 16667, 16667, 16667, 16667, 16667, 16667, 16667, 16667, 16667, 16667, 16667]
+Raw Initial Objective = 18624 | Final Best Objective = 16667 | Time To Best (TTB) = 0.3655s (iter 3255)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           200220      2           211823.00     1.0083      
+Segment Removal          86092       3           40517.00      0.3956      
+Related Removal          190228      3           192377.00     0.9661      
+Elite Edge Removal       337664      9           599235.00     1.6931      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         201328      4           186799.00     0.8502      
+Two Regret Insertion     302805      4           418215.00     1.4296      
+Three Regret Insertion   310071      9           438938.00     1.2598      
+=============================================================

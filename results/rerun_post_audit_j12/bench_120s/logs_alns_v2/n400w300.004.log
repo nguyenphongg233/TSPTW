@@ -1,0 +1,35 @@
+#iter = 0 | obj = 17419 | raw_init = 18865 | completion = 22902 | time = 0.0567s | op = Initial Heuristic + VND
+#iter = 7 | obj = 17309 | completion = 22902 | time = 0.0574s | op = Random Removal + Greedy Insertion + VND
+#iter = 15 | obj = 17252 | completion = 22902 | time = 0.0583s | op = Related Removal + Greedy Insertion + VND
+#iter = 22 | obj = 17236 | completion = 22902 | time = 0.0588s | op = Related Removal + Two Regret Insertion + VND
+#iter = 35 | obj = 17228 | completion = 22902 | time = 0.0600s | op = Related Removal + Two Regret Insertion + VND
+#iter = 70 | obj = 17217 | completion = 22902 | time = 0.0630s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 110 | obj = 17213 | completion = 22902 | time = 0.0670s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 150 | obj = 17179 | completion = 22902 | time = 0.0703s | op = Random Removal + Two Regret Insertion + VND
+#iter = 377 | obj = 17161 | completion = 22902 | time = 0.0903s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 385 | obj = 17153 | completion = 22902 | time = 0.0911s | op = Elite Edge Removal + Two Regret Insertion + VND
+#iter = 555 | obj = 17134 | completion = 22902 | time = 0.1056s | op = Random Removal + Three Regret Insertion + VND
+#iter = 599 | obj = 17131 | completion = 22902 | time = 0.1098s | op = Elite Edge Removal + Three Regret Insertion + VND
+#iter = 906 | obj = 17083 | completion = 22902 | time = 0.1402s | op = Elite Edge Removal + Three Regret Insertion + VND
+
+==================== OPERATOR STATISTICS ====================
+Total Iterations = 1549385 | Total Time = 120.0001s
+Restarts = 517 (ElitePool 30% = 56, Diversified 70% = 461) | ElitePool Size = 20/20
+ElitePool Costs (desc) = [17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083, 17083]
+Raw Initial Objective = 18865 | Final Best Objective = 17083 | Time To Best (TTB) = 0.1402s (iter 906)
+
+[Destroy Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Random Removal           388759      3           433341.00     1.1376      
+Segment Removal          191422      0           107364.00     0.7541      
+Related Removal          376032      3           406233.00     0.9652      
+Elite Edge Removal       592844      6           997217.00     1.6733      
+
+[Repair Operators]
+Name                     Uses        BestFound   TotalScore    FinalWeight 
+---------------------------------------------------------------------------
+Greedy Insertion         431550      2           447888.00     0.8755      
+Two Regret Insertion     556003      6           740998.00     1.3735      
+Three Regret Insertion   561504      4           755269.00     1.4677      
+=============================================================

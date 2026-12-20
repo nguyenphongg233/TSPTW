@@ -4,12 +4,7 @@
 
 Bài toán Người giao hàng có khung thời gian (\textit{Traveling Salesman Problem with Time Windows -- TSPTW}) yêu cầu tìm một hoán vị đi qua tất cả khách hàng đúng một lần sao cho việc phục vụ tại mỗi điểm dừng $u$ thỏa mãn ràng buộc khung thời gian $[e_u, l_u]$ (với $l_u$ là hạn hoàn thành phục vụ trong mô hình lõi ở mục~\ref{sec:formulation}) và tổng chi phí di chuyển đạt giá trị nhỏ nhất. Ngay cả bài toán quyết định sự tồn tại của một tuyến khả thi đã thuộc lớp $\mathcal{NP}$-đầy đủ \cite{savelsbergh1985}.
 
-Trong Project 1, trọng tâm chính (80\%) là thiết kế bộ giải C++20 đơn luồng \textbf{\texttt{ALNS-4VND-EP}} (\textit{Adaptive Large Neighborhood Search -- 4-Neighborhood Variable Neighborhood Descent -- ElitePool}) cho bài toán Open-TSPTW với ma trận di chuyển đối xứng hoặc bất đối xứng (quy mô tới $N \le 1{,}000$), đồng thời hỗ trợ các trường hợp Closed-TSPTW thông qua phép quy đổi sang mô hình tuyến mở. Phần bổ trợ (20\%) là nền tảng trực quan hóa \texttt{TSPTW Studio}. Các kỹ thuật sử dụng trong dự án được phân làm ba nhóm:
-\begin{itemize}
-    \item \textbf{Kế thừa từ tài liệu:} Khung \textit{ALNS} \cite{ropke2006}, khung VNS/VND \cite{mladenovic1997}, hậu tố Savelsbergh \cite{savelsbergh1985}, thu hẹp khung kiểu Dumas \cite{dumas1995} (mở rộng điều kiện tuyến mở cho $l_u$) và phép tóm tắt đoạn kết hợp kiểu Time-Warp của Vidal et al. \cite{vidal2013} (\texttt{DirMonoid}/\texttt{BiSegment}).
-    \item \textbf{Cải tiến thuật toán:} Candidate list tách hai chiều, \texttt{candidate-restricted 4-VND}, phục hồi \texttt{Localized Ejection} và lai ghép \texttt{TW-PX} dùng Pareto DP với beam width $B = 12$.
-    \item \textbf{Tối ưu triển khai:} \textit{Waiting-Barrier Top-3 Cache} (chính xác khi $m \le 1{,}600$) và nền tảng web \texttt{TSPTW Studio}.
-\end{itemize}
+Trong Project 1, trọng tâm chính (80\%) là thiết kế bộ giải C++20 đơn luồng \textbf{\texttt{ALNS-4VND-EP}} (\textit{Adaptive Large Neighborhood Search -- 4-Neighborhood Variable Neighborhood Descent -- ElitePool}) cho bài toán Open-TSPTW với ma trận di chuyển đối xứng hoặc bất đối xứng (quy mô tới $N \le 1{,}000$), đồng thời hỗ trợ các trường hợp Closed-TSPTW thông qua phép quy đổi sang mô hình tuyến mở. Phần bổ trợ (20\%) là nền tảng trực quan hóa \texttt{TSPTW Studio}. Sự phân tách giữa các cơ chế kế thừa, cải tiến thuật toán và tối ưu triển khai được trình bày xuyên suốt Chương~2 (tổng quan ở Hình~\ref{fig:alns_flowchart}).
 
 \subsection{Tổng quan các hướng tiếp cận TSPTW và bảng ký hiệu}
 
@@ -85,6 +80,7 @@ Các bộ chuẩn quốc tế phát biểu cho bài toán tuyến đóng (\texti
 \end{equation}
 
 \begin{proposition}[Tương đương giữa Closed-TSPTW và Open-TSPTW qua dummy sink]
+\label{prop:closed_to_open}
 Với bài toán Closed-TSPTW kích thước $n_{\text{orig}} \ge 1$ thỏa $e_0 = 0$, $t_{uv} \ge 0$, $s_u \ge 0$, hằng số $M = \max_{0 \le i \le n_{\text{orig}}} l_i + 10^6$, điều kiện lưu trữ đầu vào 32-bit (\texttt{int} trong \texttt{Problem::loadFromStream}, \texttt{src/problem.cpp}):
 \[
     \max\!\left(M, \max_{u} l_u, \max_{u,v} t_{uv}\right) < 2^{31},
@@ -93,18 +89,6 @@ và điều kiện không tràn số nguyên 64-bit có dấu khi tích lũy th�
 \begin{equation}
     (N + 1)\,\max\!\left(M, \max_{u,v} t_{uv}\right) + \sum_{u=1}^{N} s_u + \max_{0 \le i \le n_{\text{orig}}} l_i < 2^{63},
 \end{equation}
-với $N = n_{\text{orig}} + 1$, phép quy đổi sang lõi \texttt{open\_travel\_v2} bằng đỉnh $\text{sink}$ tạo ra một song ánh giữa hai tập nghiệm khả thi và bảo toàn chính xác hàm mục tiêu $\mathrm{travelCost}$.
+với $N = n_{\text{orig}} + 1$, phép quy đổi sang lõi \texttt{open\_travel\_v2} bằng đỉnh $\text{sink}$ tạo ra một song ánh giữa hai tập nghiệm khả thi và bảo toàn chính xác hàm mục tiêu $\mathrm{travelCost}$. (Chứng minh chi tiết xem Phụ lục~\ref{app:proofs}.)
 \end{proposition}
-\begin{proof}
-Ký hiệu $\mathcal{I}_c$ là bài toán Closed-TSPTW trên $n_{\text{orig}}$ khách hàng và $\mathcal{I}_o$ là bài toán \texttt{open\_travel\_v2} tương ứng trên $N = n_{\text{orig}} + 1$ nút với $z = \text{sink}$.
-\begin{enumerate}
-    \item \textbf{Đỉnh $z$ bắt buộc đứng cuối mọi tuyến mở khả thi:} Xét một hoán vị $\pi$ trên $\{1, \dots, n_{\text{orig}}, z\}$ khả thi trong $\mathcal{I}_o$. Nếu $\pi_1 = z$ thì $A_1 = F_0 + t_{0,z} = M > l_0 = l_z$, suy ra $F_1 \ge B_1 \ge A_1 > l_z$ (vi phạm). Nếu $\pi_k = z$ với $1 < k < N$ thì nút kế tiếp $v = \pi_{k+1} \in \{1, \dots, n_{\text{orig}}\}$ có $A_{k+1} = F_k + t_{z,v} = F_k + M \ge M > l_v$, suy ra $F_{k+1} > l_v$ (vi phạm). Do đó mọi nghiệm khả thi trong $\mathcal{I}_o$ phải có $\pi_N = z$ (và $\pi_{N-1} \in \{1, \dots, n_{\text{orig}}\}$ do $N \ge 2$).
-    \item \textbf{Tương đương tính khả thi theo cả hai chiều:} Xét ánh xạ $\Phi(\sigma) = (\sigma, z)$ với $\sigma = (\sigma_1, \dots, \sigma_{n_{\text{orig}}})$ là hoán vị khách hàng của $\mathcal{I}_c$. Với $k \in \{1, \dots, n_{\text{orig}}\}$, các đại lượng $(A_k, B_k, F_k)$ và ràng buộc $F_k \le l_{\sigma_k}$ hoàn toàn trùng khớp giữa $\sigma$ trong $\mathcal{I}_c$ và $(\sigma, z)$ trong $\mathcal{I}_o$. Tại bước cuối $k = N$, do $e_z = e_0 = 0$, $s_z = 0$ và $A_N = F_{n_{\text{orig}}} + t_{\sigma_{n_{\text{orig}}}, z} = F_{n_{\text{orig}}} + t_{\sigma_{n_{\text{orig}}}, 0} \ge 0$, ta có $B_N = \max(A_N, 0) = A_N = F_N$. Vì vậy điều kiện $F_N \le l_z = l_0$ tương đương hai chiều với ràng buộc quay về depot trước hạn $l_0$ của $\mathcal{I}_c$. (Chú ý giả thiết $e_0 = 0$ là cần thiết: nếu $e_0 > 0$, bài toán đóng cho phép xuất phát muộn hơn $0$ còn lõi mở cố định $F_0 = 0$.)
-    \item \textbf{Bảo toàn chính xác hàm mục tiêu:} Do $t_{\sigma_{n_{\text{orig}}}, z} = t_{\sigma_{n_{\text{orig}}}, 0}$, chi phí tuyến mở là
-    \[
-        \mathrm{travelCost}_o(\sigma, z) = \sum_{k=1}^{n_{\text{orig}}} t_{\sigma_{k-1}, \sigma_k} + t_{\sigma_{n_{\text{orig}}}, z} = \sum_{k=1}^{n_{\text{orig}}} t_{\sigma_{k-1}, \sigma_k} + t_{\sigma_{n_{\text{orig}}}, 0} = \mathrm{travelCost}_c(\sigma).
-    \]
-    \item \textbf{Song ánh:} Ánh xạ $\Phi$ là song ánh từ tập hoán vị trên $\{1, \dots, n_{\text{orig}}\}$ lên tập hoán vị trên $\{1, \dots, n_{\text{orig}}, z\}$ có $z$ ở vị trí cuối. Kết hợp (1) và (2), $\Phi$ là song ánh giữa hai tập nghiệm khả thi, đồng thời bảo toàn mục tiêu theo (3).
-\end{enumerate}
-\end{proof}
 Chú ý rằng cung $t_{\text{sink}, 0} = 0$ không bao giờ được sử dụng trong tuyến mở (vì depot $0$ không xuất hiện sau đỉnh $\text{sink}$). Ở pha tiền xử lý đồ thị, đỉnh $\text{sink}$ vẫn tham gia tập ứng viên nếu không bị loại bởi bộ lọc tương thích thời gian. Chế độ \textbf{Pure TSP} được biểu diễn bằng $s_u = 0, e_u = 0, l_u = 10^9$ (thỏa điều kiện lưu trữ 32-bit \texttt{int} do $10^9 < 2^{31}$, và tích lũy thời gian/chi phí bằng \texttt{int64\_t} trong lõi tính toán). Tệp đầu vào \texttt{.inp} ghi $N$, tiếp theo là $N$ dòng $e_i \; l_i \; s_i$ và ma trận $(N+1)\times(N+1)$; tệp \texttt{.out} ghi $N$ ở dòng 1 và hoán vị $\pi$ ở dòng 2.

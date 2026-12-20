@@ -1,38 +1,94 @@
 \section{Thiết kế kỹ thuật thuật toán \texttt{ALNS-4VND-EP}}
 
-Thuật toán \textbf{\texttt{ALNS-4VND-EP}} được cài đặt bằng C++20 đơn luồng với cờ \texttt{-O3}. Bảng~\ref{tab:contributions} phân tách rõ các cơ chế kế thừa, cải tiến thuật toán và tối ưu triển khai dựa trên mã nguồn tại \texttt{src/spatio\_temporal\_graph.cpp}, \texttt{src/heuristic.cpp}, \texttt{src/alns.cpp} và \texttt{src/local\_search.cpp}.
+Thuật toán \textbf{\texttt{ALNS-4VND-EP}} được cài đặt bằng C++20 đơn luồng với cờ \texttt{-O3}. Khác với cách trình bày dồn công thức chứng minh vào luồng đọc, chương này tổ chức theo đúng thứ tự thực thi của bộ giải từ tổng quan kiến trúc đến từng toán tử cụ thể; toàn bộ chứng minh đầy đủ của các bổ đề được đặt tại Phụ lục~\ref{app:proofs}.
 
-\begin{table}[htbp]
+\subsection{Kiến trúc tổng thể thuật toán \texttt{ALNS-4VND-EP}}
+
+Bộ giải vận hành theo kiến trúc \textbf{hai pha} nhằm tách biệt mục tiêu \emph{tìm nghiệm khả thi} (Pha 1) và \emph{tối ưu chi phí di chuyển} (Pha 2), minh họa tổng thể ở Hình~\ref{fig:alns_flowchart}. Sau khi tiền xử lý đồ thị và khởi tạo đa điểm, nếu lời giải ban đầu còn bỏ sót khách hàng ($U \ne \emptyset$), thuật toán vào Pha 1 để lấp đầy tuyến; ngay khi đạt nghiệm khả thi toàn phần đầu tiên, thuật toán chạy \texttt{4-VND}, khởi tạo \texttt{ElitePool} và chuyển hẳn sang Pha 2 cho tới khi hết $T_{\text{limit}}$.
+
+\begin{figure}[htbp]
 \centering
-\caption{Phân loại đóng góp và vai trò của các cơ chế cốt lõi trong \texttt{ALNS-4VND-EP}}
-\label{tab:contributions}
-\scriptsize
-\begin{tabularx}{\textwidth}{@{}p{3.6cm} p{2.9cm} X@{}}
-\toprule
-\rowcolor{tablehead}
-\textbf{Cơ chế} & \textbf{Phân loại} & \textbf{Mục đích thiết kế} \\
-\midrule
-\texttt{Multi-start Init} & Kế thừa + cải biến & Kết hợp \textit{Lookahead} (theo \texttt{urgentOrder\_}) và Greedy ngẫu nhiên để tạo tuyến nền sớm. \\
-\texttt{Localized Ejection} & Cải tiến thuật toán & Tháo cục bộ 6 đến 23 nút quanh trung điểm nút thiếu nhằm phục hồi khả thi ở Pha 1. \\
-\texttt{Candidate-restricted 4-VND} & Kế thừa + cải tiến & Quét đầy đủ khi $N \le 350$; lọc $K=48$ candidate có hướng khi $N > 350$ kèm DLB. \\
-\texttt{ElitePool \& EliteEdgeRemoval} & Kế thừa + cải biến & Lưu $20$ nghiệm phân biệt theo Zobrist hash; dẫn hướng tháo các cung sai khác nghiệm trong \texttt{ElitePool}. \\
-\texttt{TW-PX} ($B=12$) & Cải tiến thuật toán & Cắt phân hoạch bằng tiền tố XOR-hash và ghép đoạn qua Pareto DP (beam width $B=12$) trên \texttt{BiSegment}. \\
-\texttt{Waiting-Barrier Top-3 Cache} & Tối ưu triển khai & Tái sử dụng vị trí chèn Top-3 chính xác ngoài đoạn biến động khi $m \le 1{,}600$; \textit{sparse probing} khi $m > 1{,}600$. \\
-\bottomrule
-\end{tabularx}
-\end{table}
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={
+        draw=soictblue!80, fill=accentbg, rounded corners=3.5pt,
+        minimum height=1.25cm, text width=3.65cm, align=center, font=\footnotesize, inner sep=4.5pt
+    },
+    phasebox/.style={
+        draw=emerald!75!black, fill=emerald!7, rounded corners=3.5pt,
+        minimum height=1.55cm, text width=3.9cm, align=center, font=\footnotesize, inner sep=4.5pt
+    },
+    warnbox/.style={
+        draw=hustred!75, fill=hustred!7, rounded corners=3.5pt,
+        minimum height=1.55cm, text width=3.65cm, align=center, font=\footnotesize, inner sep=4.5pt
+    },
+    dec/.style={
+        diamond, draw=soictblue!85, fill=soictblue!8, aspect=2.0,
+        align=center, font=\footnotesize, inner sep=2.5pt
+    },
+    stag/.style={
+        draw=mutedink!85, dashed, fill=tablehead, rounded corners=3.5pt,
+        minimum height=1.55cm, text width=3.55cm, align=center, font=\footnotesize, inner sep=4.5pt
+    },
+    outbox/.style={
+        draw=soictblue!85, fill=soictblue!12, rounded corners=3.5pt,
+        minimum height=0.88cm, text width=3.65cm, align=center, font=\footnotesize, inner sep=4pt
+    },
+    arrow/.style={-{Stealth[length=5pt]}, thick, soictblue!85},
+    greenarrow/.style={-{Stealth[length=5pt]}, thick, emerald!75!black},
+    redarrow/.style={-{Stealth[length=5pt]}, thick, hustred!80},
+    grayarrow/.style={-{Stealth[length=4.8pt]}, thick, mutedink!80, dashed},
+    lbl/.style={font=\scriptsize, fill=white, inner sep=1.5pt}
+]
 
-\subsection{Biểu diễn dữ liệu và tiền xử lý đồ thị (\texttt{SpatioTemporalGraph})}
+\node[box, fill=soictblue!10] (pre) at (0, 0) {\textbf{1. Tiền xử lý}\\ \texttt{SpatioTemporalGraph}\\ Dumas 3 lượt, Candidate list};
+\node[box, fill=soictblue!10] (init) at (5.1, 0) {\textbf{2. Multi-start Init}\\ Lookahead + Random Greedy\\ (tối đa $0.40\text{s}$)};
+\node[dec] (feas) at (10.1, 0) {Khả thi?\\($U = \emptyset$)};
 
-Ma trận chi phí $t_{u,v}$ được lưu phẳng thành mảng một chiều kích thước $(N+1)^2$ cho phép truy xuất $t_{u,v}$ theo chỉ số tuyến tính trong $O(1)$. Khi $t_{u,v} \ge 0$ và $s_u \ge 0$, lớp \texttt{SpatioTemporalGraph} tiền xử lý đồ thị trong $O(N^2)$:
+\node[warnbox] (p1) at (0, -3.15) {\textbf{Pha 1: Phục hồi khả thi}\\ Chẵn: \texttt{Localized Ejection}\\ Lẻ: \texttt{Destroy} + \texttt{Repair}\\ Chấp nhận $(|U'|, \mathrm{cost})$ + SA};
+\node[phasebox] (sel) at (5.1, -3.15) {\textbf{Pha 2: Biến đổi ALNS}\\ \textit{Roulette Wheel} chọn $(op_D, op_R)$\\ \texttt{Destroy} (4) $\to$ \texttt{Repair} (3)\\ + \texttt{Top-3 Cache} ($m \le 1{,}600$)};
+\node[stag] (stag) at (10.2, -3.15) {\textbf{Nhánh Stagnation}\\ Reset $T$, thử \texttt{TW-PX}\\ Nếu không cải thiện:\\ 30\% \texttt{Elite Restart}\\ 70\% \texttt{Perturbation Kick}};
+
+\node[phasebox] (acc) at (0, -7.05) {\textbf{Cập nhật \& Điều khiển}\\ Lưu \texttt{ElitePool} (20, Zobrist)\\ Cập nhật $\pi^*$ \& SA $\exp(-\Delta/T)$\\ Mỗi 50 vòng: \texttt{updateWeights}};
+\node[phasebox] (vnd) at (5.1, -7.05) {\textbf{Tối ưu cục bộ \& Lai ghép}\\ \texttt{shouldPolish} $\to$ \texttt{4-VND} + DLB\\ Mỗi 35 vòng: \texttt{TW-PX} ($B=12$)\\ Hậu kiểm \texttt{evaluateSolution}};
+
+\node[outbox] (out) at (0, -9.55) {\textbf{Hết $T_{\text{limit}}$: Trả về $\pi^*$}\\ (hậu kiểm cận gốc $e_u, l_u, s_u$)};
+
+\draw[arrow] (pre) -- (init);
+\draw[arrow] (init) -- (feas);
+
+\draw[redarrow] (feas.south) -- (10.1, -1.25) -| node[lbl, pos=0.28] {Chưa ($U \ne \emptyset$)} (p1.north);
+\draw[greenarrow] (feas.south) -- (10.1, -1.65) -| node[lbl, pos=0.22] {Có} (sel.north);
+
+\draw[greenarrow] (p1.east) -- node[above, lbl] {$U' = \emptyset$} (sel.west);
+
+\draw[redarrow] (p1.west) -- (-2.55, -3.15) -- node[lbl, midway, rotate=90, above] {lặp Pha 1} (-2.55, -4.95) -| ([xshift=-0.95cm]p1.south);
+
+\draw[greenarrow] (sel.south) -- (vnd.north);
+\draw[greenarrow] (vnd.west) -- (acc.east);
+\draw[greenarrow] ([xshift=0.55cm]acc.north) -- (0.55, -5.05) -| node[lbl, pos=0.25] {vòng lặp tiếp} ([xshift=-0.85cm]sel.south);
+
+\draw[grayarrow] (sel.east) -- node[above, lbl] {trì trệ} (stag.west);
+\draw[grayarrow] (stag.south) |- (vnd.east);
+
+\draw[arrow] (acc.south) -- (out.north);
+\end{tikzpicture}%
+}
+\caption{Kiến trúc luồng xử lý hai pha của thuật toán \texttt{ALNS-4VND-EP} (\texttt{src/alns.cpp})}
+\label{fig:alns_flowchart}
+\end{figure}
+
+\subsection{Tiền xử lý đồ thị (\texttt{SpatioTemporalGraph})}
+
+Ma trận chi phí $t_{u,v}$ được lưu phẳng thành mảng một chiều kích thước $(N+1)^2$ để truy xuất trong $O(1)$. Khi $t_{u,v} \ge 0$ và $s_u \ge 0$, lớp \texttt{SpatioTemporalGraph} (\texttt{src/spatio\_temporal\_graph.cpp}) thực hiện hai bước tiền xử lý trong $O(N^2)$:
 
 \begin{enumerate}
-    \item \textbf{Ma trận tương thích và 3 lượt thu hẹp khung kiểu Dumas:} Đặt $\mathrm{leave}_0 = 0$ và $\mathrm{leave}_u = e_u + s_u$ ($u \in V_c$). Cung $(u, v)$ khả thi (\texttt{compatible(u, v) = 1}, với $u \in \{0,\dots,N\}$, $v \in V_c$, $u \ne v$) khi $\max(\mathrm{leave}_u + t_{uv}, \, e_v) + s_v \le l_v$. Định nghĩa tường minh hai tập kề tương thích (\texttt{src/spatio\_temporal\_graph.cpp}, trong đó $\mathrm{Pred}(v)$ bao gồm cả depot $0$):
+    \item \textbf{Ma trận tương thích và 3 lượt thu hẹp khung thời gian kiểu Dumas:} Đặt $\mathrm{leave}_0 = 0$ và $\mathrm{leave}_u = e_u + s_u$ ($u \in V_c$). Cung $(u, v)$ được coi là tương thích (\texttt{compatible(u, v) = 1}, với $u \in \{0,\dots,N\}$, $v \in V_c$, $u \ne v$) khi $\max(\mathrm{leave}_u + t_{uv}, \, e_v) + s_v \le l_v$. Gọi $\mathrm{Pred}(v)$ là tập các nút $u \in \{0,\dots,N\}\setminus\{v\}$ có thể đi trực tiếp tới $v$ (bao gồm cả depot $0$), và $\mathrm{Succ}(u)$ là tập các nút $q \in V_c\setminus\{u\}$ có thể đi trực tiếp sau $u$:
     \begin{align*}
         \mathrm{Pred}(v) &= \{u \in \{0, \dots, N\} \setminus \{v\} : \mathrm{compatible}(u, v) = 1\}, \\
         \mathrm{Succ}(u) &= \{q \in V_c \setminus \{u\} : \mathrm{compatible}(u, q) = 1\}.
     \end{align*}
-    Bộ giải chạy tối đa 3 lượt thu hẹp \emph{một lần duy nhất trong pha tiền xử lý} (không chạy lại trong vòng lặp ALNS; kế thừa cơ chế từ Dumas et al. \cite{dumas1995} và mở rộng điều kiện nút không thể đứng cuối cho tuyến mở):
+    Thuật toán chạy tối đa 3 lượt thu hẹp \emph{một lần duy nhất ở pha tiền xử lý} (không chạy lại trong vòng lặp ALNS; kế thừa Dumas et al.~\cite{dumas1995} và mở rộng điều kiện tuyến mở cho $l_u$):
     \begin{equation}
     \label{eq:dumas}
     \begin{aligned}
@@ -40,154 +96,124 @@ Ma trận chi phí $t_{u,v}$ được lưu phẳng thành mảng một chiều k
         l_u &\leftarrow \min\left(l_u, \; \max_{q \in \mathrm{Succ}(u)} (l_q - s_q - t_{uq})\right) \quad \text{khi } \exists w \in V_c \setminus \{u\} : e_w + s_w > l_u - s_u,
     \end{aligned}
     \end{equation}
-    chỉ cập nhật khi $\mathrm{Pred}(v)$ (hoặc $\mathrm{Succ}(u)$) khác rỗng và cận mới không phá vỡ tính khả thi nội tại $e_i + s_i \le l_i$. Điều kiện $\exists w \in V_c \setminus \{u\} : e_w + s_w > l_u - s_u$ được kiểm tra trong $O(1)$ mỗi nút nhờ tính trước hai giá trị lớn nhất của $e_w + s_w$ (\texttt{max1MinFin}, \texttt{max2MinFin} trong \texttt{src/spatio\_temporal\_graph.cpp}): nếu nút đạt cực đại khác $u$ thì so với \texttt{max1MinFin}, ngược lại so với \texttt{max2MinFin}.
+    chỉ cập nhật khi $\mathrm{Pred}(v)$ (hoặc $\mathrm{Succ}(u)$) khác rỗng và cận mới vẫn thỏa $e_i + s_i \le l_i$. Về trực giác, điều kiện $\exists w \ne u : e_w + s_w > l_u - s_u$ bảo đảm \emph{$u$ không thể đứng cuối bất kỳ tuyến khả thi nào} (vì rời $w$ sớm nhất đã muộn hơn giờ bắt đầu muộn nhất của $u$), nên việc hạ $l_u$ theo $\max_{q \in \mathrm{Succ}(u)}$ hoàn toàn an toàn. Điều kiện này kiểm tra trong $O(1)$ mỗi nút nhờ lưu trước hai giá trị lớn nhất của $e_w + s_w$ (\texttt{max1MinFin}, \texttt{max2MinFin}).
 
-    \begin{lemma}[Bảo toàn tập nghiệm khả thi qua thu hẹp khung kiểu Dumas cho tuyến mở]
-    Với $t_{ij} \ge 0$, $s_i \ge 0$, mọi dãy cập nhật (tuần tự hoặc đồng thời) theo công thức~\eqref{eq:dumas} kết hợp loại cung không tương thích đều bảo toàn chính xác tập lộ trình khả thi $\mathcal{F}(P)$ lẫn thời điểm phục vụ $(B_k, F_k)$ của mọi lộ trình khả thi.
+    \begin{lemma}[Bảo toàn tập nghiệm khả thi qua thu hẹp khung kiểu Dumas]
+    \label{lem:dumas}
+    Với $t_{ij} \ge 0$, $s_i \ge 0$, mọi dãy cập nhật theo công thức~\eqref{eq:dumas} kết hợp loại cung không tương thích đều bảo toàn chính xác tập lộ trình khả thi $\mathcal{F}(P)$ lẫn thời điểm phục vụ $(B_k, F_k)$. (Chứng minh chi tiết xem Phụ lục~\ref{app:proofs}.)
     \end{lemma}
-    \begin{proof}
-    Ta chứng minh bằng quy nạp theo từng phép cập nhật với bất biến ``mọi lộ trình khả thi $\pi \in \mathcal{F}(P)$ vẫn khả thi theo cận hiện tại và giữ nguyên $(B_k, F_k)$''.
-    \begin{itemize}
-        \item \emph{Loại cung:} Nếu $\max(e_u + s_u + t_{uv}, e_v) + s_v > l_v$, thì do $F_u \ge e_u + s_u$ trên mọi tuyến khả thi, hai nút $u, v$ không thể đứng liên tiếp trong bất kỳ $\pi \in \mathcal{F}(P)$ nào.
-        \item \emph{Nâng $e_v$:} Với mọi $\pi \in \mathcal{F}(P)$, nút tiền nhiệm $u$ của $v$ (kể cả depot $0$ với $\mathrm{leave}_0 = 0$) nằm trong $\mathrm{Pred}(v)$ theo giả thiết quy nạp. Do đó $A_v = F_u + t_{uv} \ge \mathrm{leave}_u + t_{uv} \ge \min_{u' \in \mathrm{Pred}(v)}(\mathrm{leave}_{u'} + t_{u'v}) =: e_v^{\text{new}}$. Vì $e_v^{\text{new}} \le A_v$, ta có
-        \[\max(A_v, e_v') = \max\bigl(A_v, \max(e_v, e_v^{\text{new}})\bigr) = \max\bigl(\max(A_v, e_v^{\text{new}}), e_v\bigr) = \max(A_v, e_v),\]
-        nên $(B_v, F_v)$ và tính khả thi giữ nguyên bất kể $A_v < e_v$ hay $A_v \ge e_v$.
-        \item \emph{Hạ $l_u$:} Giả sử tồn tại $w \in V_c \setminus \{u\}$ thỏa $e_w + s_w > l_u - s_u$. Nếu $u$ đứng cuối một tuyến khả thi $\pi$, thì $w$ phải đứng trước $u$; do $t_{ij} \ge 0$ và $s_i \ge 0$, thời điểm hoàn thành không giảm dọc tuyến nên $e_w + s_w \le F_w \le A_u \le B_u \le l_u - s_u$, mâu thuẫn. Do đó $u$ chắc chắn có nút kế tiếp $q \in \mathrm{Succ}(u)$, suy ra $F_u + t_{uq} = A_q \le B_q \le l_q - s_q$, tức $F_u \le \max_{q' \in \mathrm{Succ}(u)}(l_{q'} - s_{q'} - t_{uq'})$. Vậy việc hạ $l_u$ không loại bỏ $\pi$ nào trong $\mathcal{F}(P)$.
-    \end{itemize}
-    Bất biến được bảo toàn sau mỗi lượt lặp (thứ tự tuần tự hay đồng thời không ảnh hưởng tính đúng). Ngoài ra, mọi bước hậu kiểm nghiệm cuối (\texttt{evaluateSolution} trong \texttt{src/evaluator.cpp}) và trình chấm chuẩn luôn kiểm tra trên cận $(e_u, l_u, s_u)$ \textbf{gốc}, tránh tự che giấu lỗi.
-    \end{proof}
-    Sau mỗi lượt lặp, \texttt{compatible} được lọc bổ sung các cung vi phạm. Khi $\mathrm{Pred}(v) = \emptyset$, bài toán thực chất vô nghiệm; việc bỏ qua cập nhật giữ an toàn nhưng không kết thúc sớm.
-    \item \textbf{Danh sách ứng viên có hướng (\texttt{outCandidates} / \texttt{inCandidates}):} Với \texttt{candidateListSize = 24}, lớp \texttt{ALNS} đặt kích thước danh sách ứng viên $K = \max(36, 2 \cdot 24) = 48$. Mỗi đỉnh giữ tối đa $\lfloor 0.75\,K \rfloor$ đỉnh gần nhất theo $t_{uv}$, phần còn lại lấy theo điểm không--thời gian:
+    Sau mỗi lượt lặp, \texttt{compatible} được lọc lại. Nếu $\mathrm{Pred}(v) = \emptyset$, bài toán thực chất vô nghiệm nhưng thuật toán giữ an toàn và không thoát sớm.
+
+    \item \textbf{Candidate list có hướng (\texttt{outCandidates} / \texttt{inCandidates}) và \texttt{urgentOrder\_}:} Do TSPTW có hướng theo thời gian và hỗ trợ ma trận bất đối xứng, mỗi đỉnh $u$ tách riêng danh sách $K = \max(36, 2 \cdot 24) = 48$ nút tương thích đi sau tốt nhất (\texttt{outCandidates(u)}) và đi trước tốt nhất (\texttt{inCandidates(u)}). Trong đó, $\lfloor 0.75\,K \rfloor = 36$ vị trí đầu ưu tiên khoảng cách $t_{uv}$ nhỏ nhất để giảm chi phí, $12$ vị trí còn lại bổ sung các nút khớp nhịp thời gian theo điểm (nhỏ hơn là tốt hơn):
     \begin{equation}
     \begin{aligned}
         \mathrm{score}_{\text{out}}(u, v) &= 4\,t_{uv} + \mathrm{minWait}_{uv} + \frac{\mathrm{slackGap}_{uv}}{8}, \\
         \mathrm{score}_{\text{in}}(u, v)  &= 4\,t_{uv} + \frac{\mathrm{slackGap}_{uv}}{8},
     \end{aligned}
     \end{equation}
-    với $\mathrm{minWait}_{uv} = \max(0, e_v - \mathrm{leave}_u - t_{uv})$ và $\mathrm{slackGap}_{uv} = \max(0, (l_v - s_v) - (\mathrm{leave}_u + t_{uv}))$. Mảng \texttt{urgentOrder\_} xếp khách hàng tăng dần theo $l_u - s_u$.
+    với $\mathrm{minWait}_{uv} = \max(0, e_v - \mathrm{leave}_u - t_{uv})$ và $\mathrm{slackGap}_{uv} = \max(0, (l_v - s_v) - (\mathrm{leave}_u + t_{uv}))$. Song song đó, mảng \texttt{urgentOrder\_} xếp khách hàng tăng dần theo hạn bắt đầu phục vụ muộn nhất $l_u - s_u$ để phục vụ pha khởi tạo.
 \end{enumerate}
 
 \subsection{Khởi tạo đa điểm và phục hồi khả thi Pha 1}
 
-Trong ngân sách $\tau_{\text{init}} = \mathrm{clamp}(0.15\,T_{\text{limit}}, \, 0.02\text{s}, \, 0.40\text{s})$ (\texttt{src/heuristic.cpp}), thuật toán kết hợp:
+Trong ngân sách $\tau_{\text{init}} = \mathrm{clamp}(0.15\,T_{\text{limit}}, \, 0.02\text{s}, \, 0.40\text{s})$ (\texttt{src/heuristic.cpp}), bộ giải kết hợp hai cách dựng tuyến nhằm vừa nhanh vừa ít bỏ sót khách hàng:
 \begin{itemize}
-    \item \textbf{Lookahead Nearest Feasible Neighbor:} Từ nút hiện tại $c$, ứng viên $u$ được coi là an toàn theo điều kiện cần từng cặp nếu sau khi phục vụ $u$, mỗi nút $v$ trong $L$ nút đầu của \texttt{urgentOrder\_} ($L=25$ khi $N \le 500$, $L=45$ khi $N > 500$; các nút có hạn bắt đầu sớm nhất) vẫn có thể hoàn thành nếu đi thẳng từ $u$ tới $v$ (không bảo đảm cả $L$ nút cùng khả thi đồng thời). Với $N > 600$, tập xét giới hạn trên \texttt{outCandidates(c)} cộng tối đa 128 nút đầu của \texttt{urgentOrder\_}. Điểm xếp hạng là $F_u + (B_u - A_u)$ (luân phiên cộng $\lfloor \mathrm{urgencySlack}_u / 8 \rfloor$ với $\mathrm{urgencySlack}_u = \max(0, l_u - F_u)$ ở seed lẻ khi $N > 500$).
-    \item \textbf{Multi-Start Randomized Greedy Insertion:} Chèn tuần tự theo nhiều thứ tự ưu tiên độ rộng khung và hạn chót có nhiễu ngẫu nhiên, giữ tuyến theo thứ tự từ điển (ít nút bỏ sót nhất, hòa thì chi phí nhỏ nhất).
+    \item \textbf{Lookahead Nearest Feasible Neighbor:} Từ nút hiện tại $c$, ứng viên kế tiếp $u$ được kiểm tra điều kiện cần từng cặp: nếu chọn $u$, mọi nút $v$ trong $L$ nút đầu của \texttt{urgentOrder\_} ($L=25$ khi $N \le 500$, $L=45$ khi $N > 500$) vẫn kịp hoàn thành nếu đi thẳng từ $u$ sang $v$. Cách này giúp tránh rẽ vào một khách xa làm lỡ nhóm khách có hạn chót sớm nhất (dù không bảo đảm cả $L$ nút cùng khả thi đồng thời). Với $N > 600$, tập xét thu hẹp vào \texttt{outCandidates(c)} cộng tối đa $128$ nút đầu của \texttt{urgentOrder\_}. Điểm xếp hạng là $F_u + (B_u - A_u)$, luân phiên cộng $\lfloor \max(0, l_u - F_u)/8 \rfloor$ ở các seed lẻ khi $N > 500$.
+    \item \textbf{Multi-Start Randomized Greedy Insertion:} Sắp thứ tự khách hàng theo nhiều tiêu chí (độ rộng khung, hạn chót $l_u$ có nhiễu ngẫu nhiên) rồi chèn tuần tự vào vị trí khả thi rẻ nhất; giữ nghiệm theo thứ tự từ điển (ít nút thiếu nhất, hòa thì chi phí thấp nhất).
 \end{itemize}
 
-Khi chưa đạt tuyến khả thi toàn phần (tập nút thiếu $U = \texttt{uninserted} \ne \emptyset$), vòng lặp ALNS ở \textbf{Pha 1} (\texttt{ALNS::solve}, \texttt{src/alns.cpp}) sử dụng cơ chế phục hồi sau:
+Nếu sau khởi tạo vẫn còn tập nút chưa chèn được $U = \texttt{uninserted} \ne \emptyset$, vòng lặp ALNS vào \textbf{Pha 1} (\texttt{ALNS::solve}, \texttt{src/alns.cpp}):
 \begin{itemize}
-    \item \textbf{Localized Ejection Repair (các vòng chẵn):} Chọn ngẫu nhiên một nút thiếu $u^* \in U$, dùng \texttt{lower\_bound} trên \texttt{finishTime} tại trung điểm $(e_{u^*} + l_{u^*})/2$ để xác định cửa sổ độ rộng $\max(28, q)$ (với $q \in [q_{\min}, q_{\max}]$ là số lượng phá hủy lấy mẫu ở vòng hiện tại, định nghĩa ở mục~2.3), tháo $k_{\text{ej}} \in [6, 23]$ nút có điểm cản $2\cdot\mathrm{detour} + \mathrm{rand}(0,49)$ cao nhất trong cửa sổ và chèn đồng thời $u^*$, các nút thiếu giao thời gian với cửa sổ (tối đa $k_{\text{ej}} + 20$) cùng $k_{\text{ej}}$ nút vừa tháo. Nếu số nút thiếu giảm nhưng chưa rỗng, bộ giải chạy thêm một lượt \texttt{repairOperators[0]} lên phần còn lại. Các vòng lẻ dùng cặp Destroy--Repair chuẩn.
-    \item \textbf{Quy tắc chấp nhận Pha 1 (không dùng hệ số phạt cố định):} Nghiệm ứng viên $(\pi', U')$ được đánh giá theo thứ tự từ điển $(|U'|, \mathrm{travelCost}(\pi'))$: (i) nếu $U' = \emptyset$, kiểm tra lại toàn phần qua \texttt{evaluateSolution}; nếu hợp lệ thì chạy \texttt{runVND}, chèn vào \texttt{ElitePool}, đặt lại $T \gets \max(5.0, 0.025\,\mathrm{cost}(\pi^*))$, thưởng $20$ và chuyển sang Pha 2; (ii) nếu $|U'| < |U|$ hoặc ($|U'| = |U|$ và $\mathrm{cost}(\pi') < \mathrm{cost}(\pi_{\text{cur}})$), chấp nhận ngay với thưởng $8$; (iii) nếu $|U'| = |U|$ và $\Delta = \mathrm{cost}(\pi') - \mathrm{cost}(\pi_{\text{cur}}) \ge 0$, chấp nhận theo SA với xác suất $\exp(-\Delta / \max(1.0, T))$ và thưởng $1$; (iv) nếu $|U'| > |U|$, từ chối hoàn toàn. Lưu ý cơ chế tháo--chèn cục bộ chưa duy trì danh sách cấm nên về lý thuyết có thể lặp cấu hình khi bế tắc kéo dài.
+    \item \textbf{\texttt{Localized Ejection Repair} (các vòng chẵn):} Chọn ngẫu nhiên một nút thiếu $u^* \in U$, dùng \texttt{lower\_bound} trên \texttt{finishTime} quanh trung điểm khung thời gian $(e_{u^*} + l_{u^*})/2$ để xác định một cửa sổ rộng $\max(28, q)$ vị trí (với $q \in [q_{\min}, q_{\max}]$ định nghĩa ở mục~\ref{sec:destroy}). Trong cửa sổ đó, tháo $k_{\text{ej}} \in [6, 23]$ nút có điểm cản $2 \cdot \mathrm{detour} + \mathrm{rand}(0, 49)$ cao nhất rồi chèn lại đồng thời $u^*$, các nút thiếu giao khung với cửa sổ (tối đa $k_{\text{ej}} + 20$) cùng $k_{\text{ej}}$ nút vừa tháo. Ý tưởng là ``nhường chỗ cục bộ'' đúng vùng thời gian đang tắc nghẽn thay vì phá cả tuyến. Nếu $|U|$ giảm nhưng chưa về $0$, thuật toán chạy bổ sung một lượt \texttt{repairOperators[0]}. Các vòng lẻ dùng cặp Destroy--Repair chuẩn.
+    \item \textbf{Tiêu chí chấp nhận Pha 1 (không cần hệ số phạt cố định):} Ứng viên $(\pi', U')$ được đánh giá theo thứ tự từ điển $(|U'|, \mathrm{travelCost}(\pi'))$: (i) nếu $U' = \emptyset$ và qua hậu kiểm \texttt{evaluateSolution}, chạy \texttt{runVND}, đưa vào \texttt{ElitePool}, đặt lại $T \gets \max(5.0, 0.025\,\mathrm{cost}(\pi^*))$, thưởng $20$ và sang Pha 2; (ii) nếu $|U'| < |U|$ hoặc ($|U'| = |U|$ và $\mathrm{cost}(\pi') < \mathrm{cost}(\pi_{\text{cur}})$), nhận ngay với thưởng $8$; (iii) nếu $|U'| = |U|$ và $\Delta \ge 0$, nhận theo SA với xác suất $\exp(-\Delta / \max(1.0, T))$ và thưởng $1$; (iv) nếu $|U'| > |U|$, từ chối hoàn toàn. Do không lưu danh sách cấm, cơ chế cục bộ này về lý thuyết có thể lặp cấu hình khi gặp bài rất chặt.
 \end{itemize}
 
 \subsection{Hệ thống 4 toán tử phá hủy (Destroy Operators)}
+\label{sec:destroy}
 
-Số lượng khách hàng tháo mỗi vòng lấy mẫu đều trong $[q_{\min}, q_{\max}]$ với $q_{\min} = \mathrm{clamp}(\lfloor 0.02 N \rfloor, 2, 16)$ và $q_{\max} = \max\bigl(q_{\min}, \min(\mathrm{destroyCap}, \lfloor 0.15 N \rfloor)\bigr)$ (\texttt{ALNS::solve}, bảo đảm $q_{\max} \ge q_{\min}$ cả khi $N \le 13$), trong đó $\mathrm{destroyCap}$ nhận giá trị $50$ ($N \le 500$), $75$ ($500 < N \le 2{,}000$) và $120$ ($N > 2{,}000$). Các toán tử chỉ tính lại \texttt{finishTime} từ vị trí bị tháo đầu tiên:
+Ở mỗi vòng ALNS, số khách hàng bị tháo lấy mẫu đều $q \in [q_{\min}, q_{\max}]$ với $q_{\min} = \mathrm{clamp}(\lfloor 0.02 N \rfloor, 2, 16)$ và $q_{\max} = \max\bigl(q_{\min}, \min(\mathrm{destroyCap}, \lfloor 0.15 N \rfloor)\bigr)$ ($\mathrm{destroyCap} = 50$ khi $N \le 500$, $75$ khi $500 < N \le 2{,}000$, $120$ khi $N > 2{,}000$). Các toán tử đều chỉ tính lại \texttt{finishTime} từ vị trí bị tháo đầu tiên. Bốn toán tử Destroy đóng bốn vai trò bổ trợ nhau:
 \begin{enumerate}
-    \item \textbf{\texttt{RandomRemoval}:} Lấy mẫu đều $k = \min(q, m)$ vị trí phân biệt không hoàn lại trên tuyến hiện tại trong $O(m)$.
-    \item \textbf{\texttt{SegmentRemoval}:} Tháo đoạn liên tiếp \texttt{[start, start + k)} với $\mathrm{start} \in [0, m-k]$ để tạo khoảng trống thời gian cho phép tái sắp xếp cả khối hành trình trong $O(m)$.
-    \item \textbf{\texttt{RelatedRemoval} (Shaw Removal \cite{shaw1998}):} Mở rộng dần từ nút gốc (\textit{seed node}) ngẫu nhiên $a$ trên tập ứng viên (toàn tuyến nếu $m \le 800$, hoặc cửa sổ $\pm 220$ vị trí quanh $a$ nếu $m > 800$) theo hàm độ khác biệt chuẩn hóa (giá trị càng nhỏ càng liên quan):
+    \item \textbf{\texttt{RandomRemoval}:} Chọn ngẫu nhiên đều $k = \min(q, m)$ vị trí phân biệt không hoàn lại trong $O(m)$. \emph{Vai trò:} đa dạng hóa thuần túy, ít thiên lệch, giúp thoát các cấu trúc lặp khi những toán tử có định hướng bị kẹt.
+    \item \textbf{\texttt{SegmentRemoval}:} Tháo một đoạn liên tiếp \texttt{[start, start + k)} với $\mathrm{start} \in [0, m-k]$ trong $O(m)$. \emph{Vai trò:} giải phóng một khoảng trống thời gian liền mạch, cho phép cả một cụm khách hàng được đảo thứ tự hoặc đổi chỗ với cụm khác mà tháo rời rạc từng nút khó làm được.
+    \item \textbf{\texttt{RelatedRemoval} (Shaw Removal \cite{shaw1998}):} Khởi đầu từ một nút gốc (\textit{seed node}) ngẫu nhiên $a$, mở rộng dần $k$ nút gần nhất với tập đã tháo trong vùng ứng viên (toàn tuyến nếu $m \le 800$, hoặc cửa sổ $\pm 220$ vị trí quanh $a$ nếu $m > 800$) theo hàm độ khác biệt:
     \begin{equation}
         R(a, v) = 0.6 \cdot \frac{t_{a,v} + t_{v,a}}{2\,T_{\max}} + 0.4 \cdot \frac{|e_a - e_v| + |l_a - l_v|}{L_{\max}},
     \end{equation}
-    trong đó $L_{\max} = \max_{u \in V_c} l_u$ và $T_{\max}$ là giá trị lớn nhất của các cung $t_{uv} \le L_{\max}$ được ước lượng trên lưới mẫu bước $\max(1, \lfloor N/60 \rfloor)$ (không phải cận trên bảo đảm của toàn bộ ma trận di chuyển), rút phần tử hạng $\lfloor r^4 |\mathcal{C}| \rfloor$ ($r \sim U(0,1)$) bằng \texttt{std::nth\_element}. Lưu ý số hạng di chuyển chỉ được chuẩn hóa xấp xỉ quanh $[0, 1]$ (có thể vượt $1$ với các cung dài ngoài mẫu hoặc cung phạt), còn số hạng thời gian thuộc $[0, 2]$; do đó $0.6$ và $0.4$ là hệ số trọng số thiết kế chứ không đồng nhất tuyệt đối với tỷ trọng đóng góp thực tế.
-    \item \textbf{\texttt{EliteEdgeRemoval}:} Lấy ngẫu nhiên một nghiệm $\pi_{\text{ref}} \in \texttt{ElitePool}$ có Zobrist hash khác tuyến hiện tại (nếu \texttt{ElitePool} rỗng hoặc không có nghiệm khác hash thì $\mathrm{diffEdges} = 0$ và toán tử thoái lui về tháo theo \textit{detour} có nhiễu) và chấm điểm từng vị trí $i$ ($u = \pi_i$):
+    trong đó $L_{\max} = \max_{u \in V_c} l_u$ và $T_{\max}$ là giá trị lớn nhất của các cung $t_{uv} \le L_{\max}$ ước lượng trên lưới mẫu bước $\max(1, \lfloor N/60 \rfloor)$ (không phải cận trên bảo đảm của toàn ma trận). Phần tử kế tiếp lấy ở hạng $\lfloor r^4 |\mathcal{C}| \rfloor$ ($r \sim U(0,1)$) bằng \texttt{std::nth\_element} để vẫn giữ tính ngẫu nhiên. Lưu ý số hạng di chuyển có thể vượt $1$ với cung dài ngoài mẫu, còn số hạng thời gian thuộc $[0, 2]$, nên $0.6$ và $0.4$ là trọng số thiết kế chứ không bằng tuyệt đối tỷ trọng thực tế. \emph{Vai trò:} tháo các nút gần nhau cả về không gian lẫn khung thời gian để dễ hoán đổi chéo cho nhau khi chèn lại.
+    \item \textbf{\texttt{EliteEdgeRemoval}:} Chọn ngẫu nhiên một nghiệm tham chiếu $\pi_{\text{ref}} \in \texttt{ElitePool}$ có Zobrist hash khác tuyến hiện tại (nếu rỗng hoặc trùng hash thì $\mathrm{diffEdges} = 0$, thoái lui về tháo theo \textit{detour} có nhiễu) và chấm điểm từng nút $u = \pi_i$:
     \begin{equation}
         \mathrm{score}(u) = 4\,\bar{t} \cdot \mathrm{diffEdges}(u, \pi_{\text{ref}}) + \max(0, \mathrm{detour}(u)) + \epsilon,
     \end{equation}
-    trong đó $\mathrm{diffEdges} \in \{0, 1, 2\}$ đếm số cung kề của $u$ sai khác với $\pi_{\text{ref}}$ (với nút cuối tuyến, $\mathrm{detour}$ lấy $t_{\text{prev}, u}$), $\bar{t} = \max(50, \lfloor \mathrm{cost}/m \rfloor)$ và $\epsilon \sim U[0, \max(10, \bar{t}/2))$, dùng \texttt{std::partial\_sort} để tháo $k$ nút điểm cao nhất.
+    trong đó $\mathrm{diffEdges} \in \{0, 1, 2\}$ đếm số cung kề của $u$ khác với $\pi_{\text{ref}}$, $\bar{t} = \max(50, \lfloor \mathrm{cost}/m \rfloor)$ và $\epsilon \sim U[0, \max(10, \bar{t}/2))$, dùng \texttt{std::partial\_sort} để tháo $k$ nút điểm cao nhất. \emph{Vai trò:} giữ lại phần xương sống tốt chung với nghiệm trong \texttt{ElitePool} và tập trung tháo các cung đắt hoặc sai khác để tái cấu trúc.
 \end{enumerate}
 
-\subsection{Toán tử sửa chữa và \texttt{Waiting-Barrier Top-3 Cache}}
+\subsection{Hệ thống 3 toán tử sửa chữa (Repair Operators) và \texttt{Waiting-Barrier Top-3 Cache}}
 
-Thuật toán duy trì mảng hậu tố \texttt{maxLatestStart[k]} (ký hiệu $\mathrm{LS}[k]$) theo Savelsbergh \cite{savelsbergh1985} trên tuyến con độ dài $m \le N$ (chỉ số $k \in \{0, \dots, m-1\}$, ký hiệu $-\infty_{\text{slk}} = -10^{15} < 0$ ứng với \texttt{INFEASIBLE\_SLACK}):
+\paragraph{Chấm điểm vị trí chèn và nhiễu tất định:} Khi đánh giá chèn một nút $u$ vào vị trí $p$ trên tuyến con hiện tại độ dài $m$, thuật toán luân phiên ($50\%$) giữa mức tăng chi phí thuần $\Delta c$ và hàm bảo toàn slack (\texttt{preserveSlack}): $\Delta c + \lfloor \mathrm{pushedDelay}/2 \rfloor + \lfloor \mathrm{wait}_u/3 \rfloor$, trong đó $\mathrm{pushedDelay} = \max(0, F'_{\text{next}} - F_{\text{next}})$ đo độ trễ đẩy sang đúng nút kế tiếp $\pi_p$ (\texttt{evaluateSlotRange}, \texttt{src/alns.cpp}). Với xác suất $20\%$, một lượng nhiễu \emph{tất định theo vị trí} trong $[-\eta, +\eta]$ ($\eta = \max(1, \lfloor \bar{t}/20 \rfloor)$) băm từ $(u, \mathrm{prevNode}, \mathrm{noiseSeed})$ \cite{ropke2006} được cộng vào nhằm đa dạng hóa nghiệm mà vẫn giữ điểm số bất biến khi tái sử dụng cache.
+
+\paragraph{Ba toán tử Repair:} Tất cả đều lặp cho tới khi hết nút có vị trí khả thi; nút không còn vị trí hợp lệ được giữ lại trong \texttt{removed} ($U'$):
+\begin{enumerate}
+    \item \textbf{\texttt{GreedyInsertion}:} Duyệt danh sách nút cần chèn (sắp theo hạn $l_u$ hoặc xáo trộn) và đặt ngay mỗi nút vào vị trí khả thi có điểm thấp nhất. \emph{Ưu điểm:} nhanh, dễ sinh biến thể tốt khi có nhiễu. \emph{Nhược điểm:} ``thiển cận'' — dễ chiếm mất vị trí thuận lợi khiến các nút khó phía sau không còn chỗ khả thi.
+    \item \textbf{\texttt{TwoRegretInsertion} (\cite{potvin1993,ropke2006}):} Ở mỗi bước, với từng nút $u$ chưa chèn, tìm hai vị trí tốt nhất với điểm $c^{(1)} \le c^{(2)}$ rồi chọn chèn nút có độ hối tiếc lớn nhất: $r_2(u) = c^{(2)} - c^{(1)}$. Nếu $u$ chỉ còn $1$ vị trí khả thi, $r_2(u) = 10^{12} - c^{(1)}$ để ưu tiên chèn ngay trước khi mất chỗ. \emph{Vai trò:} rất hiệu quả cho TSPTW khung hẹp vì ép các nút ``chỉ còn một khe duy nhất'' vào tuyến trước.
+    \item \textbf{\texttt{ThreeRegretInsertion}:} Mở rộng nhìn trước thêm một vị trí: $r_3(u) = (c^{(2)} - c^{(1)}) + (c^{(3)} - c^{(1)})$ (gán phạt $10^{12} - c^{(1)}$ cho mỗi vị trí thứ 2 hoặc thứ 3 bị thiếu). \emph{Vai trò:} giúp quyết định thứ tự chèn ổn định hơn trên các bài lớn có nhiều vị trí gần ngang nhau. Cả hai bản Regret đều khởi tạo \texttt{maxRegret} $= -\infty$ để xử lý đúng trường hợp điểm âm do nhiễu.
+\end{enumerate}
+
+\paragraph{Cơ chế tăng tốc \texttt{maxLatestStart} và \texttt{Waiting-Barrier Top-3 Cache}:} Để không phải duyệt cả tuyến khi kiểm tra mỗi phép chèn, thuật toán duy trì mảng hậu tố $\mathrm{LS}[k]$ (\texttt{maxLatestStart[k]}, theo Savelsbergh~\cite{savelsbergh1985}, ký hiệu $-\infty_{\text{slk}} = -10^{15}$):
 \begin{equation}
 \begin{aligned}
     \mathrm{LS}[m-1] &= \begin{cases} l_{\pi_{m-1}} - s_{\pi_{m-1}}, & \text{nếu } e_{\pi_{m-1}} + s_{\pi_{m-1}} \le l_{\pi_{m-1}}, \\ -\infty_{\text{slk}}, & \text{ngược lại}, \end{cases} \\
     \mathrm{LS}[k] &= \begin{cases} \mathrm{limit}_k, & \text{nếu } \mathrm{LS}[k+1] > \frac{-\infty_{\text{slk}}}{2} \;\land\; e_{\pi_k} \le \mathrm{limit}_k, \\ -\infty_{\text{slk}}, & \text{ngược lại}, \end{cases}
 \end{aligned}
 \end{equation}
-với $\mathrm{limit}_k = \min(l_{\pi_k} - s_{\pi_k}, \; \mathrm{LS}[k+1] - s_{\pi_k} - t_{\pi_k, \pi_{k+1}})$ (\texttt{computeMaxLatestStart}, \texttt{src/alns.cpp}).
+với $\mathrm{limit}_k = \min(l_{\pi_k} - s_{\pi_k}, \; \mathrm{LS}[k+1] - s_{\pi_k} - t_{\pi_k, \pi_{k+1}})$.
 
 \begin{lemma}[Đệ quy hậu tố Savelsbergh và kiểm tra khả thi đuôi $O(1)$]
-$\mathrm{LS}[k]$ là thời điểm bắt đầu phục vụ muộn nhất $B_k$ tại $\pi_k$ sao cho toàn bộ hậu tố $(\pi_k, \dots, \pi_{m-1})$ vẫn khả thi (bằng $-\infty_{\text{slk}}$ nếu không tồn tại). Khi chèn nút $u$ vào vị trí $p \in \{0, \dots, m\}$ (quy ước $F_{-1} = 0$, $\pi_{-1} = 0$), phép chèn khả thi khi và chỉ khi: (i) $A_u = F_{p-1} + t_{\pi_{p-1}, u} \le l_u - s_u$, và (ii) với $p < m$, $F_u + t_{u, \pi_p} \le \mathrm{LS}[p]$ (với $F_u = \max(A_u, e_u) + s_u$).
+\label{lem:savelsbergh}
+$\mathrm{LS}[k]$ là thời điểm bắt đầu phục vụ muộn nhất tại $\pi_k$ để toàn bộ hậu tố $(\pi_k, \dots, \pi_{m-1})$ khả thi. Khi chèn $u$ vào vị trí $p \in \{0, \dots, m\}$ (quy ước $F_{-1} = 0$, $\pi_{-1} = 0$), phép chèn khả thi khi và chỉ khi: (i) $A_u = F_{p-1} + t_{\pi_{p-1}, u} \le l_u - s_u$, và (ii) với $p < m$, $F_u + t_{u, \pi_p} \le \mathrm{LS}[p]$. (Chứng minh chi tiết xem Phụ lục~\ref{app:proofs}.)
 \end{lemma}
-\begin{proof}
-Chứng minh bằng quy nạp lùi theo $k$. Tại $k = m-1$, tồn tại $B_{m-1} \in [e_{\pi_{m-1}}, l_{\pi_{m-1}} - s_{\pi_{m-1}}]$ khi và chỉ khi $e_{\pi_{m-1}} + s_{\pi_{m-1}} \le l_{\pi_{m-1}}$, và cực đại là $l_{\pi_{m-1}} - s_{\pi_{m-1}}$. Giả sử công thức đúng tại $k+1$. Nếu $\mathrm{LS}[k+1] = -\infty_{\text{slk}}$, hậu tố vô nghiệm nên $\mathrm{LS}[k] = -\infty_{\text{slk}}$. Nếu $\mathrm{LS}[k+1]$ hữu hạn, điều kiện cần và đủ để tồn tại lịch khả thi từ $k$ là $e_{\pi_k} \le B_k \le l_{\pi_k} - s_{\pi_k}$ và $A_{k+1} = B_k + s_{\pi_k} + t_{\pi_k, \pi_{k+1}} \le \mathrm{LS}[k+1]$ (đủ vì $e_{\pi_{k+1}} \le \mathrm{LS}[k+1]$ theo bước quy nạp, nên $B_{k+1} = \max(A_{k+1}, e_{\pi_{k+1}}) \le \mathrm{LS}[k+1]$). Suy ra $B_k \le \mathrm{limit}_k$, khả thi khi và chỉ khi $e_{\pi_k} \le \mathrm{limit}_k$. Phần điều kiện chèn (i)--(ii) suy ra trực tiếp trong $O(1)$.
-\end{proof}
-Do $t_{uv} \ge 0$, $s_u \ge 0$ và $-\infty_{\text{slk}} < 0 \le e_u$, cả \texttt{finishTime} và $\mathrm{LS}$ đều đơn điệu \textbf{không giảm} theo $k$. Hai phép tìm kiếm nhị phân $\mathrm{maxPos} = \mathrm{upper\_bound}(\mathrm{finishTime}, \, l_u - s_u)$ và $\mathrm{minPos} = \mathrm{lower\_bound}(\mathrm{LS}, \, e_u + s_u)$ chỉ cho một \textbf{siêu tập điều kiện cần} của các vị trí khả thi (vì bỏ qua $t_{\pi_{p-1}, u}$ và $t_{u, \pi_p}$); tính đúng đắn được bảo đảm bởi việc kiểm tra tường minh (i)--(ii) trong $O(1)$ tại từng vị trí $p \in [\mathrm{minPos}, \mathrm{maxPos}]$ (khi $m > 1600$ và $\mathrm{maxPos} - \mathrm{minPos} > 180$, thuật toán chỉ thực hiện \textit{sparse probing} quanh candidate list và đoạn cuối -- cơ chế bảo vệ ngoài phạm vi chính $N \le 1{,}000$).
+Do cả \texttt{finishTime} và $\mathrm{LS}$ đều không giảm theo $k$, hai phép tìm kiếm nhị phân $\mathrm{maxPos} = \mathrm{upper\_bound}(\mathrm{finishTime}, l_u - s_u)$ và $\mathrm{minPos} = \mathrm{lower\_bound}(\mathrm{LS}, e_u + s_u)$ khoanh vùng một \emph{siêu tập điều kiện cần} các vị trí khả thi, rồi kiểm tra chính xác (i)--(ii) trong $O(1)$ từng vị trí.
 
-Điểm chèn luân phiên ($50\%$) giữa mức tăng chi phí thuần $\Delta c$ và hàm bảo toàn slack (\texttt{preserveSlack}): $\Delta c + \lfloor \mathrm{pushedDelay}/2 \rfloor + \lfloor \mathrm{wait}_u/3 \rfloor$, trong đó $\mathrm{pushedDelay} = \max(0, F'_{\text{next}} - F_{\text{next}})$ là độ trễ cục bộ 1 bước tại nút kế tiếp $\pi_p$ với $F'_{\text{next}} = \max(F_u + t_{u,\pi_p}, e_{\pi_p}) + s_{\pi_p}$ và $F_{\text{next}} = \texttt{finishTime}[p]$ (\texttt{evaluateSlotRange}, \texttt{src/alns.cpp}). Khi kích hoạt nhiễu ($20\%$ lượt), thuật toán cộng nhiễu \textit{tất định theo vị trí} trong $[-\eta, +\eta]$ ($\eta = \max(1, \lfloor \bar{t}/20 \rfloor)$) bằng hàm băm trên $(u, \mathrm{prevNode}, \mathrm{noiseSeed})$ \cite{ropke2006} để điểm số ổn định khi tái sử dụng cache. \textbf{\texttt{GreedyInsertion}} sắp danh sách theo hạn $l_u$, xáo trộn hoặc giữ nguyên rồi chèn tuần tự vào vị trí tốt nhất; \textbf{\texttt{TwoRegretInsertion}} và \textbf{\texttt{ThreeRegretInsertion}} \cite{potvin1993,ropke2006} khởi tạo \texttt{maxRegret} $= -\infty$ và cực đại hóa $r_2(u) = c^{(2)} - c^{(1)}$ và $r_3(u) = (c^{(2)} - c^{(1)}) + (c^{(3)} - c^{(1)})$ (gán phạt $10^{12} - c^{(1)}$ khi thiếu vị trí hợp lệ; nút không có vị trí hợp lệ được giữ lại trong \texttt{removed}).
-
-\paragraph{Phạm vi chính xác và nhánh mở rộng của Top-3 Cache:} Sau khi chèn nút $u^*$ vào vị trí $p$, lan truyền xuôi \texttt{finishTime} dừng tại \texttt{changedFwdEnd} (nơi thời gian chờ hấp thụ hết độ trễ) và lan truyền ngược $\mathrm{LS}$ dừng tại \texttt{changedBwdStart}. Do $\mathrm{pushedDelay}$ chỉ phụ thuộc $F_{p'}$ tại đúng nút kế tiếp, mọi vị trí nằm hoàn toàn ngoài đoạn $[\mathrm{changedBwdStart}, \, \mathrm{changedFwdEnd} + 1]$ giữ nguyên chính xác tính khả thi, $\Delta c$, $\mathrm{wait}_u$ và $\mathrm{pushedDelay}$. Cơ chế cập nhật gồm hai chế độ:
+Trên nền đó, \textbf{\texttt{Waiting-Barrier Top-3 Cache}} (\texttt{runIncrementalRegretInsert}) lưu sẵn 3 vị trí tốt nhất của mỗi nút chưa chèn. Sau khi chèn nút $u^*$ vào vị trí $p$, lan truyền xuôi \texttt{finishTime} dừng ngay tại \texttt{changedFwdEnd} (nơi thời gian chờ hấp thụ hết độ trễ) và lan truyền ngược $\mathrm{LS}$ dừng tại \texttt{changedBwdStart}. Mọi vị trí nằm hoàn toàn ngoài đoạn $[\mathrm{changedBwdStart}, \, \mathrm{changedFwdEnd} + 1]$ giữ nguyên chính xác khả thi và điểm số:
 \begin{itemize}
-    \item \textbf{Chế độ cập nhật chính xác ($m \le 1{,}600$):} Khi một vị trí Top-3 rơi vào đoạn ảnh hưởng, thuật toán tính lại toàn tuyến cho nút đó; các nút còn lại thăm dò lại đoạn $[\mathrm{affectedLo}, \mathrm{affectedHi}]$ theo điều kiện cần đúng $\mathrm{affectedTimeLo} \le l_u - s_u$ (\texttt{runIncrementalRegretInsert}, \texttt{src/alns.cpp}). Do đó, trong chế độ $m \le 1{,}600$ (bao trùm toàn bộ phạm vi chính $N \le 1{,}000$), cache bảo toàn chính xác $100\%$ tập Top-3 không phụ thuộc thang độ lớn của ma trận di chuyển.
-    \item \textbf{\textit{Sparse probing} khi $m > 1{,}600$ (ngoài phạm vi chính):} Hàm chỉ kiểm tra quanh candidate list và trung vị thay vì quét hết $[\mathrm{minPos}, \mathrm{maxPos}]$, chuyển sang cơ chế tăng tốc heuristic nhằm bảo vệ tốc độ cho các bài siêu lớn.
+    \item \textbf{Chế độ chính xác ($m \le 1{,}600$, bao trùm toàn bộ $N \le 1{,}000$):} Nếu một vị trí trong Top-3 cũ rơi vào đoạn ảnh hưởng thì tính lại toàn tuyến cho nút đó; các nút còn lại chỉ quét lại đoạn $[\mathrm{affectedLo}, \mathrm{affectedHi}]$ khi thỏa $\mathrm{affectedTimeLo} \le l_u - s_u$. Do đó cache bảo toàn \textbf{chính xác $100\%$} tập Top-3 không phụ thuộc thang chi phí.
+    \item \textbf{\textit{Sparse probing} ($m > 1{,}600$, ngoài phạm vi chính):} Chỉ thăm dò quanh candidate list và trung vị thay vì quét hết $[\mathrm{minPos}, \mathrm{maxPos}]$, đổi một phần nhỏ độ chính xác lấy tốc độ cho các bài siêu lớn.
 \end{itemize}
 
 \subsection{Tìm kiếm cục bộ \texttt{candidate-restricted 4-VND}}
 
-Thủ tục \texttt{runVND} (\texttt{src/local\_search.cpp}) duyệt tuần tự 4 láng giềng theo chiến lược \textit{first-improvement} (quay về láng giềng 1 \texttt{relocate} ngay khi \texttt{orOpt} hoặc \texttt{twoOpt} cải thiện nghiệm) kết hợp \texttt{Don't-Look Bits} (\texttt{dlb\_}) lấy ý tưởng từ Bentley \cite{bentley1992}, kèm selective DLB khi $N > 1{,}500$ (reset mỗi 20 lần gọi; ngoài phạm vi chính $N \le 1{,}000$). Trong các hàm cập nhật \texttt{applyRelocate}/\texttt{applyOrOpt}/\texttt{applySwap}/\texttt{apply2Opt}, thuật toán mở lại \texttt{dlb\_[v]} cho mọi nút ở phần đuôi tuyến có \texttt{finishTime} thực sự thay đổi (dừng tại \textit{waiting barrier}). Dù vậy, tính khả thi trong TSPTW phụ thuộc cả tiền tố lẫn hậu tố nên DLB vẫn đóng vai trò cắt tỉa \textbf{heuristic}. Do kích thước $N > 350$ sử dụng \texttt{outCandidates}/\texttt{inCandidates} ($K=48$) để lọc nước đi cho \texttt{relocate}, \texttt{orOpt} và \texttt{swap} (trong khi \texttt{twoOpt} dùng DLB kết hợp ngắt sớm theo cung đảo không tương thích), thuật toán đóng vai trò \textbf{candidate-restricted 4-VND} chứ không quét đầy đủ toàn bộ không gian $O(N^2)$ (Bảng~\ref{tab:vnd_neighborhoods}). Với \texttt{2-opt} trên ma trận bất đối xứng, khi tăng dần $r$ từ $l+1$, thuật toán tích lũy chi phí cung đảo $t_{\pi_r,\pi_{r-1}}$ trong $O(1)$ mỗi bước và ngắt ngay nếu \texttt{!isCompatible($\pi_r, \pi_{r-1}$)}; chỉ khi $\Delta < 0$ mới kiểm tra khả thi đoạn đảo $[l, r]$ trong $O(r-l)$ kèm kiểm tra đuôi $O(1)$ qua \texttt{maxLatestStart\_[r+1]}. Lưu ý \texttt{local\_search.cpp} không dùng \texttt{BiSegment}. Các hằng số phân ngưỡng cấu hình được tổng hợp ở Bảng~\ref{tab:params}.
-
-\begin{table}[htbp]
-\centering
-\caption{Chi tiết 4 láng giềng trong \texttt{runVND} (\texttt{src/local\_search.cpp})}
-\label{tab:vnd_neighborhoods}
-\scriptsize
-\begin{tabularx}{\textwidth}{@{}p{2.2cm} p{4.1cm} X@{}}
-\toprule
-\rowcolor{tablehead}
-\textbf{Láng giềng} & \textbf{Cắt tỉa đầy đủ ($N \le 350$)} & \textbf{Cắt tỉa hướng theo ứng viên ($N > 350$)} \\
-\midrule
-1. \texttt{Relocate} & Dừng sớm theo biên $e,l$ và \texttt{isCompatible}. & Chèn $u$ quanh \texttt{outCandidates(u)} và \texttt{inCandidates(u)}; kiểm tra đuôi $O(1)$. \\
-2. \texttt{Or-opt} \cite{or1976} & Độ dài $2, 3$ (có đảo chiều); độ dài $4$ thuận ($N \le 450$). & Quét đoạn theo \texttt{outCandidates(bLast)} và \texttt{inCandidates(bFirst)}. \\
-3. \texttt{2-opt} \cite{lin1965} & Mở rộng $r$ từ $l+1$; ngắt ngay khi \texttt{!isCompatible(route[r], route[r-1])}. & Dùng DLB và ngắt sớm theo cung đảo không tương thích (không dùng $K=48$); kiểm tra đảo $[l, r]$ trong $O(r-l)$ và đuôi $O(1)$. \\
-4. \texttt{Swap} & Đổi $i, j$ không kề ($j \ge i+2$) có cắt biên thời gian. & Dùng \texttt{outCandidates(prevI)} và lân cận trước nút từ \texttt{outCandidates(u)}. \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-Hàm điều kiện hứa hẹn \texttt{shouldPolish} chỉ kích hoạt \texttt{runVND} khi:
-\begin{equation}
-\begin{aligned}
-&\mathrm{shouldPolish}(\pi', \pi_{\text{cur}}, \pi^*, \mathrm{iter}, N) := \\
-&\begin{cases}
-\mathrm{cost}(\pi') \le \mathrm{cost}(\pi^*) + \max(40, \lfloor \mathrm{cost}(\pi^*)/12 \rfloor), & N \le 350, \\
-\mathrm{cost}(\pi') < \mathrm{cost}(\pi_{\text{cur}}) \;\lor\; \bigl(\mathrm{iter} \bmod 15 = 0 \;\land\; \mathrm{cost}(\pi') \le 1.02\,\mathrm{cost}(\pi^*)\bigr), & 350 < N \le 1500, \\
-\mathrm{cost}(\pi') < \mathrm{cost}(\pi_{\text{cur}}) \;\lor\; (\mathrm{iter} \bmod 8 = 0), & N > 1500.
-\end{cases}
-\end{aligned}
-\end{equation}
-
-\subsection{\texttt{ElitePool}, lai ghép \texttt{TW-PX}, điều khiển thích nghi và độ phức tạp}
-
-\texttt{ElitePool} lưu tối đa 20 nghiệm khả thi tốt nhất theo thứ tự tăng dần chất lượng (loại phần tử xấu nhất khi đầy, lọc trùng bằng \textbf{64-bit Zobrist directed-arc hash} \cite{zobrist1970} kèm kiểm tra bằng mảng \texttt{route} khi trùng hash). Toán tử \textbf{\texttt{TW-PX}} (\texttt{applyPartitionCrossover}) kích hoạt định kỳ mỗi 35 vòng ở Pha 2 và khi trì trệ:
+Thủ tục \texttt{runVND} (\texttt{src/local\_search.cpp}) tinh chỉnh nghiệm khả thi bằng 4 láng giềng theo chiến lược \textit{first-improvement} (chấp nhận ngay nước đi cải thiện đầu tiên; khi \texttt{orOpt} hoặc \texttt{twoOpt} cải thiện thì quay về láng giềng 1 \texttt{relocate}). Bốn phép biến đổi tuyến gồm:
 \begin{enumerate}
-    \item \textbf{Tìm điểm cắt trong $O(N)$:} Dùng tiền tố XOR-hash SplitMix64 của tập đỉnh trên hai nghiệm cha $A, B$ để chia thành $m$ phân đoạn có cùng tập đỉnh. Dù băm 64-bit có xác suất đụng độ $\approx 2^{-64}$ tại mỗi điểm cắt, con lai cuối luôn qua kiểm định toàn phần \texttt{evaluateSolution(prob, child, true)} (\texttt{applyPartitionCrossover}, \texttt{src/alns.cpp}): tính hợp lệ (hoán vị khả thi) không phụ thuộc hash; va chạm chỉ có thể làm bỏ lỡ điểm cắt hoặc loại bỏ con lai ở bước hậu kiểm.
-    \item \textbf{Tóm tắt đoạn kết hợp \texttt{DirMonoid}/\texttt{BiSegment}:} Kế thừa \textit{Time-Warp relaxation} của Vidal et al. \cite{vidal2013}, mỗi đoạn định hướng được nén bằng 6 số nguyên $(\mathrm{cost}, \mathrm{tw}, \mathrm{lat}, \mathrm{finA}, \mathrm{finB}, \mathrm{finAdd})$ (\texttt{include/time\_warp\_monoid.hpp}, chỉ dùng trong \texttt{TW-PX}). Với thời điểm đến $t$ tại nút đầu đoạn, ta tính $\mathrm{evalTW}(t) = \mathrm{tw} + \max(0, t - \mathrm{lat})$ và $\mathrm{evalFin}(t) = \mathrm{clamp}(t, \mathrm{finA}, \mathrm{finB}) + \mathrm{finAdd}$ trong $O(1)$.
-    \begin{lemma}[Tính đóng kín và kết hợp của phép nối đoạn \texttt{BiSegment}]
-    Xét hai hàm thời điểm hoàn thành $f_1(t) = \mathrm{clamp}(t, a_1, b_1) + c_1$ và $f_2(u) = \mathrm{clamp}(u, a_2, b_2) + c_2$ ($a_i \le b_i$) nối qua cung có độ dài $\delta \ge 0$. Đặt $c_1' = c_1 + \delta$, $\mathrm{low}_2 = a_2 - c_1'$ và $\mathrm{high}_2 = b_2 - c_1'$. Khi đó $f_2(f_1(t) + \delta)$ đóng kín trong cùng họ hàm:
-    \[
-        f_2(f_1(t) + \delta) =
-        \begin{cases}
-            a_2 + c_2 \;\; (\text{hằng số}), & \text{nếu } b_1 \le \mathrm{low}_2, \\
-            b_2 + c_2 \;\; (\text{hằng số}), & \text{nếu } a_1 \ge \mathrm{high}_2, \\
-            \mathrm{clamp}\bigl(t, \max(a_1, \mathrm{low}_2), \min(b_1, \mathrm{high}_2)\bigr) + (c_1' + c_2), & \text{ngược lại}.
-        \end{cases}
-    \]
-    (Trường hợp $f_1$ hoặc $f_2$ đã là hàm hằng cho ra ngay hàm hằng tương ứng.) Với độ trễ tích lũy, dưới \textit{Time-Warp relaxation} của Vidal et al.~\cite{vidal2013} (khi đến muộn $A_v > l_v$, thời gian được đặt lại về $l_v$ và cộng phần vượt $A_v - l_v$ vào biến \textit{time-warp}), hàm ra $f_1(t)$ bão hòa ở $b_1 = \mathrm{lat}_1$ (không đổi khi $t > \mathrm{lat}_1$ và có độ dốc $0$ hoặc $1$ khi $t \le \mathrm{lat}_1$). Do đó $\mathrm{evalTW}_1(t) + \mathrm{evalTW}_2(f_1(t)+\delta)$ là hằng số cho tới một ngưỡng đơn $\mathrm{lat}'$ rồi tăng với độ dốc $1$ sau ngưỡng đó, nên đóng kín về dạng $\mathrm{tw}' + \max(0, t - \mathrm{lat}')$. Trên tập các đoạn hợp lệ lưu kèm đầu mút $(\mathrm{first}, \mathrm{last})$ và hai hướng $(\mathrm{fwd}, \mathrm{rev})$ trong \texttt{BiSegment} (phần tử đơn vị \texttt{empty()} có $\mathrm{len} = 0$), phép nối \texttt{mergeBiSegment} có tính kết hợp vì với ba đoạn liền kề $A, B, C$, cả $(A \oplus B) \oplus C$ và $A \oplus (B \oplus C)$ đều sử dụng đúng hai cung nối $t_{\mathrm{last}(A), \mathrm{first}(B)}$, $t_{\mathrm{last}(B), \mathrm{first}(C)}$ và thừa hưởng tính kết hợp của hợp thành hàm. Do phép nối phụ thuộc cung nối giữa đầu mút, cấu trúc chính xác là \emph{bộ tóm tắt đoạn có phép nối kết hợp} (hỗ trợ mở rộng tăng dần $O(1)$, không có nghịch đảo) chứ không phải monoid toàn phần trên riêng bộ 6 số nguyên.
-    \end{lemma}
-    \item \textbf{Pareto DP với beam width $B = 12$:} Ở mỗi lớp cắt, thuật toán giữ các nhánh có $\mathrm{evalTW}(t) = 0$. Vì cùng một lớp cắt chia sẻ cùng tập đỉnh đã thăm, trạng thái $(\mathrm{lastNode}, \mathrm{finishTime}, \mathrm{travelCost})$ đủ để quyết định mọi bước mở rộng sau đó. Hai trạng thái chỉ xét \textit{dominance} khi có \textbf{cùng \texttt{lastNode}}: trạng thái $1$ \textit{dominate} trạng thái $2$ nếu $\mathrm{finishTime}_1 \le \mathrm{finishTime}_2$ và $\mathrm{travelCost}_1 \le \mathrm{travelCost}_2$ (hợp lệ do thời gian chờ không bị phạt nên đến sớm hơn không bao giờ làm xấu khả năng khả thi hay chi phí tương lai). Sau \textit{dominance pruning}, danh sách được cắt còn tối đa $B = 12$ trạng thái ưu tiên $(\mathrm{travelCost}, \mathrm{finishTime})$ tăng dần. Do \textit{beam pruning}, \texttt{TW-PX} là lai ghép gần đúng; hàm trả về \texttt{false} nếu con lai trùng cha hoặc có chi phí lớn hơn $\min(\mathrm{cost}_A, \mathrm{cost}_B)$.
+    \item \textbf{\texttt{Relocate} (1-shift):} Rút một khách hàng $u$ và chèn sang vị trí khả thi khác (khi $N \le 350$: quét cắt tỉa theo biên $e, l$ và \texttt{isCompatible}; khi $N > 350$: chỉ chèn quanh \texttt{outCandidates(u)} và \texttt{inCandidates(u)} với kiểm tra đuôi $O(1)$).
+    \item \textbf{\texttt{Or-opt} \cite{or1976}:} Di chuyển cả đoạn liên tiếp gồm $2, 3$ nút (có thử đảo chiều) hoặc $4$ nút (chiều thuận khi $N \le 450$) sang vị trí mới; khi $N > 350$, lọc theo \texttt{outCandidates(bLast)} và \texttt{inCandidates(bFirst)}.
+    \item \textbf{\texttt{2-opt} \cite{lin1965}:} Đảo ngược đoạn $[l, r]$. Trên ma trận bất đối xứng, khi tăng dần $r$ từ $l+1$, thuật toán cộng dồn chi phí cung đảo $t_{\pi_r, \pi_{r-1}}$ trong $O(1)$ mỗi bước và ngắt ngay nếu \texttt{!isCompatible($\pi_r, \pi_{r-1}$)} (không dùng $K=48$); chỉ khi $\Delta < 0$ mới kiểm tra khả thi đoạn đảo $[l, r]$ trong $O(r-l)$ kèm kiểm tra đuôi $O(1)$ qua \texttt{maxLatestStart\_[r+1]}.
+    \item \textbf{\texttt{Swap} (2-exchange):} Hoán đổi vị trí hai khách hàng không kề nhau ($j \ge i + 2$; khi $N > 350$, lọc qua \texttt{outCandidates(prevI)} và lân cận trước nút từ \texttt{outCandidates(u)}).
 \end{enumerate}
 
-Vòng lặp chính kết hợp Simulated Annealing \cite{kirkpatrick1983}, chọn toán tử thích nghi theo \textit{Roulette Wheel} và xử lý trì trệ (\texttt{ALNS::updateWeights}, \texttt{ALNS::solve}, \texttt{src/alns.cpp}):
+Để mở rộng tốt tới $N = 1{,}000$, \texttt{4-VND} kết hợp \texttt{Don't-Look Bits} (\texttt{dlb\_}, ý tưởng từ Bentley~\cite{bentley1992}; mở lại \texttt{dlb\_[v]} cho các nút có \texttt{finishTime} thay đổi cho tới \textit{waiting barrier}, và selective DLB khi $N > 1{,}500$) cùng lọc candidate có hướng ($K=48$) khi $N > 350$. Do đó đây là \textbf{candidate-restricted 4-VND} (heuristic cắt tỉa không gian láng giềng, không dùng \texttt{BiSegment}). Để tránh tốn thời gian đánh bóng các nghiệm quá xấu, \texttt{runVND} chỉ gọi khi thỏa điều kiện \texttt{shouldPolish}: (i) $N \le 350$: $\mathrm{cost}(\pi') \le \mathrm{cost}(\pi^*) + \max(40, \lfloor \mathrm{cost}(\pi^*)/12 \rfloor)$; (ii) $350 < N \le 1{,}500$: $\mathrm{cost}(\pi') < \mathrm{cost}(\pi_{\text{cur}})$ hoặc ($\mathrm{iter} \bmod 15 = 0$ và $\mathrm{cost}(\pi') \le 1.02\,\mathrm{cost}(\pi^*)$); (iii) $N > 1{,}500$: $\mathrm{cost}(\pi') < \mathrm{cost}(\pi_{\text{cur}})$ hoặc $\mathrm{iter} \bmod 8 = 0$.
+
+\subsection{\texttt{ElitePool}, lai ghép \texttt{TW-PX} và điều khiển thích nghi}
+
+\paragraph{\texttt{ElitePool}:} Lưu tối đa $20$ nghiệm khả thi tốt nhất theo thứ tự tăng dần chi phí (loại phần tử tệ nhất khi đầy), chống trùng lặp bằng \textbf{64-bit Zobrist directed-arc hash} \cite{zobrist1970} kèm đối chiếu mảng \texttt{route} khi trùng hash. Trong thiết kế hiện tại, \texttt{ElitePool} đồng thời cung cấp nghiệm tham chiếu cho \texttt{EliteEdgeRemoval}, cha mẹ cho \texttt{TW-PX} và nguồn tái khởi động cho \texttt{Elite Restart}.
+
+\paragraph{Lai ghép \texttt{TW-PX} (\texttt{applyPartitionCrossover}):} Kích hoạt mỗi $35$ vòng ở Pha 2 và khi trì trệ, thực hiện 3 bước:
+\begin{enumerate}
+    \item \textbf{Tìm điểm cắt phân hoạch ($O(N)$):} Dùng tiền tố XOR-hash SplitMix64 của tập đỉnh trên hai nghiệm cha $A, B$ để chia tuyến thành $m$ phân đoạn có cùng tập đỉnh. Kết quả con lai luôn qua hậu kiểm \texttt{evaluateSolution(prob, child, true)} nên va chạm hash ($\approx 2^{-64}$) không bao giờ tạo nghiệm sai.
+    \item \textbf{Tóm tắt đoạn bằng \texttt{DirMonoid}/\texttt{BiSegment}:} Kế thừa \textit{Time-Warp relaxation} của Vidal et al.~\cite{vidal2013} (\texttt{include/time\_warp\_monoid.hpp}, chỉ dùng trong \texttt{TW-PX}), mỗi đoạn định hướng nén thành 6 số nguyên $(\mathrm{cost}, \mathrm{tw}, \mathrm{lat}, \mathrm{finA}, \mathrm{finB}, \mathrm{finAdd})$, cho phép đánh giá thời gian hoàn thành $\mathrm{evalFin}(t) = \mathrm{clamp}(t, \mathrm{finA}, \mathrm{finB}) + \mathrm{finAdd}$ và phạt trễ $\mathrm{evalTW}(t) = \mathrm{tw} + \max(0, t - \mathrm{lat})$ trong $O(1)$.
+    \begin{lemma}[Tính đóng kín và kết hợp của phép nối đoạn \texttt{BiSegment}]
+    \label{lem:bisegment}
+    Họ hàm $f(t) = \mathrm{clamp}(t, a, b) + c$ và hàm phạt $\mathrm{evalTW}(t) = \mathrm{tw} + \max(0, t - \mathrm{lat})$ đóng kín dưới phép hợp thành qua cung nối $\delta \ge 0$; kèm đầu mút $(\mathrm{first}, \mathrm{last})$ và hai hướng $(\mathrm{fwd}, \mathrm{rev})$, phép nối \texttt{mergeBiSegment} có tính kết hợp trên các đoạn liền kề hợp lệ. (Công thức tường minh và chứng minh đầy đủ xem Phụ lục~\ref{app:proofs}.)
+    \end{lemma}
+    \item \textbf{Pareto DP với beam width $B = 12$:} Qua từng lớp cắt, giữ các nhánh có $\mathrm{evalTW}(t) = 0$. Trạng thái $(\mathrm{lastNode}, \mathrm{finishTime}, \mathrm{travelCost})$ chỉ xét \textit{dominance} khi cùng \texttt{lastNode} (trạng thái $1$ \textit{dominate} $2$ nếu không muộn hơn và không đắt hơn), sau đó cắt giữ tối đa $B = 12$ trạng thái tốt nhất theo $(\mathrm{travelCost}, \mathrm{finishTime})$. Do \textit{beam pruning}, \texttt{TW-PX} là lai ghép gần đúng; từ chối con lai nếu trùng cha hoặc đắt hơn $\min(\mathrm{cost}_A, \mathrm{cost}_B)$.
+\end{enumerate}
+
+\paragraph{Điều khiển thích nghi và thoát cực tiểu địa phương (\texttt{ALNS::solve}):}
 \begin{itemize}
-    \item \textbf{Chấp nhận SA (Pha 2):} Với $\Delta = \mathrm{cost}(\pi') - \mathrm{cost}(\pi_{\text{cur}})$ (đánh giá sau \texttt{runVND}/\texttt{TW-PX}), nghiệm cải thiện ($\Delta < 0$) được nhận ngay (thưởng $15$ nếu lập kỷ lục toàn cục, $5$ nếu tốt hơn hiện tại); nghiệm xấu hơn được nhận với xác suất $\exp(-\Delta / \max(1.0, T))$ (thưởng $1$). Nhiệt độ giảm theo số vòng lặp $T \gets \max(0.2, 0.9995\,T)$ nên với $N=1{,}000$, $\mathrm{cost} \approx 54{,}000$ ($T_0 \approx 1{,}350$), nhiệt độ chạm $T_{\min}=0.2$ sau khoảng $17{,}600$ vòng.
-    \item \textbf{Cập nhật trọng số Roulette:} Mỗi 50 vòng, với mọi toán tử có $\mathrm{periodUses} > 0$: $w \gets \max\bigl(0.1, \; (1-\rho)w + \rho \cdot \mathrm{periodScore}/\mathrm{periodUses}\bigr)$ ($\rho = 0.2$).
-    \item \textbf{Elite Restart \& Perturbation Kick:} Khi trì trệ đạt $\mathrm{stagnationLimit}$, đặt lại $T \gets \max(2.0, 0.010\,\mathrm{cost}(\pi^*))$ và thử \texttt{TW-PX} giữa $\mathrm{best}(\texttt{elitePool})$ và một mẫu ngẫu nhiên. Nếu không cải thiện: với xác suất $p_{\text{ER}} = 0.30$ thực hiện \textbf{\texttt{Elite Restart}} (thay $\pi_{\text{cur}}$ bằng một nghiệm rút đều từ \texttt{ElitePool}); với xác suất $0.70$ thực hiện \textbf{\texttt{Perturbation Kick}} (chọn nghiệm từ \texttt{ElitePool} hoặc $\pi^*$, áp dụng ngẫu nhiên 1 cặp Destroy--Repair với $k_{\text{kick}} = \mathrm{clamp}(\lfloor N/6 \rfloor, 6, 130)$, rồi chạy \texttt{runVND} nếu khả thi).
+    \item \textbf{Simulated Annealing (Pha 2) \cite{kirkpatrick1983}:} Sau \texttt{runVND}/\texttt{TW-PX}, đặt $\Delta = \mathrm{cost}(\pi') - \mathrm{cost}(\pi_{\text{cur}})$. Nghiệm cải thiện ($\Delta < 0$) được nhận ngay (thưởng $15$ nếu lập kỷ lục toàn cục, $5$ nếu tốt hơn hiện tại); nghiệm xấu hơn được nhận với xác suất $\exp(-\Delta / \max(1.0, T))$ (thưởng $1$). Nhiệt độ giảm theo số vòng $T \gets \max(0.2, 0.9995\,T)$ (với $N=1{,}000$, $T_0 \approx 1{,}350$, chạm $T_{\min}=0.2$ sau khoảng $17{,}600$ vòng).
+    \item \textbf{\textit{Roulette Wheel} cập nhật trọng số:} Mỗi $50$ vòng, với mọi toán tử có $\mathrm{periodUses} > 0$: $w \gets \max\bigl(0.1, (1-\rho)w + \rho \cdot \mathrm{periodScore}/\mathrm{periodUses}\bigr)$ ($\rho = 0.2$).
+    \item \textbf{\texttt{Elite Restart} \& \texttt{Perturbation Kick}:} Khi không cải thiện $\pi^*$ suốt $\mathrm{stagnationLimit}$ vòng, đặt lại $T \gets \max(2.0, 0.010\,\mathrm{cost}(\pi^*))$ và thử \texttt{TW-PX} giữa $\mathrm{best}(\texttt{elitePool})$ và một nghiệm khác. Nếu vẫn không cải thiện: với xác suất $p_{\text{ER}} = 0.30$ thực hiện \textbf{\texttt{Elite Restart}} (chuyển $\pi_{\text{cur}}$ về một nghiệm rút đều từ \texttt{ElitePool}); với xác suất $0.70$ thực hiện \textbf{\texttt{Perturbation Kick}} (phá hủy mạnh $k_{\text{kick}} = \mathrm{clamp}(\lfloor N/6 \rfloor, 6, 130)$ nút rồi sửa chữa và chạy \texttt{runVND}).
 \end{itemize}
-Trong thiết kế hiện tại, \texttt{ElitePool} liên kết chặt với \texttt{EliteEdgeRemoval}, \texttt{TW-PX} và \texttt{Elite Restart}. Tham số cấu hình, độ phức tạp tính toán và mã giả vòng lặp được tổng hợp ở Bảng~\ref{tab:params}, Bảng~\ref{tab:complexity} và Thuật toán~\ref{alg:alns_ep}.
+
+Tổng hợp tham số cấu hình, độ phức tạp tính toán và mã giả đầy đủ của vòng lặp chính được trình bày tại Bảng~\ref{tab:params}, Bảng~\ref{tab:complexity} và Thuật toán~\ref{alg:alns_ep}.
 
 \begin{table}[htbp]
 \centering
@@ -232,66 +258,43 @@ Lai ghép \texttt{TW-PX} & $O(N + m B \log B)$ & Tóm tắt $m$ đoạn trong $O
 \begin{algorithm}[htbp]
 \caption{Vòng lặp chính của thuật toán \texttt{ALNS-4VND-EP} (\texttt{ALNS::solve} trong \texttt{src/alns.cpp})}
 \label{alg:alns_ep}
-\scriptsize
+\footnotesize
 \begin{algorithmic}[1]
 \Require Problem $P$, time limit $T_{\text{limit}}$, seed
-\Ensure Best solution $\pi^*$
-\State Build \texttt{SpatioTemporalGraph} (3-pass Dumas tightening, \texttt{outCandidates}, \texttt{inCandidates})
-\State $(\pi_{\text{cur}}, U) \gets \Call{buildInitialSolution}{P, \tau_{\text{init}}}$; \If{$\pi_{\text{cur}}.\mathrm{feasible}$} \State $\pi_{\text{cur}} \gets \Call{runVND}{\pi_{\text{cur}}}$; verify \Call{evaluateSolution}{$\pi_{\text{cur}}, \mathrm{true}$} \Comment{preserves feasibility} \EndIf
-\State $\pi^* \gets \pi_{\text{cur}}$; initialize \texttt{elitePool} ($20$), $T \gets T_0$, $\mathrm{iter} \gets 0$, $\mathrm{itersSinceBest} \gets 0$
+\Ensure Best verified solution $\pi^*$
+\State Build \texttt{SpatioTemporalGraph} (Dumas 3-pass, \texttt{out}/\texttt{in} candidate lists)
+\State $(\pi_{\text{cur}}, U) \gets \Call{buildInitialSolution}{P, \tau_{\text{init}}}$
+\If{$U = \emptyset$} \State $\pi_{\text{cur}} \gets \Call{runVND}{\pi_{\text{cur}}}$ \Comment{preserves feasibility} \EndIf
+\State $\pi^* \gets \pi_{\text{cur}}$; init \texttt{elitePool} ($20$), $T \gets T_0$, $\mathrm{iter} \gets 0$
 \While{\textbf{not} \Call{isTimeUp}{$T_{\text{limit}}$}}
-    \State $\mathrm{iter} \gets \mathrm{iter} + 1$; $\mathrm{skipMain} \gets \mathrm{false}$
-    \If{$\pi^*.\mathrm{feasible}$ \textbf{and} $\mathrm{itersSinceBest} \ge \mathrm{stagnationLimit}$}
-        \State $\mathrm{itersSinceBest} \gets 0$; $T \gets \max(2.0, \; 0.010 \cdot \mathrm{cost}(\pi^*))$
-        \If{$|\texttt{elitePool}| \ge 2$}
-            \State Sample $p_B \in \texttt{elitePool} \setminus \{\mathrm{best}(\texttt{elitePool})\}$
-            \If{\Call{applyPartitionCrossover}{$\mathrm{best}(\texttt{elitePool}), p_B, \pi_{\text{px}}$}}
-                \State $\pi_{\text{px}} \gets \Call{runVND}{\pi_{\text{px}}}$; verify \Call{evaluateSolution}{$\pi_{\text{px}}, \mathrm{true}$}
-                \State Insert $\pi_{\text{px}}$ into $\texttt{elitePool}$; update $\pi^*$ if improved; $\pi_{\text{cur}} \gets \pi_{\text{px}}$; $\mathrm{skipMain} \gets \mathrm{true}$
-            \EndIf
-        \EndIf
-        \If{\textbf{not} $\mathrm{skipMain}$}
-            \State With prob $0.30$: \Call{EliteRestart}{$\pi_{\text{cur}}, \texttt{elitePool}$}
-            \State \textbf{else}: \Call{PerturbationKick}{$\pi_{\text{cur}}, k_{\text{kick}}$}; if feasible, run \Call{runVND}{} and verify
-        \EndIf
+    \State $\mathrm{iter} \gets \mathrm{iter} + 1$
+    \If{$\pi^*.\mathrm{feasible}$ \textbf{and} stagnated} \Comment{Stagnation recovery}
+        \State Reset $T$; try \Call{TW-PX}{$\mathrm{best}(\texttt{elitePool}), p_B$} + \Call{runVND}{} + verify
+        \State \textbf{if} no improvement \textbf{then} \Call{EliteRestart}{} (30\%) \textbf{or} \Call{PerturbationKick}{} (70\%)
+        \State \textbf{continue} after SA cooling and periodic \Call{updateWeights}{}
     \EndIf
-    \If{\textbf{not} $\mathrm{skipMain}$}
-        \State Select $(op_D, op_R)$ by Roulette Wheel; sample $q \in [q_{\min}, q_{\max}]$; $\mathrm{reward} \gets 0$
-        \If{\textbf{not} $\pi^*.\mathrm{feasible}$ \textbf{and} $\mathrm{iter} \bmod 2 = 0$}
-            \State $(\pi', U') \gets \Call{LocalizedEjectionRepair}{\pi_{\text{cur}}, U, op_R}$
-        \Else
-            \State $(\pi_{\text{rem}}, D) \gets \textproc{Destroy}(op_D, \pi_{\text{cur}}, q)$
-            \State $(\pi', U') \gets \textproc{Repair}(op_R, \pi_{\text{rem}}, D \cup U)$ \Comment{Top-3 Cache (exact $m \le 1600$)}
-        \EndIf
-        \If{\textbf{not} $\pi^*.\mathrm{feasible}$}
-            \If{$U' = \emptyset$ \textbf{and} \Call{evaluateSolution}{$\pi', \mathrm{true}$}}
-                \State $\pi' \gets \Call{runVND}{\pi'}$; verify \Call{evaluateSolution}{$\pi', \mathrm{true}$} \Comment{preserves feasibility}
-                \State $\pi^* \gets \pi_{\text{cur}} \gets \pi'$; reset $T$; $\mathrm{reward} \gets 20$
-            \ElsIf{$|U'| < |U|$ \textbf{or} ($|U'| = |U|$ \textbf{and} $\mathrm{cost}(\pi') < \mathrm{cost}(\pi_{\text{cur}})$)}
-                \State $\pi_{\text{cur}} \gets \pi'$; $U \gets U'$; $\mathrm{reward} \gets 8$
-            \ElsIf{$|U'| = |U|$ \textbf{and} $\mathrm{rand}(0,1) < \exp(-\Delta/\max(1,T))$}
-                \State $\pi_{\text{cur}} \gets \pi'$; $U \gets U'$; $\mathrm{reward} \gets 1$
-            \EndIf
-        \ElsIf{$U' = \emptyset$}
-            \State $\mathrm{itersSinceBest} \gets \mathrm{itersSinceBest} + 1$
-            \If{\Call{shouldPolish}{$\pi', \pi_{\text{cur}}, \pi^*, \mathrm{iter}, N$}} \State $\pi' \gets \Call{runVND}{\pi'}$ \EndIf
-            \If{$\mathrm{iter} \bmod 35 = 0$ \textbf{and} \Call{applyPartitionCrossover}{$\pi', \mathrm{sample}(\texttt{elitePool}), \pi_{\text{px}}$}}
-                \State $\pi_{\text{px}} \gets \Call{runVND}{\pi_{\text{px}}}$; \If{$\mathrm{cost}(\pi_{\text{px}}) < \mathrm{cost}(\pi')$} \State $\pi' \gets \pi_{\text{px}}$ \EndIf
-            \EndIf
-            \State Try insert feasible distinct $\pi'$ into $\texttt{elitePool}$
-            \If{$\mathrm{cost}(\pi') < \mathrm{cost}(\pi^*)$ \textbf{and} \Call{evaluateSolution}{$\pi', \mathrm{true}$}}
-                \State $\pi^* \gets \pi_{\text{cur}} \gets \pi'$; $\mathrm{itersSinceBest} \gets 0$; $\mathrm{reward} \gets 15$
-            \ElsIf{$\mathrm{cost}(\pi') < \mathrm{cost}(\pi_{\text{cur}})$}
-                \State $\pi_{\text{cur}} \gets \pi'$; $\mathrm{reward} \gets 5$
-            \ElsIf{$\mathrm{rand}(0,1) < \exp(-\Delta/\max(1,T))$}
-                \State $\pi_{\text{cur}} \gets \pi'$; $\mathrm{reward} \gets 1$
-            \EndIf
-        \Else
-            \State Reject $\pi'$ (keep $\pi_{\text{cur}}$, skip $\texttt{elitePool}$); $\mathrm{itersSinceBest} \gets \mathrm{itersSinceBest} + 1$; $\mathrm{reward} \gets 0$
-        \EndIf
-        \State Record operator usage $(op_D, op_R)$ with $\mathrm{reward}$
+    \State Select $(op_D, op_R)$ via Roulette Wheel; sample $q \in [q_{\min}, q_{\max}]$
+    \If{\textbf{not} $\pi^*.\mathrm{feasible}$ \textbf{and} $\mathrm{iter} \bmod 2 = 0$}
+        \State $(\pi', U') \gets \Call{LocalizedEjectionRepair}{\pi_{\text{cur}}, U, op_R}$
+    \Else
+        \State $(\pi_{\text{rem}}, D) \gets \textproc{Destroy}(op_D, \pi_{\text{cur}}, q)$
+        \State $(\pi', U') \gets \textproc{Repair}(op_R, \pi_{\text{rem}}, D \cup U)$ \Comment{Top-3 Cache (exact $m \le 1600$)}
     \EndIf
-    \State $T \gets \max(0.2, \; 0.9995\,T)$; \If{$\mathrm{iter} \bmod 50 = 0$} \State \Call{updateWeights}{$0.2$} \EndIf
+    \If{\textbf{not} $\pi^*.\mathrm{feasible}$} \Comment{Phase 1: feasibility recovery}
+        \If{$U' = \emptyset$ \textbf{and} \Call{evaluateSolution}{$\pi', \mathrm{true}$}}
+            \State $\pi' \gets \Call{runVND}{\pi'}$; verify; $\pi^* \gets \pi_{\text{cur}} \gets \pi'$; reset $T$
+        \Else
+            \State Accept $(\pi', U')$ by lexicographic $(|U'|, \mathrm{cost})$ + SA on ties $|U'| = |U|$
+        \EndIf
+    \ElsIf{$U' = \emptyset$} \Comment{Phase 2: cost optimization}
+        \If{\Call{shouldPolish}{$\pi', \pi_{\text{cur}}, \pi^*, \mathrm{iter}, N$}} \State $\pi' \gets \Call{runVND}{\pi'}$ \EndIf
+        \If{$\mathrm{iter} \bmod 35 = 0$} \State try \Call{TW-PX}{$\pi', \mathrm{sample}(\texttt{elitePool})$} + \Call{runVND}{} \EndIf
+        \State Insert distinct $\pi'$ into \texttt{elitePool}
+        \If{$\mathrm{cost}(\pi') < \mathrm{cost}(\pi^*)$ \textbf{and} \Call{evaluateSolution}{$\pi', \mathrm{true}$}} \State $\pi^* \gets \pi_{\text{cur}} \gets \pi'$
+        \Else \State accept $\pi'$ into $\pi_{\text{cur}}$ via SA $\exp(-\Delta / \max(1, T))$ \EndIf
+    \Else \State reject $\pi'$ (keep $\pi_{\text{cur}}$, $\mathrm{reward} \gets 0$)
+    \EndIf
+    \State Record reward; $T \gets \max(0.2, 0.9995\,T)$; every 50 iters: \Call{updateWeights}{$0.2$}
 \EndWhile
 \State \Return $\pi^*$
 \end{algorithmic}

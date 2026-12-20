@@ -1,14 +1,14 @@
-\documentclass[11pt,a4paper]{article}
+\documentclass[10pt,a4paper]{article}
 
 \usepackage[utf8]{inputenc}
 \usepackage[T5]{fontenc}
 \usepackage[vietnamese]{babel}
 \usepackage{geometry}
-\geometry{top=2.0cm, bottom=2.0cm, left=2.2cm, right=1.9cm}
+\geometry{top=1.75cm, bottom=1.75cm, left=1.9cm, right=1.7cm}
 
 \usepackage{setspace}
-\setstretch{1.14}
-\setlength{\parskip}{4pt}
+\setstretch{1.08}
+\setlength{\parskip}{3pt}
 \setlength{\parindent}{0pt}
 \setlength{\emergencystretch}{2.5em}
 
@@ -93,7 +93,7 @@
 \begin{figure}[htbp]
     \centering
     \IfFileExists{images/#1}{%
-        {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{bordergray}{white}{\includegraphics[width=0.99\textwidth]{images/#1}}}%
+        {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{bordergray}{white}{\includegraphics[width=0.88\textwidth]{images/#1}}}%
     }{%
         \begin{tikzpicture}
             \node[
@@ -151,16 +151,7 @@
 % TOM TAT & MUC LUC
 % =====================================================================
 \pagenumbering{roman}
-\section*{Tóm tắt}
-\addcontentsline{toc}{section}{Tóm tắt}
-Báo cáo trình bày việc thiết kế, cài đặt và kiểm chứng thuật toán metaheuristic \textbf{\texttt{ALNS-4VND-EP}} (bằng C++20 đơn luồng) cho bài toán Open-TSPTW (hỗ trợ ma trận đối xứng lẫn bất đối xứng và quy đổi Closed-TSPTW qua dummy sink), cùng công cụ trực quan hóa \texttt{TSPTW Studio}. Bộ giải kết hợp tiền xử lý thu hẹp khung thời gian kiểu Dumas mở rộng cho tuyến mở, phục hồi khả thi \texttt{Localized Ejection}, \textit{Waiting-Barrier Top-3 Cache} (chính xác khi $m \le 1{,}600$), \texttt{candidate-restricted 4-VND} ($K=48$ khi $N>350$) và lai ghép \texttt{TW-PX} trên cấu trúc tóm tắt đoạn \texttt{BiSegment}. Trong thực nghiệm ở mức tải đồng đều \texttt{-j 12} (120.0s/bài, 1 seed = 42), \texttt{ALNS-4VND-EP} đạt $465/465$ khả thi và $464/465$ $\le$ BKS trên 465 bài chuẩn quốc tế (Gap $+0.0022\%$, Avg TTB $0.46\text{s}$; đạt $14{,}491$ trên \texttt{rbg233.2} khớp cận dưới Baldacci et al.~\cite{baldacci2012} và $16{,}667$ trên \texttt{n400w300.001}), đồng thời đạt $75/75$ khả thi trên 75 bài tự sinh tới $N=1{,}000$ (so với $70/75$ của \texttt{GVNS} và $44/75$ của \texttt{OR-Tools GLS}) và khớp $38/38$ bài được \texttt{CP-SAT} chứng minh \texttt{OPTIMAL}.
-
-\section*{Abstract}
-\addcontentsline{toc}{section}{Abstract}
-This report presents the design, implementation, and experimental verification of \textbf{\texttt{ALNS-4VND-EP}}, a single-threaded C++20 metaheuristic for the Open Traveling Salesman Problem with Time Windows (\textit{Open-TSPTW}), supporting both symmetric and asymmetric travel matrices as well as Closed-TSPTW instances via a dummy-sink reduction, accompanied by the \texttt{TSPTW Studio} visualization platform. The solver integrates open-route Dumas-style time-window tightening, \texttt{Localized Ejection} feasibility repair, a \textit{Waiting-Barrier Top-3 Cache} (exact for route lengths $m \le 1{,}600$), candidate-restricted \texttt{4-VND} ($K=48$ for $N>350$), and \texttt{TW-PX} partition crossover over a \texttt{BiSegment} Time-Warp segment summary. Under matched \texttt{-j 12} concurrency on an Apple M5 Pro workstation (120.0s/instance, single seed $= 42$), \texttt{ALNS-4VND-EP} achieves $465/465$ feasibility and $464/465$ $\le$ BKS across 465 international benchmarks (avg gap $+0.0022\%$, avg TTB $0.46\text{s}$; reaching $14{,}491$ on \texttt{rbg233.2}, matching the published lower bound of Baldacci et al.~\cite{baldacci2012}, and $16{,}667$ on \texttt{n400w300.001}), $75/75$ feasibility on 75 generated open instances up to $N=1{,}000$ (vs.\ $70/75$ for \texttt{GVNS} and $44/75$ for \texttt{OR-Tools GLS}), and matches all $38/38$ instances proven \texttt{OPTIMAL} by \texttt{CP-SAT}.
-\newpage
-
-\tableofcontents
+{\small\begin{spacing}{1.05}\tableofcontents\end{spacing}}
 \newpage
 
 \pagenumbering{arabic}
@@ -170,13 +161,15 @@ This report presents the design, implementation, and experimental verification o
 \input{sections/03_experiments_benchmarks}
 \input{sections/04_web_studio}
 \input{sections/05_conclusion}
+\input{sections/appendix_proofs}
 
 % =====================================================================
 % TAI LIEU THAM KHAO
 % =====================================================================
+\begin{spacing}{1.02}
 \begin{thebibliography}{26}
 \footnotesize
-\setlength{\itemsep}{0.6pt}
+\setlength{\itemsep}{0.2pt}
 \bibitem{dumas1995}
 Y. Dumas, J. Desrosiers, E. G\'elinas, and M. M. Solomon,
 ``An optimal algorithm for the traveling salesman problem with time windows,''
@@ -307,5 +300,6 @@ C. Voudouris and E. Tsang,
 ``Guided local search and its application to the traveling salesman problem,''
 \textit{European Journal of Operational Research}, vol. 113, no. 2, pp. 469--499, 1999.
 \end{thebibliography}
+\end{spacing}
 
 \end{document}

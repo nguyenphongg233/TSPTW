@@ -6,14 +6,14 @@ Bài toán Người giao hàng có khung thời gian (\textit{Traveling Salesman
 
 Trong Project 1, trọng tâm chính (80\%) là thiết kế bộ giải C++20 đơn luồng \textbf{\texttt{ALNS-4VND-EP}} (\textit{Adaptive Large Neighborhood Search -- 4-Neighborhood Variable Neighborhood Descent -- ElitePool}) cho bài toán Open-TSPTW với ma trận di chuyển đối xứng hoặc bất đối xứng (quy mô tới $N \le 1{,}000$), đồng thời hỗ trợ các trường hợp Closed-TSPTW thông qua phép quy đổi sang mô hình tuyến mở. Phần bổ trợ (20\%) là nền tảng trực quan hóa \texttt{TSPTW Studio}. Các kỹ thuật sử dụng trong dự án được phân làm ba nhóm:
 \begin{itemize}
-    \item \textbf{Kế thừa từ tài liệu:} Khung \textit{ALNS} \cite{ropke2006}, khung VNS/VND \cite{mladenovic1997}, hậu tố Savelsbergh \cite{savelsbergh1985}, thu hẹp khung kiểu Dumas \cite{dumas1995} (kèm mở rộng điều kiện tuyến mở cho $l_u$) và phép tóm tắt đoạn kết hợp kiểu Time-Warp của Vidal et al. \cite{vidal2013} (\texttt{DirMonoid}/\texttt{BiSegment}).
-    \item \textbf{Cải tiến thuật toán:} Danh sách ứng viên tách hai chiều, lân cận \texttt{4-VND} giới hạn theo ứng viên, phục hồi \texttt{Localized Ejection} và lai ghép \texttt{TW-PX} dùng Pareto DP chùm $B = 12$.
-    \item \textbf{Tối ưu triển khai:} Bộ đệm \textit{Waiting-Barrier Top-3 Cache} (chính xác khi $m \le 1{,}600$) và nền tảng web \texttt{TSPTW Studio}.
+    \item \textbf{Kế thừa từ tài liệu:} Khung \textit{ALNS} \cite{ropke2006}, khung VNS/VND \cite{mladenovic1997}, hậu tố Savelsbergh \cite{savelsbergh1985}, thu hẹp khung kiểu Dumas \cite{dumas1995} (mở rộng điều kiện tuyến mở cho $l_u$) và phép tóm tắt đoạn kết hợp kiểu Time-Warp của Vidal et al. \cite{vidal2013} (\texttt{DirMonoid}/\texttt{BiSegment}).
+    \item \textbf{Cải tiến thuật toán:} Candidate list tách hai chiều, \texttt{candidate-restricted 4-VND}, phục hồi \texttt{Localized Ejection} và lai ghép \texttt{TW-PX} dùng Pareto DP với beam width $B = 12$.
+    \item \textbf{Tối ưu triển khai:} \textit{Waiting-Barrier Top-3 Cache} (chính xác khi $m \le 1{,}600$) và nền tảng web \texttt{TSPTW Studio}.
 \end{itemize}
 
 \subsection{Tổng quan các hướng tiếp cận TSPTW và bảng ký hiệu}
 
-Các phương pháp giải chính xác cho TSPTW đã phát triển từ quy hoạch động khử trạng thái của Dumas et al.~\cite{dumas1995}, thuật toán Branch-and-Cut cho biến thể bất đối xứng của Ascheuer et al.~\cite{ascheuer2001}, phép thư giãn không gian trạng thái của Baldacci et al.~\cite{baldacci2012} tới tìm kiếm trạng thái tổng quát DIDP~\cite{kuroiwa2024}. Các phương pháp này cung cấp cận dưới chặt hoặc chứng minh tối ưu, nhưng chi phí thời gian thường tăng nhanh khi $N$ lớn hoặc khung thời gian rộng.
+Các phương pháp giải chính xác cho TSPTW đã phát triển từ quy hoạch động khử trạng thái của Dumas et al.~\cite{dumas1995}, thuật toán Branch-and-Cut cho biến thể bất đối xứng của Ascheuer et al.~\cite{ascheuer2001}, \textit{state-space relaxation} của Baldacci et al.~\cite{baldacci2012} tới tìm kiếm trạng thái tổng quát DIDP~\cite{kuroiwa2024}. Các phương pháp này cung cấp cận dưới chặt hoặc chứng minh tối ưu, nhưng chi phí thời gian thường tăng nhanh khi $N$ lớn hoặc khung thời gian rộng.
 
 Ở hướng metaheuristic, thực nghiệm kinh điển ghi nhận các khung tìm kiếm lân cận lớn và lai ghép như Compressed Annealing của Ohlmann và Thomas~\cite{ohlmann2007}, GVNS của da Silva và Urrutia~\cite{silva2010}, Beam-ACO của L\'opez-Ib\'a\~nez và Blum~\cite{lopezibanez2010}, ALNS của Ropke và Pisinger~\cite{ropke2006}, và HGS kết hợp tóm tắt đoạn Time-Warp của Vidal et al.~\cite{vidal2013}. Các toán tử cục bộ và phá hủy--sửa chữa nền tảng bao gồm 2-opt~\cite{lin1965}, Or-opt~\cite{or1976}, chèn dựa trên độ hối tiếc và khung thời gian~\cite{solomon1987,potvin1993}, Related/Shaw removal~\cite{shaw1998}, và Guided Local Search~\cite{voudouris1999}. Bảng~\ref{tab:notation} thống nhất các ký hiệu dùng xuyên suốt báo cáo để tránh trùng lặp.
 
@@ -31,7 +31,7 @@ $n_{\text{orig}}$ & Số khách hàng gốc của Closed-TSPTW & $N$ & Số nút
 $V_c = \{1,\dots,N\}$ & Tập khách hàng lõi; depot là $0$ & $(e_u, l_u, s_u)$ & Giờ mở, hạn hoàn thành, thời gian phục vụ tại $u$ \\
 $t_{u,v}$ & Thời gian/chi phí di chuyển cung $(u,v)$ & $A_k, B_k, F_k$ & Giờ đến, bắt đầu, hoàn thành tại vị trí $k$ \\
 $M$ & Hằng số phạt đỉnh giả (Mệnh đề~1) & $N_{\text{inst}}, N_{\text{feas}}$ & Tổng số bài và số bài khả thi (Chương~3) \\
-$K$ & Kích thước danh sách ứng viên ($K=48$) & $B$ & Độ rộng chùm Pareto DP trong \texttt{TW-PX} ($B=12$) \\
+$K$ & Kích thước candidate list ($K=48$) & $B$ & Beam width của Pareto DP trong \texttt{TW-PX} ($B=12$) \\
 $T, T_0, T_{\min}$ & Nhiệt độ SA (hiện tại, đầu, cực tiểu) & $T_{\text{limit}}, T_{\max}$ & Ngân sách thời gian; thang khoảng cách mẫu \\
 $q \in [q_{\min}, q_{\max}]$ & Số khách hàng phá hủy mỗi vòng ALNS & $m$ & Độ dài tuyến con khi sửa chữa / số phân đoạn \texttt{TW-PX} \\
 \bottomrule
@@ -76,7 +76,7 @@ Trước khi trả về trạng thái \texttt{OPTIMAL}, hàm \texttt{solve\_tspt
 
 \subsection{Quy đổi Closed-TSPTW và điều kiện tương đương}
 
-Các bộ chuẩn quốc tế phát biểu cho bài toán tuyến đóng (\textit{Closed-TSPTW}) kích thước gốc $n_{\text{orig}} \ge 1$ với $e_0 = 0$, yêu cầu xe quay về depot $0$ trước hạn $l_0$. Do thời gian phục vụ đã gộp vào ma trận di chuyển trong các tệp chuẩn, mọi khách hàng có $s_u = 0$. Kịch bản \texttt{baseline/scripts/convert\_and\_bench\_lit.py} chuyển bài toán sang lõi \texttt{open\_travel\_v2} ($N = n_{\text{orig}} + 1$) bằng cách thêm đỉnh đích giả $\text{sink} = n_{\text{orig}} + 1$ với $(e_{\text{sink}}, l_{\text{sink}}, s_{\text{sink}}) = (e_0, l_0, 0)$ và hằng số phạt $M = \max_{0 \le i \le n_{\text{orig}}} l_i + 10^6$:
+Các bộ chuẩn quốc tế phát biểu cho bài toán tuyến đóng (\textit{Closed-TSPTW}) kích thước gốc $n_{\text{orig}} \ge 1$ với $e_0 = 0$, yêu cầu xe quay về depot $0$ trước hạn $l_0$. Do thời gian phục vụ đã gộp vào ma trận di chuyển trong các tệp chuẩn, mọi khách hàng có $s_u = 0$. Kịch bản \texttt{baseline/scripts/convert\_and\_bench\_lit.py} chuyển bài toán sang lõi \texttt{open\_travel\_v2} ($N = n_{\text{orig}} + 1$) bằng cách thêm dummy sink $\text{sink} = n_{\text{orig}} + 1$ với $(e_{\text{sink}}, l_{\text{sink}}, s_{\text{sink}}) = (e_0, l_0, 0)$ và hằng số phạt $M = \max_{0 \le i \le n_{\text{orig}}} l_i + 10^6$:
 \begin{equation}
     t_{u,\text{sink}} = t_{u,0} \;(u \ge 1), \qquad
     t_{0,\text{sink}} = M, \qquad
@@ -84,7 +84,7 @@ Các bộ chuẩn quốc tế phát biểu cho bài toán tuyến đóng (\texti
     t_{\text{sink},0} = 0.
 \end{equation}
 
-\begin{proposition}[Tương đương giữa Closed-TSPTW và Open-TSPTW qua đỉnh đích giả]
+\begin{proposition}[Tương đương giữa Closed-TSPTW và Open-TSPTW qua dummy sink]
 Với bài toán Closed-TSPTW kích thước $n_{\text{orig}} \ge 1$ thỏa $e_0 = 0$, $t_{uv} \ge 0$, $s_u \ge 0$, hằng số $M = \max_{0 \le i \le n_{\text{orig}}} l_i + 10^6$, điều kiện lưu trữ đầu vào 32-bit (\texttt{int} trong \texttt{Problem::loadFromStream}, \texttt{src/problem.cpp}):
 \[
     \max\!\left(M, \max_{u} l_u, \max_{u,v} t_{uv}\right) < 2^{31},

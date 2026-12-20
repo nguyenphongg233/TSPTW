@@ -205,6 +205,9 @@ void LocalSearchEngine::applyRelocate(Solution &sol, int fromPos, int toPos, int
         if (k > maxPos && currFinish == sol.finishTime[k]) {
             break;
         }
+        if (currFinish != sol.finishTime[k]) {
+            markNeighborsActive(v);
+        }
         sol.finishTime[k] = currFinish;
         prev = v;
     }
@@ -455,6 +458,9 @@ void LocalSearchEngine::applyOrOpt(Solution &sol, int fromPos, int segLen, int i
         currFinish = std::max<int64_t>(arr, prob_.customers[v].e) + prob_.customers[v].s;
         if (k > maxPos && currFinish == sol.finishTime[k]) {
             break;
+        }
+        if (currFinish != sol.finishTime[k]) {
+            markNeighborsActive(v);
         }
         sol.finishTime[k] = currFinish;
         prev = v;
@@ -710,6 +716,9 @@ void LocalSearchEngine::applySwap(Solution &sol, int i, int j, int64_t deltaCost
         if (k > j && currFinish == sol.finishTime[k]) {
             break;
         }
+        if (currFinish != sol.finishTime[k]) {
+            markNeighborsActive(v);
+        }
         sol.finishTime[k] = currFinish;
         prev = v;
     }
@@ -873,6 +882,9 @@ void LocalSearchEngine::apply2Opt(Solution &sol, int l, int r, int64_t deltaCost
         if (k > r && currFinish == sol.finishTime[k]) {
             break;
         }
+        if (currFinish != sol.finishTime[k]) {
+            markNeighborsActive(v);
+        }
         sol.finishTime[k] = currFinish;
         prev = v;
     }
@@ -979,6 +991,7 @@ bool LocalSearchEngine::runVND(Solution &sol, std::mt19937 &rng, const Timer &ti
 
         if (orOpt(sol, rng, timer, timeLimitSec)) {
             keepGoing = true;
+            continue;
         }
         if (timer.isTimeUp(timeLimitSec)) break;
 

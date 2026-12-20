@@ -23,6 +23,7 @@ def solve_tsptw_cp(input_data, time_limit=30.0, num_workers=8):
         f.append(model.new_int_var(e[i] + s[i], l[i], f"f_{i}"))
         idx += 3
 
+    ord_var = [None] + [model.new_int_var(1, n, f"ord_{i}") for i in range(1, n + 1)]
     x = [[0] * (n + 1) for _ in range(n + 1)]
     obj_terms = []
 
@@ -37,6 +38,10 @@ def solve_tsptw_cp(input_data, time_limit=30.0, num_workers=8):
                 var = model.new_bool_var(f"x_{i}_{j}")
                 x[i][j] = var
                 model.add(f[j] >= f[i] + c + s[j]).only_enforce_if(var)
+                if i == 0:
+                    model.add(ord_var[j] == 1).only_enforce_if(var)
+                else:
+                    model.add(ord_var[j] >= ord_var[i] + 1).only_enforce_if(var)
                 obj_terms.append(c * var)
 
     for j in range(1, n + 1):
@@ -70,10 +75,12 @@ def solve_tsptw_cp(input_data, time_limit=30.0, num_workers=8):
                     route.append(nxt)
                     curr = nxt
                     break
+        if len(route) != n or len(set(route)) != n:
+            return "INCONSISTENT", 0, 0, 0, total_wall, []
         cost = int(sum(
             input_data[1 + 3 * n + (0 if k == 0 else route[k - 1]) * (n + 1) + route[k]]
             for k in range(n)
-        )) if len(route) == n else int(solver.objective_value)
+        ))
         completion_time = int(solver.value(f[curr])) if curr != 0 else 0
         best_bound = int(round(solver.best_objective_bound))
         return tag, cost, completion_time, best_bound, total_wall, route

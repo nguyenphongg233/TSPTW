@@ -269,13 +269,34 @@ def aggregate_and_plot(raw_rows, out_dir, plot_out, write_raw=True):
                 out_r[k] = f"{r[k]:.4f}"
             w.writerow(out_r)
 
+    import random
+    rng_boot = random.Random(12345)
     summary_rows = []
     for fid, label, category, flags in VARIANTS:
         ps = [r for r in per_seed_rows if r["variant"] == fid]
         feas_sum = sum(r["feas_count"] for r in ps)
         total_sum = sum(r["total_count"] for r in ps)
         cost_m, cost_s = mean_std([r["avg_cost"] for r in ps])
-        delta_m, delta_s = mean_std([r["delta_pct_vs_full"] for r in ps])
+        inst_deltas = []
+        for inst, _ in INSTANCES_N1000:
+            pair_vals = []
+            for sd in seeds:
+                rv = by_vsi.get((fid, sd, inst))
+                bv = by_vsi.get(("00_full_alns_ep", sd, inst))
+                if rv and bv and int(rv["feasible"]) == 1 and int(bv["feasible"]) == 1 and int(bv["travel_cost"]) > 0:
+                    pair_vals.append((int(rv["travel_cost"]) - int(bv["travel_cost"])) * 100.0 / int(bv["travel_cost"]))
+            if pair_vals:
+                inst_deltas.append(sum(pair_vals) / len(pair_vals))
+        delta_m = sum(inst_deltas) / len(inst_deltas) if (fid != "00_full_alns_ep" and inst_deltas) else 0.0
+        if fid == "00_full_alns_ep" or not inst_deltas:
+            ci_lo_err, ci_hi_err = 0.0, 0.0
+            delta_s = 0.0
+        else:
+            boots = sorted(sum(rng_boot.choices(inst_deltas, k=len(inst_deltas))) / len(inst_deltas) for _ in range(10000))
+            ci_lo, ci_hi = boots[250], boots[9750]
+            ci_lo_err = max(0.0, delta_m - ci_lo)
+            ci_hi_err = max(0.0, ci_hi - delta_m)
+            _, delta_s = mean_std(inst_deltas)
         wide_m, wide_s = mean_std([r["wide_avg"] for r in ps])
         ttb_m, ttb_s = mean_std([r["avg_ttb_sec"] for r in ps])
         worse_sum = sum(r["worse"] for r in ps)
@@ -292,6 +313,8 @@ def aggregate_and_plot(raw_rows, out_dir, plot_out, write_raw=True):
             "avg_cost_std": cost_s,
             "delta_pct_mean": delta_m,
             "delta_pct_std": delta_s,
+            "ci_lo_err": ci_lo_err,
+            "ci_hi_err": ci_hi_err,
             "wide_avg_mean": wide_m,
             "wide_avg_std": wide_s,
             "avg_ttb_mean": ttb_m,
@@ -309,7 +332,7 @@ def aggregate_and_plot(raw_rows, out_dir, plot_out, write_raw=True):
         "worse", "tie", "better",
     ]
     with open(sum_csv, "w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=sum_fields)
+        w = csv.DictWriter(f, fieldnames=sum_fields, extrasaction="ignore")
         w.writeheader()
         for r in summary_rows:
             out_r = dict(r)
@@ -382,7 +405,8 @@ def plot_multiseed_ablation(summary_rows, plot_out, num_seeds):
 
     labels = [r["label"] for r in ordered]
     deltas = [r["delta_pct_mean"] for r in ordered]
-    delta_stds = [r["delta_pct_std"] for r in ordered]
+    ci_lo_errs = [r.get("ci_lo_err", r["delta_pct_std"]) for r in ordered]
+    ci_hi_errs = [r.get("ci_hi_err", r["delta_pct_std"]) for r in ordered]
     ttbs = [r["avg_ttb_mean"] for r in ordered]
     ttb_stds = [r["avg_ttb_std"] for r in ordered]
 
@@ -398,24 +422,25 @@ def plot_multiseed_ablation(summary_rows, plot_out, num_seeds):
     y = np.arange(len(ordered))
 
     bars1 = ax1.barh(
-        y, deltas, xerr=delta_stds, capsize=3, height=0.62, color=cols,
+        y, deltas, xerr=[ci_lo_errs, ci_hi_errs], capsize=3, height=0.62, color=cols,
         error_kw={"ecolor": "#334155", "elinewidth": 1.1}, alpha=0.92,
     )
     ax1.set_yticks(y)
     ax1.set_yticklabels(labels, fontweight="bold")
     ax1.invert_yaxis()
     ax1.axvline(0.0, color="#334155", lw=1.1)
-    ax1.set_xlabel(f"Mean Cost Delta vs Full (%) +/- 1 Std ({num_seeds} seeds)")
+    ax1.set_xlabel(f"Instance-Level Paired Mean Delta vs Full (%) + 95% Bootstrap CI (n=15, {num_seeds} seeds)")
     ax1.set_title("(a) Mean Cost Degradation on N=1000 (Lower = Better)")
     ax1.grid(True, axis="x", alpha=0.8)
-    max_r = max((d + s for d, s in zip(deltas, delta_stds)), default=0.05)
-    min_l = min((d - s for d, s in zip(deltas, delta_stds)), default=-0.01)
+    max_r = max((d + h for d, h in zip(deltas, ci_hi_errs)), default=0.05)
+    min_l = min((d - l for d, l in zip(deltas, ci_lo_errs)), default=-0.01)
     span = max(0.04, max_r - min_l)
     ax1.set_xlim(min(-0.02, min_l - 0.12 * span), max(0.04, max_r + 0.42 * span))
 
-    for bar, dm, ds in zip(bars1, deltas, delta_stds):
-        pos_x = max(dm + ds, 0.0) + 0.03 * span
-        txt = "Baseline (0.000%)" if abs(dm) < 1e-9 and abs(ds) < 1e-9 else f"{dm:+.3f}% +/- {ds:.3f}%"
+    for bar, dm, hi_e in zip(bars1, deltas, ci_hi_errs):
+        pos_x = max(dm + hi_e, 0.0) + 0.03 * span
+        dm_clean = 0.0 if abs(dm) < 5e-5 else dm
+        txt = "Baseline (0.0000%)" if abs(dm) < 1e-9 and abs(hi_e) < 1e-9 else f"{dm_clean:+.4f}%"
         ax1.text(pos_x, bar.get_y() + bar.get_height() / 2, txt, va="center", fontsize=8.3, fontweight="bold")
 
     bars2 = ax2.barh(

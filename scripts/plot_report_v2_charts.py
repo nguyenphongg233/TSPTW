@@ -142,16 +142,24 @@ def plot_fig5_overview(out_dir: str, stats_by_suite: dict):
     ram_gvns = [stats_by_suite[k]["gvns"]["avg_ram"] for k, _ in SUITE_SPECS]
     ram_ort = [stats_by_suite[k]["ortools"]["avg_ram"] for k, _ in SUITE_SPECS]
 
-    tot_alns_hits = sum(stats_by_suite[k]["alns"]["hits"] for k, _ in SUITE_SPECS)
-    tot_gvns_hits = sum(stats_by_suite[k]["gvns"]["hits"] for k, _ in SUITE_SPECS)
-    tot_ort_hits = sum(stats_by_suite[k]["ortools"]["hits"] for k, _ in SUITE_SPECS)
-    tot_cases = sum(stats_by_suite[k]["alns"]["total"] for k, _ in SUITE_SPECS)
+    intl_keys = [k for k, _ in SUITE_SPECS[:5]]
+    gen_keys = [k for k, _ in SUITE_SPECS[5:]]
+    alns_bks = sum(stats_by_suite[k]["alns"]["hits"] for k in intl_keys)
+    alns_ref = sum(stats_by_suite[k]["alns"]["hits"] for k in gen_keys)
+    gvns_bks = sum(stats_by_suite[k]["gvns"]["hits"] for k in intl_keys)
+    gvns_ref = sum(stats_by_suite[k]["gvns"]["hits"] for k in gen_keys)
+    ort_bks = sum(stats_by_suite[k]["ortools"]["hits"] for k in intl_keys)
+    ort_ref = sum(stats_by_suite[k]["ortools"]["hits"] for k in gen_keys)
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.2, 4.4))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 4.5))
 
-    b1 = ax1.bar(x - w, hit_alns, width=w, color=PALETTE["alns"], label=f"ALNS-4VND-EP ({tot_alns_hits}/{tot_cases})")
-    b2 = ax1.bar(x, hit_gvns, width=w, color=PALETTE["gvns"], label=f"GVNS ({tot_gvns_hits}/{tot_cases})")
-    b3 = ax1.bar(x + w, hit_ort, width=w, color=PALETTE["ortools"], label=f"OR-Tools GLS ({tot_ort_hits}/{tot_cases})")
+    b1 = ax1.bar(x - w, hit_alns, width=w, color=PALETTE["alns"], label=f"ALNS-4VND-EP ({alns_bks}/465 BKS · {alns_ref}/75 Ref)")
+    b2 = ax1.bar(x, hit_gvns, width=w, color=PALETTE["gvns"], label=f"GVNS ({gvns_bks}/465 BKS · {gvns_ref}/75 Ref)")
+    b3 = ax1.bar(x + w, hit_ort, width=w, color=PALETTE["ortools"], label=f"OR-Tools GLS ({ort_bks}/465 BKS · {ort_ref}/75 Ref)")
+
+    ax1.axvline(4.5, color="#64748b", linestyle="--", linewidth=1.0, zorder=2)
+    ax1.text(2.0, 117.5, "465 bài Quốc tế (vs BKS)", ha="center", va="center", fontsize=8.0, fontweight="bold", color=PALETTE["muted"])
+    ax1.text(5.5, 117.5, "75 bài Tự sinh (vs Ref)", ha="center", va="center", fontsize=8.0, fontweight="bold", color="#0f766e")
 
     for bars, fmt in [(b1, "{:.0f}%"), (b2, "{:.1f}%"), (b3, "{:.0f}%")]:
         for bar in bars:
@@ -159,7 +167,7 @@ def plot_fig5_overview(out_dir: str, stats_by_suite: dict):
             label = "100%" if abs(h - 100.0) < 1e-6 else fmt.format(h)
             ax1.text(
                 bar.get_x() + bar.get_width() / 2,
-                h + 1.8,
+                h + 1.5,
                 label,
                 ha="center",
                 va="bottom",
@@ -168,14 +176,14 @@ def plot_fig5_overview(out_dir: str, stats_by_suite: dict):
                 rotation=90,
             )
 
-    ax1.set_title("A. Tỷ lệ đạt/vượt BKS/Ref trên 540 bài (120s, 1 luồng)")
-    ax1.set_ylabel("Tỷ lệ <= Ref/BKS (%)")
+    ax1.set_title("A. Tỷ lệ đạt/vượt mốc BKS (465) & Ref (75) ở 120s")
+    ax1.set_ylabel("Tỷ lệ <= BKS / Ref (%)")
     ax1.set_xticks(x)
     ax1.set_xticklabels(suites, fontsize=8.0)
-    ax1.set_ylim(0, 134)
+    ax1.set_ylim(0, 150)
     ax1.yaxis.grid(True, zorder=0)
     ax1.set_axisbelow(True)
-    ax1.legend(loc="upper center", ncol=3, fontsize=7.3)
+    ax1.legend(loc="upper center", ncol=1, fontsize=7.2)
 
     r1 = ax2.bar(x - w, ram_alns, width=w, color=PALETTE["alns"], label="ALNS-4VND-EP (C++20 binary)")
     r2 = ax2.bar(x, ram_gvns, width=w, color=PALETTE["gvns"], label="GVNS (C++20 binary)")
@@ -199,7 +207,7 @@ def plot_fig5_overview(out_dir: str, stats_by_suite: dict):
     max_ram = max(ram_ort) if ram_ort else 130.0
     ax2.annotate(
         f"Binary C++20 vs tiến trình Python\n({ram_n1000_alns:.1f} MB vs {ram_n1000_ort:.1f} MB tại N=1000)",
-        xy=(6 - w, ram_n1000_alns + 4.0),
+        xy=(6 - w, ram_n1000_alns + 10.5),
         xytext=(2.6, max_ram * 0.74),
         fontsize=7.9,
         color=PALETTE["text"],

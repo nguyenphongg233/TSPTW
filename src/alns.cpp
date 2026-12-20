@@ -371,7 +371,7 @@ void runIncrementalRegretInsert(Solution &sol,
     while (!pool.empty()) {
         int bestIdx = -1;
         int bestPos = -1;
-        int64_t maxRegret = -1;
+        int64_t maxRegret = std::numeric_limits<int64_t>::min();
         int64_t bestPrimaryScore = std::numeric_limits<int64_t>::max();
 
         for (int i = 0; i < static_cast<int>(pool.size()); i++) {
@@ -379,16 +379,16 @@ void runIncrementalRegretInsert(Solution &sol,
             if (cand.bestPos == -1) continue;
 
             int64_t regret = (cand.secondScore == std::numeric_limits<int64_t>::max())
-                ? (1000000LL - cand.bestScore)
+                ? (1000000000000LL - cand.bestScore)
                 : (cand.secondScore - cand.bestScore);
             if (trackThird) {
                 const int64_t gap3 = (cand.thirdScore == std::numeric_limits<int64_t>::max())
-                    ? (1000000LL - cand.bestScore)
+                    ? (1000000000000LL - cand.bestScore)
                     : (cand.thirdScore - cand.bestScore);
                 regret += gap3;
             }
 
-            if (regret > maxRegret || (regret == maxRegret && cand.bestScore < bestPrimaryScore)) {
+            if (bestIdx == -1 || regret > maxRegret || (regret == maxRegret && cand.bestScore < bestPrimaryScore)) {
                 maxRegret = regret;
                 bestPrimaryScore = cand.bestScore;
                 bestIdx = i;
@@ -424,7 +424,6 @@ void runIncrementalRegretInsert(Solution &sol,
         const int affectedLo = std::max(0, changedBwdStart);
         const int affectedHi = std::min(mNew, changedFwdEnd + 1);
         const int64_t affectedTimeLo = (affectedLo == 0) ? 0 : sol.finishTime[affectedLo - 1];
-        const int64_t affectedTimeHi = (affectedHi <= 0) ? 0 : sol.finishTime[std::min(mNew - 1, affectedHi)];
 
         for (size_t i = 0; i < pool.size(); i++) {
             const int u = pool[i];
@@ -444,8 +443,7 @@ void runIncrementalRegretInsert(Solution &sol,
                                               graph, usePosMap ? &posInRoute : nullptr);
             } else {
                 const int64_t latestStartU = static_cast<int64_t>(prob.customers[u].l) - prob.customers[u].s;
-                const int64_t earlyBoundU = std::max<int64_t>(0, static_cast<int64_t>(prob.customers[u].e) - 1400);
-                if (affectedTimeLo <= latestStartU && affectedTimeHi >= earlyBoundU) {
+                if (affectedTimeLo <= latestStartU) {
                     evaluateSlotRange(prob, sol, maxLatestStart, u, affectedLo, affectedHi,
                                       preserveSlack, trackThird, noiseAmp, noiseSeed, c);
                 }
@@ -826,20 +824,16 @@ bool applyPartitionCrossover(const Problem &prob,
     cuts.reserve(64);
     cuts.push_back(-1);
 
-    bool currentDiff = false;
     for (int k = 0; k < n; k++) {
         const int uA = parentA.route[k];
         const int uB = parentB.route[k];
-        if (uA != uB) currentDiff = true;
         xorA ^= splitMix64(static_cast<uint64_t>(uA) * 0x9e3779b185ebca87ULL);
         xorB ^= splitMix64(static_cast<uint64_t>(uB) * 0x9e3779b185ebca87ULL);
 
         if (xorA == xorB) {
             cuts.push_back(k);
-            currentDiff = false;
         }
     }
-    (void)currentDiff;
 
     const int numSegs = static_cast<int>(cuts.size()) - 1;
     if (numSegs <= 1) return false;
@@ -1206,85 +1200,97 @@ Solution ALNS::solve() {
     while (!isStopped() && !timer.isTimeUp(cfg.timeLimitSec)) {
         iter++;
 
+        bool skipMainStep = false;
+
         if (bestSol.feasible && itersSinceBest >= stagnationLimit && !isStopped() && !timer.isTimeUp(cfg.timeLimitSec)) {
             itersSinceBest = 0;
             totalRestarts++;
             temp = std::max(2.0, static_cast<double>(bestSol.travelCost) * 0.010);
 
             if (cfg.enablePartitionCrossover && cfg.useElitePool && elitePool.size() >= 2) {
-                const Solution &pA = elitePool.entries().back();
-                const Solution &pB = elitePool.sample(rng);
+                const auto &poolEntries = elitePool.entries();
+                const size_t pAIdx = poolEntries.size() - 1;
+                const size_t pBIdx = static_cast<size_t>(rng() % static_cast<uint32_t>(pAIdx));
+                const Solution &pA = poolEntries[pAIdx];
+                const Solution &pB = poolEntries[pBIdx];
                 Solution pxChild(n);
                 twpxAttempts++;
                 if (applyPartitionCrossover(prob, pA, pB, pxChild)) {
                     if (cfg.useLocalSearch && !isStopped() && !timer.isTimeUp(cfg.timeLimitSec)) {
                         lsEngine.runVND(pxChild, rng, timer, cfg.timeLimitSec);
                     }
-                    elitePool.tryInsert(pxChild);
-                    if (pxChild.travelCost < bestSol.travelCost) {
-                        twpxImprovements++;
-                        bestSol = pxChild;
-                        timeToBestSec = timer.elapsedSeconds();
-                        bestIter = iter;
-                        emitBest(iter, timeToBestSec * 1000.0, bestSol, "tw_px_restart", "", "");
-                        if (logOut.is_open()) {
-                            logOut << "#iter = " << iter
-                                   << " | obj = " << bestSol.travelCost
-                                   << " | completion = " << bestSol.completionTime
-                                   << " | time = " << std::fixed << std::setprecision(4) << timeToBestSec
-                                   << "s | op = TW-PX Partition Crossover + VND\n";
+                    if (evaluateSolution(prob, pxChild, true)) {
+                        elitePool.tryInsert(pxChild);
+                        if (pxChild.travelCost < bestSol.travelCost) {
+                            twpxImprovements++;
+                            bestSol = pxChild;
+                            timeToBestSec = timer.elapsedSeconds();
+                            bestIter = iter;
+                            emitBest(iter, timeToBestSec * 1000.0, bestSol, "tw_px_restart", "", "");
+                            if (logOut.is_open()) {
+                                logOut << "#iter = " << iter
+                                       << " | obj = " << bestSol.travelCost
+                                       << " | completion = " << bestSol.completionTime
+                                       << " | time = " << std::fixed << std::setprecision(4) << timeToBestSec
+                                       << "s | op = TW-PX Partition Crossover + VND\n";
+                            }
                         }
+                        currentSol = std::move(pxChild);
+                        uninserted.clear();
+                        skipMainStep = true;
                     }
-                    currentSol = std::move(pxChild);
-                    uninserted.clear();
-                    continue;
                 }
             }
 
-            if (cfg.useElitePool && !elitePool.empty() && probDist(rng) < cfg.eliteRestartProb) {
-                currentSol = elitePool.sample(rng);
-                uninserted.clear();
-                eliteRestarts++;
-            } else {
-                Solution kicked = (!cfg.useElitePool || elitePool.empty()) ? bestSol : elitePool.sample(rng);
-                std::vector<int> kickRemoved;
-                const int kickCount = std::max(6, std::min(130, n / 6));
-                const int kickOpIdx = static_cast<int>(rng() % destroyOperators.size());
-                destroyOperators[kickOpIdx]->apply(kicked, prob, kickRemoved, kickCount, rng);
-                const int kickRepIdx = static_cast<int>(rng() % repairOperators.size());
-                repairOperators[kickRepIdx]->apply(kicked, prob, kickRemoved, kickCount, rng);
-                if (kickRemoved.empty()) {
-                    kicked.feasible = true;
-                    if (cfg.useLocalSearch && !isStopped() && !timer.isTimeUp(cfg.timeLimitSec)) {
-                        lsEngine.runVND(kicked, rng, timer, cfg.timeLimitSec);
-                    }
-                    if (cfg.useElitePool) {
-                        elitePool.tryInsert(kicked);
-                    }
-                    if (kicked.travelCost < bestSol.travelCost) {
-                        bestSol = kicked;
-                        timeToBestSec = timer.elapsedSeconds();
-                        bestIter = iter;
-                        emitBest(iter,
-                                 timeToBestSec * 1000.0,
-                                 bestSol,
-                                 "perturbation_restart",
-                                 destroyOperators[kickOpIdx]->name,
-                                 repairOperators[kickRepIdx]->name);
-                        if (logOut.is_open()) {
-                            logOut << "#iter = " << iter
-                                   << " | obj = " << bestSol.travelCost
-                                   << " | completion = " << bestSol.completionTime
-                                   << " | time = " << std::fixed << std::setprecision(4) << timeToBestSec
-                                   << "s | op = Perturbation Restart + VND\n";
+            if (!skipMainStep) {
+                if (cfg.useElitePool && !elitePool.empty() && probDist(rng) < cfg.eliteRestartProb) {
+                    currentSol = elitePool.sample(rng);
+                    uninserted.clear();
+                    eliteRestarts++;
+                } else {
+                    Solution kicked = (!cfg.useElitePool || elitePool.empty()) ? bestSol : elitePool.sample(rng);
+                    std::vector<int> kickRemoved;
+                    const int kickCount = std::max(6, std::min(130, n / 6));
+                    const int kickOpIdx = static_cast<int>(rng() % destroyOperators.size());
+                    destroyOperators[kickOpIdx]->apply(kicked, prob, kickRemoved, kickCount, rng);
+                    const int kickRepIdx = static_cast<int>(rng() % repairOperators.size());
+                    repairOperators[kickRepIdx]->apply(kicked, prob, kickRemoved, kickCount, rng);
+                    if (kickRemoved.empty()) {
+                        kicked.feasible = true;
+                        if (cfg.useLocalSearch && !isStopped() && !timer.isTimeUp(cfg.timeLimitSec)) {
+                            lsEngine.runVND(kicked, rng, timer, cfg.timeLimitSec);
+                        }
+                        if (evaluateSolution(prob, kicked, true)) {
+                            if (cfg.useElitePool) {
+                                elitePool.tryInsert(kicked);
+                            }
+                            if (kicked.travelCost < bestSol.travelCost) {
+                                bestSol = kicked;
+                                timeToBestSec = timer.elapsedSeconds();
+                                bestIter = iter;
+                                emitBest(iter,
+                                         timeToBestSec * 1000.0,
+                                         bestSol,
+                                         "perturbation_restart",
+                                         destroyOperators[kickOpIdx]->name,
+                                         repairOperators[kickRepIdx]->name);
+                                if (logOut.is_open()) {
+                                    logOut << "#iter = " << iter
+                                           << " | obj = " << bestSol.travelCost
+                                           << " | completion = " << bestSol.completionTime
+                                           << " | time = " << std::fixed << std::setprecision(4) << timeToBestSec
+                                           << "s | op = Perturbation Restart + VND\n";
+                                }
+                            }
+                            currentSol = std::move(kicked);
+                            uninserted.clear();
                         }
                     }
-                    currentSol = std::move(kicked);
-                    uninserted.clear();
                 }
             }
         }
 
+        if (!skipMainStep) {
         const int dIdx = selectDestroyOperator();
         const int rIdx = selectRepairOperator();
         const int q = remDist(rng);
@@ -1442,7 +1448,7 @@ Solution ALNS::solve() {
 
             const int64_t delta = candSol.travelCost - currentSol.travelCost;
 
-            if (candSol.travelCost < bestSol.travelCost) {
+            if (candSol.travelCost < bestSol.travelCost && evaluateSolution(prob, candSol, true)) {
                 bestSol = candSol;
                 currentSol = std::move(candSol);
                 itersSinceBest = 0;
@@ -1482,6 +1488,7 @@ Solution ALNS::solve() {
                        << "s | op = " << destroyOperators[dIdx]->name << " + " << repairOperators[rIdx]->name
                        << (cfg.useLocalSearch ? " + VND\n" : "\n");
             }
+        }
         }
 
         temp = std::max(0.2, temp * cfg.coolingRate);

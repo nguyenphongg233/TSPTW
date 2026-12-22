@@ -7,8 +7,14 @@ import {
   DeleteAccountRequestSchema,
   ExportUserDataResponseSchema,
   ForgotPasswordRequestSchema,
+  ListSecurityLogsResponseSchema,
   ListSessionsResponseSchema,
   LoginRequestSchema,
+  MfaDisableRequestSchema,
+  MfaEnableRequestSchema,
+  MfaEnableResponseSchema,
+  MfaSetupResponseSchema,
+  MfaVerifyLoginRequestSchema,
   OkMessageResponseSchema,
   RegisterRequestSchema,
   ResetPasswordRequestSchema,
@@ -131,10 +137,17 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     },
     async (req, reply) => {
       setNoStoreHeaders(reply);
-      const { user, sessionToken } = await deps.authService.login(req.body, buildRequestMeta(req));
+      const result = await deps.authService.login(req.body, buildRequestMeta(req));
+      if (result.mfaRequired) {
+        return reply.code(200).send({
+          mfaRequired: true,
+          challengeToken: result.challengeToken,
+          message: result.message,
+        });
+      }
       reply.header(
         "Set-Cookie",
-        serializeCookie(SESSION_COOKIE_NAME, sessionToken, {
+        serializeCookie(SESSION_COOKIE_NAME, result.sessionToken, {
           httpOnly: true,
           sameSite: "Lax",
           secure: deps.config.cookieSecure,
@@ -142,8 +155,8 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
         }),
       );
       const sessionAuth = deps.authService.buildAuthContextForUser(
-        user,
-        sessionToken,
+        result.user,
+        result.sessionToken,
         req.auth.isLegacyAdminKey,
       );
       return reply.code(200).send(deps.authService.buildMeResponse(sessionAuth, req.ip));
@@ -548,6 +561,109 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     async (req, reply) => {
       setNoStoreHeaders(reply);
       return deps.authService.confirmEmailVerification(req.body.token, req.ip || null);
+    },
+  );
+
+  typed.get(
+    "/api/v1/auth/security-log",
+    {
+      preHandler: requireAuth,
+      schema: {
+        response: {
+          200: ListSecurityLogsResponseSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      return deps.authService.listSecurityLogs(req.auth.user!.id);
+    },
+  );
+
+  typed.post(
+    "/api/v1/auth/mfa/setup",
+    {
+      preHandler: requireAuth,
+      schema: {
+        response: {
+          200: MfaSetupResponseSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      return deps.authService.setupMfa(req.auth.user!);
+    },
+  );
+
+  typed.post(
+    "/api/v1/auth/mfa/enable",
+    {
+      preHandler: requireAuth,
+      schema: {
+        body: MfaEnableRequestSchema,
+        response: {
+          200: MfaEnableResponseSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      return deps.authService.enableMfa(req.auth.user!, req.body.code, req.ip || null);
+    },
+  );
+
+  typed.post(
+    "/api/v1/auth/mfa/disable",
+    {
+      preHandler: requireAuth,
+      schema: {
+        body: MfaDisableRequestSchema,
+        response: {
+          200: z.object({ ok: z.boolean() }),
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      return deps.authService.disableMfa(req.auth.user!, req.body, req.ip || null);
+    },
+  );
+
+  typed.post(
+    "/api/v1/auth/mfa/verify-login",
+    {
+      config: {
+        rateLimit: {
+          max: deps.config.authRateLimitMax,
+          timeWindow: 60_000,
+          keyGenerator: (req: FastifyRequest) => req.ip,
+        },
+      },
+      schema: {
+        body: MfaVerifyLoginRequestSchema,
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      const meta = buildRequestMeta(req);
+      const { sessionToken, me } = deps.authService.verifyMfaLogin(
+        req.body.challengeToken,
+        req.body.code,
+        meta.ip,
+        meta.userAgent,
+        req.auth.isLegacyAdminKey,
+      );
+      reply.header(
+        "Set-Cookie",
+        serializeCookie(SESSION_COOKIE_NAME, sessionToken, {
+          httpOnly: true,
+          sameSite: "Lax",
+          secure: deps.config.cookieSecure,
+          maxAgeSec: sessionMaxAgeSec,
+        }),
+      );
+      return reply.code(200).send(me);
     },
   );
 }

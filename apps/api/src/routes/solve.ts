@@ -5,6 +5,7 @@ import { SolveRequestSchema, SolverConfigSchema } from "@tsptw/shared";
 import type { ApiConfig } from "../config.js";
 import type { AuthRepository } from "../db/auth-repository.js";
 import type { JobRepository } from "../db/repository.js";
+import { requireScope } from "../middleware/auth.js";
 import { sha256Hex, type AuthService } from "../services/auth-service.js";
 import { prepareSolveInput, ValidationError } from "../services/inp-validator.js";
 import type { GeoRoutingService, JobMatrixCache } from "../services/geo-routing.js";
@@ -48,6 +49,7 @@ export function registerSolveRoutes(app: FastifyInstance, deps: SolveRouteDeps):
   typed.post(
     "/api/v1/solve",
     {
+      preHandler: requireScope("solve:write"),
       config: {
         rateLimit: {
           hook: "preValidation",

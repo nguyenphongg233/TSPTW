@@ -10,6 +10,7 @@ import {
   CancelJobResponseSchema,
   CreateApiKeyResponseSchema,
   CreateCheckoutResponseSchema,
+  CreateShareResponseSchema,
   DeleteJobResponseSchema,
   ErrorResponseSchema,
   ExportUserDataResponseSchema,
@@ -23,11 +24,19 @@ import {
   ListApiKeysResponseSchema,
   ListBillingOrdersResponseSchema,
   ListPlansResponseSchema,
+  ListProjectsResponseSchema,
+  ListSecurityLogsResponseSchema,
   ListSessionsResponseSchema,
+  ListSharesResponseSchema,
+  LoginMfaChallengeResponseSchema,
+  MfaEnableResponseSchema,
+  MfaSetupResponseSchema,
   OkMessageResponseSchema,
   PresetCatalogResponseSchema,
   PresetDetailResponseSchema,
+  PublicRouteShareResponseSchema,
   RevokeOtherSessionsResponseSchema,
+  SavedProjectItemSchema,
   SolveResponseSchema,
   SubscriptionMeResponseSchema,
   UserPreferencesSchema,
@@ -47,6 +56,9 @@ import {
   type CreateApiKeyResponse,
   type CreateCheckoutRequest,
   type CreateCheckoutResponse,
+  type CreateProjectRequest,
+  type CreateShareRequest,
+  type CreateShareResponse,
   type DeleteAccountRequest,
   type DeleteJobResponse,
   type ExportUserDataResponse,
@@ -60,18 +72,29 @@ import {
   type ListApiKeysResponse,
   type ListBillingOrdersResponse,
   type ListPlansResponse,
+  type ListProjectsResponse,
+  type ListSecurityLogsResponse,
   type ListSessionsResponse,
+  type ListSharesResponse,
+  type LoginMfaChallengeResponse,
   type LoginRequest,
+  type MfaDisableRequest,
+  type MfaEnableResponse,
+  type MfaSetupResponse,
+  type MfaVerifyLoginRequest,
   type OkMessageResponse,
   type PresetCatalogResponse,
   type PresetDetailResponse,
+  type PublicRouteShareResponse,
   type RegisterRequest,
   type ResetPasswordRequest,
   type RevokeOtherSessionsResponse,
+  type SavedProjectItem,
   type SolveRequest,
   type SolveResponse,
   type SubscriptionMeResponse,
   type UpdateProfileRequest,
+  type UpdateProjectRequest,
   type UpdateUserPreferencesRequest,
   type UserPreferences,
 } from "@tsptw/shared";
@@ -349,14 +372,70 @@ export async function registerAccount(payload: RegisterRequest): Promise<AuthMeR
   );
 }
 
-export async function loginAccount(payload: LoginRequest): Promise<AuthMeResponse> {
+const LoginResponseSchema = z.union([
+  LoginMfaChallengeResponseSchema,
+  AuthMeResponseSchema,
+]);
+
+export async function loginAccount(
+  payload: LoginRequest,
+): Promise<AuthMeResponse | LoginMfaChallengeResponse> {
   return requestJson(
     "/api/v1/auth/login",
     {
       method: "POST",
       body: JSON.stringify(payload),
     },
+    (d) => LoginResponseSchema.parse(d),
+  );
+}
+
+export async function verifyMfaLogin(
+  payload: MfaVerifyLoginRequest,
+): Promise<AuthMeResponse> {
+  return requestJson(
+    "/api/v1/auth/mfa/verify-login",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
     (d) => AuthMeResponseSchema.parse(d),
+  );
+}
+
+export async function setupMfa(): Promise<MfaSetupResponse> {
+  return requestJson(
+    "/api/v1/auth/mfa/setup",
+    { method: "POST" },
+    (d) => MfaSetupResponseSchema.parse(d),
+  );
+}
+
+export async function enableMfa(code: string): Promise<MfaEnableResponse> {
+  return requestJson(
+    "/api/v1/auth/mfa/enable",
+    {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    },
+    (d) => MfaEnableResponseSchema.parse(d),
+  );
+}
+
+export async function disableMfa(payload: MfaDisableRequest): Promise<{ ok: boolean }> {
+  return requestJson(
+    "/api/v1/auth/mfa/disable",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    (d) => OkFlagResponseSchema.parse(d),
+  );
+}
+
+export async function listSecurityLogs(): Promise<ListSecurityLogsResponse> {
+  return requestJson("/api/v1/auth/security-log", undefined, (d) =>
+    ListSecurityLogsResponseSchema.parse(d),
   );
 }
 
@@ -696,5 +775,92 @@ export async function confirmSandboxBillingWebhook(
       body: JSON.stringify({ paymentCode }),
     },
     (d) => BillingWebhookResponseSchema.parse(d),
+  );
+}
+
+export async function listProjects(): Promise<ListProjectsResponse> {
+  return requestJson("/api/v1/projects", undefined, (d) =>
+    ListProjectsResponseSchema.parse(d),
+  );
+}
+
+export async function createProject(
+  payload: CreateProjectRequest,
+): Promise<SavedProjectItem> {
+  return requestJson(
+    "/api/v1/projects",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    (d) => SavedProjectItemSchema.parse(d),
+  );
+}
+
+export async function updateProject(
+  id: string,
+  patch: UpdateProjectRequest,
+): Promise<SavedProjectItem> {
+  return requestJson(
+    `/api/v1/projects/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    },
+    (d) => SavedProjectItemSchema.parse(d),
+  );
+}
+
+export async function deleteProject(id: string): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/v1/projects/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+    (d) => OkFlagResponseSchema.parse(d),
+  );
+}
+
+export async function duplicateProject(id: string): Promise<SavedProjectItem> {
+  return requestJson(
+    `/api/v1/projects/${encodeURIComponent(id)}/duplicate`,
+    { method: "POST" },
+    (d) => SavedProjectItemSchema.parse(d),
+  );
+}
+
+export async function createJobShare(
+  jobId: string,
+  payload: CreateShareRequest,
+): Promise<CreateShareResponse> {
+  return requestJson(
+    `/api/v1/jobs/${encodeURIComponent(jobId)}/shares`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    (d) => CreateShareResponseSchema.parse(d),
+  );
+}
+
+export async function listShares(): Promise<ListSharesResponse> {
+  return requestJson("/api/v1/shares", undefined, (d) =>
+    ListSharesResponseSchema.parse(d),
+  );
+}
+
+export async function revokeShare(id: string): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/v1/shares/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+    (d) => OkFlagResponseSchema.parse(d),
+  );
+}
+
+export async function getPublicRouteShare(
+  token: string,
+): Promise<PublicRouteShareResponse> {
+  return requestJson(
+    `/api/v1/public/shares/${encodeURIComponent(token)}`,
+    undefined,
+    (d) => PublicRouteShareResponseSchema.parse(d),
   );
 }

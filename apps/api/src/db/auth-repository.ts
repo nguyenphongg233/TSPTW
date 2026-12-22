@@ -11,6 +11,9 @@ import {
   type BillingOrderStatus,
   type PlanId,
   type PlanInfo,
+  type RouteShareItem,
+  type SavedProjectItem,
+  type SecurityLogItem,
   type SolverEngine,
   type SubscriptionInfo,
   type UserRole,
@@ -22,6 +25,8 @@ type DbRow = Record<string, unknown>;
 
 export interface UserRecord extends AuthUser {
   passwordHash: string | null;
+  failedLoginCount: number;
+  lockedUntil: string | null;
 }
 
 export interface SessionRecord {
@@ -254,6 +259,9 @@ export class AuthRepository {
     const id = String(row.id);
     const passwordHash = row.password_hash === null ? null : String(row.password_hash);
     const providers = this.listProvidersForUser(id);
+    const mfaRow = this.db
+      .prepare("SELECT enabled FROM user_mfa WHERE user_id = ?")
+      .get(id) as DbRow | undefined;
     const parsedPlan = PlanIdSchema.safeParse(String(row.plan_id));
     return {
       id,
@@ -270,6 +278,12 @@ export class AuthRepository {
         row.email_verified_at === null || row.email_verified_at === undefined
           ? null
           : String(row.email_verified_at),
+      mfaEnabled: Boolean(mfaRow && Number(mfaRow.enabled) === 1),
+      failedLoginCount: Number(row.failed_login_count ?? 0),
+      lockedUntil:
+        row.locked_until === null || row.locked_until === undefined
+          ? null
+          : String(row.locked_until),
       createdAt: String(row.created_at),
     };
   }
@@ -1115,6 +1129,347 @@ export class AuthRepository {
       const res = this.db.prepare("DELETE FROM users WHERE id = ?").run(userId);
       return Number(res.changes ?? 0) > 0;
     });
+  }
+
+  recordFailedLogin(
+    userId: string,
+    maxAttempts = 5,
+    lockMinutes = 15,
+  ): { failedLoginCount: number; lockedUntil: string | null; justLocked: boolean } {
+    const now = new Date();
+    const row = this.db
+      .prepare("SELECT failed_login_count, locked_until FROM users WHERE id = ?")
+      .get(userId) as DbRow | undefined;
+    const prevCount = Number(row?.failed_login_count ?? 0);
+    const nextCount = prevCount + 1;
+    const justLocked = nextCount >= maxAttempts;
+    const lockedUntil = justLocked
+      ? new Date(now.getTime() + lockMinutes * 60 * 1000).toISOString()
+      : null;
+    this.db
+      .prepare(
+        "UPDATE users SET failed_login_count = ?, locked_until = ?, updated_at = ? WHERE id = ?",
+      )
+      .run(nextCount, lockedUntil, now.toISOString(), userId);
+    return { failedLoginCount: nextCount, lockedUntil, justLocked };
+  }
+
+  resetLoginFailures(userId: string): void {
+    const now = new Date().toISOString();
+    this.db
+      .prepare("UPDATE users SET failed_login_count = 0, locked_until = NULL, updated_at = ? WHERE id = ?")
+      .run(now, userId);
+  }
+
+  listSecurityLogsForUser(userId: string, limit = 30): SecurityLogItem[] {
+    const clamped = Math.max(1, Math.min(100, Math.round(limit)));
+    const rows = this.db
+      .prepare(
+        `SELECT id, action, ip, meta_json, created_at
+         FROM audit_logs
+         WHERE actor_user_id = ? OR (target_type = 'user' AND target_id = ?)
+         ORDER BY id DESC
+         LIMIT ?`,
+      )
+      .all(userId, userId, clamped) as DbRow[];
+    return rows.map((row) => ({
+      id: Number(row.id),
+      action: String(row.action),
+      ipAddress: row.ip === null ? null : String(row.ip),
+      metadataJson: row.meta_json === null ? null : String(row.meta_json),
+      createdAt: String(row.created_at),
+    }));
+  }
+
+  upsertPendingMfaSecret(userId: string, secretEncrypted: string): void {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO user_mfa (user_id, secret_encrypted, enabled, verified_at, created_at, updated_at)
+         VALUES (?, ?, 0, NULL, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET
+           secret_encrypted = excluded.secret_encrypted,
+           enabled = 0,
+           verified_at = NULL,
+           updated_at = excluded.updated_at`,
+      )
+      .run(userId, secretEncrypted, now, now);
+  }
+
+  getUserMfa(
+    userId: string,
+  ): { secretEncrypted: string; enabled: boolean; verifiedAt: string | null } | null {
+    const row = this.db
+      .prepare("SELECT secret_encrypted, enabled, verified_at FROM user_mfa WHERE user_id = ?")
+      .get(userId) as DbRow | undefined;
+    if (!row) return null;
+    return {
+      secretEncrypted: String(row.secret_encrypted),
+      enabled: Number(row.enabled) === 1,
+      verifiedAt: row.verified_at === null ? null : String(row.verified_at),
+    };
+  }
+
+  enableMfaWithRecoveryCodes(userId: string, codeHashes: string[]): void {
+    const now = new Date().toISOString();
+    runInTransaction(this.db, () => {
+      this.db
+        .prepare("UPDATE user_mfa SET enabled = 1, verified_at = ?, updated_at = ? WHERE user_id = ?")
+        .run(now, now, userId);
+      this.db.prepare("DELETE FROM user_recovery_codes WHERE user_id = ?").run(userId);
+      const stmt = this.db.prepare(
+        "INSERT INTO user_recovery_codes (user_id, code_hash, created_at) VALUES (?, ?, ?)",
+      );
+      for (const h of codeHashes) {
+        stmt.run(userId, h, now);
+      }
+    });
+  }
+
+  disableUserMfa(userId: string): void {
+    runInTransaction(this.db, () => {
+      this.db.prepare("DELETE FROM user_mfa WHERE user_id = ?").run(userId);
+      this.db.prepare("DELETE FROM user_recovery_codes WHERE user_id = ?").run(userId);
+      this.db.prepare("DELETE FROM mfa_challenges WHERE user_id = ?").run(userId);
+    });
+  }
+
+  consumeRecoveryCode(userId: string, codeHash: string): boolean {
+    const now = new Date().toISOString();
+    const res = this.db
+      .prepare(
+        `UPDATE user_recovery_codes
+         SET used_at = ?
+         WHERE user_id = ? AND code_hash = ? AND used_at IS NULL`,
+      )
+      .run(now, userId, codeHash);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  createMfaChallenge(tokenHash: string, userId: string, expiresAt: string): void {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        "INSERT INTO mfa_challenges (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+      )
+      .run(tokenHash, userId, expiresAt, now);
+  }
+
+  consumeMfaChallenge(tokenHash: string): { userId: string } | null {
+    const now = new Date().toISOString();
+    return runInTransaction(this.db, () => {
+      const row = this.db
+        .prepare(
+          `SELECT user_id FROM mfa_challenges
+           WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?`,
+        )
+        .get(tokenHash, now) as DbRow | undefined;
+      if (!row) return null;
+      this.db
+        .prepare("UPDATE mfa_challenges SET used_at = ? WHERE token_hash = ?")
+        .run(now, tokenHash);
+      return { userId: String(row.user_id) };
+    });
+  }
+
+  private mapProjectRow(row: DbRow): SavedProjectItem {
+    let tags: string[] = [];
+    try {
+      const parsed = JSON.parse(String(row.tags_json ?? "[]"));
+      if (Array.isArray(parsed)) tags = parsed.map((t) => String(t));
+    } catch {}
+    const rawSource = String(row.coordinate_source);
+    const coordinateSource: SavedProjectItem["coordinateSource"] =
+      rawSource === "geo" || rawSource === "explicit" ? rawSource : "mds";
+    return {
+      id: String(row.id),
+      userId: String(row.user_id),
+      name: String(row.name),
+      description: row.description === null ? null : String(row.description),
+      coordinateSource,
+      n: Number(row.n ?? 0),
+      tags,
+      instanceJson: String(row.instance_json),
+      configJson: row.config_json === null ? null : String(row.config_json),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  listProjectsByUser(userId: string): SavedProjectItem[] {
+    const rows = this.db
+      .prepare("SELECT * FROM saved_projects WHERE user_id = ? ORDER BY updated_at DESC")
+      .all(userId) as DbRow[];
+    return rows.map((r) => this.mapProjectRow(r));
+  }
+
+  countProjectsByUser(userId: string): number {
+    const row = this.db
+      .prepare("SELECT COUNT(*) AS cnt FROM saved_projects WHERE user_id = ?")
+      .get(userId) as DbRow | undefined;
+    return Number(row?.cnt ?? 0);
+  }
+
+  findProjectByIdAndUser(id: string, userId: string): SavedProjectItem | null {
+    const row = this.db
+      .prepare("SELECT * FROM saved_projects WHERE id = ? AND user_id = ?")
+      .get(id, userId) as DbRow | undefined;
+    return row ? this.mapProjectRow(row) : null;
+  }
+
+  createProject(input: {
+    id: string;
+    userId: string;
+    name: string;
+    description?: string | null;
+    coordinateSource: "mds" | "explicit" | "geo";
+    n: number;
+    tags: string[];
+    instanceJson: string;
+    configJson?: string | null;
+  }): SavedProjectItem {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO saved_projects (
+           id, user_id, name, description, coordinate_source, n, tags_json, instance_json, config_json, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.userId,
+        input.name.trim(),
+        input.description ?? null,
+        input.coordinateSource,
+        input.n,
+        JSON.stringify(input.tags),
+        input.instanceJson,
+        input.configJson ?? null,
+        now,
+        now,
+      );
+    const created = this.findProjectByIdAndUser(input.id, input.userId);
+    if (!created) throw new Error("Failed to load newly created project");
+    return created;
+  }
+
+  updateProject(
+    id: string,
+    userId: string,
+    patch: {
+      name?: string;
+      description?: string | null;
+      coordinateSource?: "mds" | "explicit" | "geo";
+      n?: number;
+      tags?: string[];
+      instanceJson?: string;
+      configJson?: string | null;
+    },
+  ): SavedProjectItem | null {
+    const existing = this.findProjectByIdAndUser(id, userId);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `UPDATE saved_projects
+         SET name = ?, description = ?, coordinate_source = ?, n = ?, tags_json = ?, instance_json = ?, config_json = ?, updated_at = ?
+         WHERE id = ? AND user_id = ?`,
+      )
+      .run(
+        patch.name !== undefined ? patch.name.trim() : existing.name,
+        patch.description !== undefined ? patch.description : existing.description,
+        patch.coordinateSource !== undefined ? patch.coordinateSource : existing.coordinateSource,
+        patch.n !== undefined ? patch.n : existing.n,
+        patch.tags !== undefined ? JSON.stringify(patch.tags) : JSON.stringify(existing.tags),
+        patch.instanceJson !== undefined ? patch.instanceJson : existing.instanceJson,
+        patch.configJson !== undefined ? patch.configJson : existing.configJson,
+        now,
+        id,
+        userId,
+      );
+    return this.findProjectByIdAndUser(id, userId);
+  }
+
+  deleteProject(id: string, userId: string): boolean {
+    const res = this.db
+      .prepare("DELETE FROM saved_projects WHERE id = ? AND user_id = ?")
+      .run(id, userId);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  private mapRouteShareRow(row: DbRow): RouteShareItem {
+    return {
+      id: String(row.id),
+      jobId: String(row.job_id),
+      label: row.label === null ? null : String(row.label),
+      expiresAt: String(row.expires_at),
+      revokedAt: row.revoked_at === null ? null : String(row.revoked_at),
+      viewCount: Number(row.view_count ?? 0),
+      createdAt: String(row.created_at),
+    };
+  }
+
+  createRouteShare(input: {
+    id: string;
+    tokenHash: string;
+    jobId: string;
+    userId: string;
+    label: string | null;
+    expiresAt: string;
+  }): RouteShareItem {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO route_shares (id, token_hash, job_id, user_id, label, expires_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.tokenHash,
+        input.jobId,
+        input.userId,
+        input.label,
+        input.expiresAt,
+        now,
+      );
+    const row = this.db
+      .prepare("SELECT * FROM route_shares WHERE id = ?")
+      .get(input.id) as DbRow;
+    return this.mapRouteShareRow(row);
+  }
+
+  listRouteSharesByUser(userId: string): RouteShareItem[] {
+    const rows = this.db
+      .prepare("SELECT * FROM route_shares WHERE user_id = ? ORDER BY created_at DESC LIMIT 100")
+      .all(userId) as DbRow[];
+    return rows.map((r) => this.mapRouteShareRow(r));
+  }
+
+  revokeRouteShare(id: string, userId: string): boolean {
+    const now = new Date().toISOString();
+    const res = this.db
+      .prepare(
+        "UPDATE route_shares SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL",
+      )
+      .run(now, id, userId);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  findActiveRouteShareByHash(tokenHash: string): RouteShareItem | null {
+    const now = new Date().toISOString();
+    const row = this.db
+      .prepare(
+        `SELECT * FROM route_shares
+         WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?`,
+      )
+      .get(tokenHash, now) as DbRow | undefined;
+    return row ? this.mapRouteShareRow(row) : null;
+  }
+
+  incrementRouteShareViews(id: string): void {
+    this.db
+      .prepare("UPDATE route_shares SET view_count = view_count + 1 WHERE id = ?")
+      .run(id);
   }
 
   appendAuditLog(input: AppendAuditLogInput): void {

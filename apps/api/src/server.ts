@@ -20,6 +20,8 @@ import { registerAuthRoutes } from "./routes/auth.js";
 import { registerGeoRoutes } from "./routes/geo.js";
 import { registerJobsRoutes } from "./routes/jobs.js";
 import { registerPresetsRoutes } from "./routes/presets.js";
+import { registerProjectsRoutes } from "./routes/projects.js";
+import { registerSharesRoutes } from "./routes/shares.js";
 import { registerSolveRoutes } from "./routes/solve.js";
 import { registerSubscriptionsRoutes } from "./routes/subscriptions.js";
 import { AuthService, type GoogleOAuthFetcher } from "./services/auth-service.js";
@@ -80,6 +82,17 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
         message: `Rate limit exceeded. Retry in ${Math.ceil(context.ttl / 1000)}s.`,
       },
     }),
+  });
+
+  app.addHook("onSend", async (_req, reply, payload) => {
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("X-Frame-Options", "DENY");
+    reply.header("Referrer-Policy", "strict-origin-when-cross-origin");
+    reply.header("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)");
+    if (config.cookieSecure) {
+      reply.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
+    return payload;
   });
 
   await app.register(swagger, {
@@ -239,6 +252,8 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
   });
   registerJobsRoutes(app, { repo, jobManager, presetLoader, jobMatrixCache, authService });
   registerPresetsRoutes(app, { config, presetLoader, mdsCache });
+  registerProjectsRoutes(app, { authRepo });
+  registerSharesRoutes(app, { repo, authRepo });
   registerGeoRoutes(app, { config, geoRouting, authRepo, authService });
 
   app.addHook("onClose", async () => {

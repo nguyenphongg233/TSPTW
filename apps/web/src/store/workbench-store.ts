@@ -31,6 +31,7 @@ export type AppNavView =
   | "schedule"
   | "analytics"
   | "benchmarks"
+  | "projects"
   | "history"
   | "api"
   | "pricing"
@@ -95,6 +96,8 @@ export interface WorkbenchState {
   toastMessage: ToastMessagePayload | null;
 
   instance: LoadedInstance | null;
+  instanceHistoryPast: LoadedInstance[];
+  instanceHistoryFuture: LoadedInstance[];
   savedCustomersBeforeRelax: CustomerWindow[] | null;
   hasValidationErrors: boolean;
   config: SolverConfig;
@@ -145,6 +148,8 @@ export interface WorkbenchState {
   addGeoNode: (lng: number, lat: number, name?: string) => void;
   createBlankGeoCanvas: (city?: "hanoi" | "hcmc") => void;
   deleteCustomer: (id: number) => void;
+  undoInstance: () => void;
+  redoInstance: () => void;
   clearToEmptyCanvas: () => void;
   setHasValidationErrors: (hasErrors: boolean) => void;
 
@@ -211,6 +216,17 @@ function relaxCustomerWindows(customers: CustomerWindow[]): CustomerWindow[] {
   return customers.map((c) => ({ ...c, e: 0, s: 0, l: NO_TIME_WINDOW_INF }));
 }
 
+const MAX_INSTANCE_HISTORY = 30;
+
+function pushHistory(
+  past: LoadedInstance[],
+  current: LoadedInstance | null,
+): LoadedInstance[] {
+  if (!current) return past;
+  const next = [...past, current];
+  return next.length > MAX_INSTANCE_HISTORY ? next.slice(next.length - MAX_INSTANCE_HISTORY) : next;
+}
+
 export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   theme: "light",
   activeNav: "studio",
@@ -226,6 +242,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   toastMessage: null,
 
   instance: null,
+  instanceHistoryPast: [],
+  instanceHistoryFuture: [],
   savedCustomersBeforeRelax: null,
   hasValidationErrors: false,
   config: DEFAULT_SOLVER_CONFIG,
@@ -295,6 +313,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
           : instance;
       return {
         instance: nextInstance,
+        instanceHistoryPast: [],
+        instanceHistoryFuture: [],
         savedCustomersBeforeRelax,
         workspaceTab: "map",
         hasValidationErrors: nextInstance
@@ -329,6 +349,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
         routeMode: "closed",
       };
       return {
+        instanceHistoryPast: pushHistory(state.instanceHistoryPast, state.instance),
+        instanceHistoryFuture: [],
         instance: {
           ...state.instance,
           geoMeta: { ...base, ...patch },
@@ -345,6 +367,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
         c.id === id ? { ...c, ...patch } : c,
       );
       return {
+        instanceHistoryPast: pushHistory(state.instanceHistoryPast, state.instance),
+        instanceHistoryFuture: [],
         instance: {
           ...state.instance,
           customers,
@@ -376,6 +400,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
           : pt,
       );
       return {
+        instanceHistoryPast: pushHistory(state.instanceHistoryPast, state.instance),
+        instanceHistoryFuture: [],
         instance: {
           ...state.instance,
           coords,
@@ -448,6 +474,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
         [nextId]: name ?? `Stop #${nextId}`,
       };
       return {
+        instanceHistoryPast: pushHistory(state.instanceHistoryPast, state.instance),
+        instanceHistoryFuture: [],
         instance: {
           ...state.instance,
           n: nextId,
@@ -568,6 +596,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
           .map((pt, idx) => ({ ...pt, id: idx + 1 })),
       ];
       return {
+        instanceHistoryPast: pushHistory(state.instanceHistoryPast, state.instance),
+        instanceHistoryFuture: [],
         instance: {
           ...state.instance,
           n: remainingCustomers.length,
@@ -582,9 +612,43 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
       };
     }),
 
+  undoInstance: () =>
+    set((state) => {
+      if (state.instanceHistoryPast.length === 0) return state;
+      const previous = state.instanceHistoryPast[state.instanceHistoryPast.length - 1]!;
+      const nextPast = state.instanceHistoryPast.slice(0, -1);
+      const nextFuture = state.instance
+        ? [state.instance, ...state.instanceHistoryFuture].slice(0, MAX_INSTANCE_HISTORY)
+        : state.instanceHistoryFuture;
+      return {
+        instance: previous,
+        instanceHistoryPast: nextPast,
+        instanceHistoryFuture: nextFuture,
+        hasValidationErrors: computeValidationErrorFlag(previous.customers),
+        geoRouteGeometry: null,
+      };
+    }),
+
+  redoInstance: () =>
+    set((state) => {
+      if (state.instanceHistoryFuture.length === 0) return state;
+      const next = state.instanceHistoryFuture[0]!;
+      const remainingFuture = state.instanceHistoryFuture.slice(1);
+      const nextPast = pushHistory(state.instanceHistoryPast, state.instance);
+      return {
+        instance: next,
+        instanceHistoryPast: nextPast,
+        instanceHistoryFuture: remainingFuture,
+        hasValidationErrors: computeValidationErrorFlag(next.customers),
+        geoRouteGeometry: null,
+      };
+    }),
+
   clearToEmptyCanvas: () =>
     set({
       instance: null,
+      instanceHistoryPast: [],
+      instanceHistoryFuture: [],
       savedCustomersBeforeRelax: null,
       hasValidationErrors: false,
       activeJobId: null,

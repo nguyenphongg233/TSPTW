@@ -3,12 +3,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  FileSpreadsheet,
   Info,
   Keyboard,
+  Redo2,
   RefreshCw,
   Sliders,
   Table2,
   Trophy,
+  Undo2,
   Upload,
   X,
 } from "lucide-react";
@@ -27,7 +30,10 @@ import { SideNav, type NavItemDescriptor } from "@/components/layout/SideNav";
 import { SolverStatusBar } from "@/components/layout/SolverStatusBar";
 import { TabRow } from "@/components/layout/TabRow";
 import { TopBar } from "@/components/layout/TopBar";
+import { CommandPaletteModal } from "@/components/modals/CommandPaletteModal";
+import { CsvImportModal } from "@/components/modals/CsvImportModal";
 import { ExportDrawer } from "@/components/modals/ExportDrawer";
+import { GuidedTourModal } from "@/components/modals/GuidedTourModal";
 import { MultiSolverRaceModal } from "@/components/modals/MultiSolverRaceModal";
 import { UnderlineTabs, type UnderlineTabItem } from "@/components/ui/UnderlineTabs";
 import { AccountSettingsView } from "@/components/views/AccountSettingsView";
@@ -35,6 +41,7 @@ import { AdminDashboardView } from "@/components/views/AdminDashboardView";
 import { BenchmarksView } from "@/components/views/BenchmarksView";
 import { DeveloperApiView } from "@/components/views/DeveloperApiView";
 import { PricingView } from "@/components/views/PricingView";
+import { ProjectsView } from "@/components/views/ProjectsView";
 import { SettingsView } from "@/components/views/SettingsView";
 import { getObjectiveUnit } from "@/lib/chart-format";
 import { computeEdgeDiff } from "@/lib/edge-diff";
@@ -156,6 +163,10 @@ export function AppShell({
   const requestFocusConfigParam = useWorkbenchStore((s) => s.requestFocusConfigParam);
   const clearToEmptyCanvas = useWorkbenchStore((s) => s.clearToEmptyCanvas);
   const createBlankGeoCanvas = useWorkbenchStore((s) => s.createBlankGeoCanvas);
+  const canUndo = useWorkbenchStore((s) => s.instanceHistoryPast.length > 0);
+  const canRedo = useWorkbenchStore((s) => s.instanceHistoryFuture.length > 0);
+  const undoInstance = useWorkbenchStore((s) => s.undoInstance);
+  const redoInstance = useWorkbenchStore((s) => s.redoInstance);
 
   const [workspaceSidebarExpanded, setWorkspaceSidebarExpanded] = useState(false);
   const [otherSidebarCollapsed, setOtherSidebarCollapsed] = useState(false);
@@ -174,6 +185,9 @@ export function AppShell({
   const [ganttFilterRequest, setGanttFilterRequest] = useState<GanttFilterRequest | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [raceModalOpen, setRaceModalOpen] = useState(false);
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
 
   const authLoaded = useAuthStore((s) => s.loaded);
   const authLoading = useAuthStore((s) => s.loading);
@@ -426,7 +440,36 @@ export function AppShell({
         return;
       }
 
+      if ((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K")) {
+        e.preventDefault();
+        setCommandPaletteOpen((v) => !v);
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && (e.key === "z" || e.key === "Z")) {
+        if (isEditableTarget(e.target as HTMLElement | null)) return;
+        e.preventDefault();
+        if (e.shiftKey) {
+          redoInstance();
+        } else {
+          undoInstance();
+        }
+        return;
+      }
+
       if (e.key === "Escape") {
+        if (commandPaletteOpen) {
+          setCommandPaletteOpen(false);
+          return;
+        }
+        if (tourOpen) {
+          setTourOpen(false);
+          return;
+        }
+        if (csvImportOpen) {
+          setCsvImportOpen(false);
+          return;
+        }
         if (shortcutsOpen) {
           setShortcutsOpen(false);
           return;
@@ -475,7 +518,20 @@ export function AppShell({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [authModalOpen, canSolve, isSolving, exportOpen, shortcutsOpen, onSolve, onCancel]);
+  }, [
+    authModalOpen,
+    canSolve,
+    isSolving,
+    exportOpen,
+    shortcutsOpen,
+    commandPaletteOpen,
+    tourOpen,
+    csvImportOpen,
+    undoInstance,
+    redoInstance,
+    onSolve,
+    onCancel,
+  ]);
 
   const latestTelemetry = telemetry.length > 0 ? telemetry[telemetry.length - 1] : null;
 
@@ -648,6 +704,7 @@ export function AppShell({
   const navItems = useMemo<readonly NavItemDescriptor[]>(
     () => [
       { id: "studio", label: getUiLabel(prefs.language, "studio") },
+      { id: "projects", label: getUiLabel(prefs.language, "projects") },
       { id: "benchmarks", label: getUiLabel(prefs.language, "benchmarks") },
       { id: "history", label: getUiLabel(prefs.language, "history") },
       { id: "api", label: getUiLabel(prefs.language, "api") },
@@ -661,6 +718,7 @@ export function AppShell({
 
   const currentPageTitle = useMemo(() => {
     if (activeNav === "studio") return "Route Optimizer";
+    if (activeNav === "projects") return getUiLabel(prefs.language, "projects");
     if (activeNav === "benchmarks") return getUiLabel(prefs.language, "benchmarks");
     if (activeNav === "history") return getUiLabel(prefs.language, "history");
     if (activeNav === "pricing") return getUiLabel(prefs.language, "pricing");
@@ -878,7 +936,39 @@ export function AppShell({
           heightClassName="h-full"
         />
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            disabled={!canUndo}
+            onClick={() => undoInstance()}
+            title={`${getUiLabel(prefs.language, "undo")} (Cmd/Ctrl+Z)`}
+            aria-label="Undo edit"
+            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Undo2 strokeWidth={1.75} className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
+            disabled={!canRedo}
+            onClick={() => redoInstance()}
+            title={`${getUiLabel(prefs.language, "redo")} (Cmd/Ctrl+Shift+Z)`}
+            aria-label="Redo edit"
+            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Redo2 strokeWidth={1.75} className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCsvImportOpen(true)}
+            title={getUiLabel(prefs.language, "importCsv")}
+            aria-label="Import CSV orders"
+            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+          >
+            <FileSpreadsheet strokeWidth={1.75} className="h-3.5 w-3.5" />
+          </button>
+
           <button
             type="button"
             data-testid="open-race-modal-btn"
@@ -1176,6 +1266,12 @@ export function AppShell({
             </div>
           )}
 
+          {activeNav === "projects" && (
+            <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-surface)]">
+              <ProjectsView />
+            </div>
+          )}
+
           {activeNav === "benchmarks" && (
             <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-surface)]">
               <BenchmarksView
@@ -1267,6 +1363,9 @@ export function AppShell({
                 { key: "E", desc: "Open export & PDF report drawer" },
                 { key: "/", desc: "Focus stop search" },
                 { key: "Space / ← / →", desc: "Play, pause & step replay" },
+                { key: "⌘ / Ctrl + K", desc: "Open Command Palette" },
+                { key: "⌘ / Ctrl + Z", desc: "Undo last stop edit" },
+                { key: "⌘ / Ctrl + ⇧ + Z", desc: "Redo stop edit" },
                 { key: "D", desc: "Toggle Edge Diff overlay" },
               ].map((item) => (
                 <div key={item.key} className="flex items-center justify-between gap-3">
@@ -1277,12 +1376,34 @@ export function AppShell({
                 </div>
               ))}
             </dl>
+            <button
+              type="button"
+              onClick={() => {
+                setShortcutsOpen(false);
+                setTourOpen(true);
+              }}
+              className="mt-4 inline-flex h-8 w-full cursor-pointer items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)]"
+            >
+              Launch Quick Guide Tour
+            </button>
           </div>
         </div>
       )}
 
       <ExportDrawer open={exportOpen} onClose={() => setExportOpen(false)} />
       <MultiSolverRaceModal open={raceModalOpen} onClose={() => setRaceModalOpen(false)} />
+      <CsvImportModal open={csvImportOpen} onClose={() => setCsvImportOpen(false)} />
+      <CommandPaletteModal
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        onRunSolver={() => void onSolve()}
+        onOpenExport={() => setExportOpen(true)}
+        onOpenRace={() => setRaceModalOpen(true)}
+        onOpenCsvImport={() => setCsvImportOpen(true)}
+        onOpenTour={() => setTourOpen(true)}
+        onToggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
+      />
+      <GuidedTourModal open={tourOpen} onClose={() => setTourOpen(false)} />
       <AuthModal />
     </div>
   );

@@ -5,6 +5,7 @@ import {
   loginAccount,
   logoutAccount,
   registerAccount,
+  verifyMfaLogin,
 } from "../lib/api-client";
 
 export type AuthModalMode = "login" | "register";
@@ -64,11 +65,15 @@ export interface AuthState {
   guestSolveEnabled: boolean;
   authModalOpen: boolean;
   authModalMode: AuthModalMode;
+  mfaChallengeToken: string | null;
+  mfaChallengeMessage: string | null;
   error: string | null;
 
   applyMe: (me: AuthMeResponse) => void;
   hydrateAuth: (force?: boolean) => Promise<void>;
   login: (email: string, password: string) => Promise<boolean>;
+  verifyMfa: (code: string) => Promise<boolean>;
+  clearMfaChallenge: () => void;
   register: (displayName: string, email: string, password: string) => Promise<boolean>;
   logout: () => Promise<void>;
   openAuthModal: (mode?: AuthModalMode) => void;
@@ -88,11 +93,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   guestSolveEnabled: true,
   authModalOpen: false,
   authModalMode: "login",
+  mfaChallengeToken: null,
+  mfaChallengeMessage: null,
   error: null,
 
   applyMe: (me) => {
     authEpoch += 1;
-    set(mapAuthPayload(me));
+    set({
+      ...mapAuthPayload(me),
+      mfaChallengeToken: null,
+      mfaChallengeMessage: null,
+    });
   },
 
   hydrateAuth: async (force = false) => {
@@ -130,11 +141,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const seq = ++authEpoch;
     set({ loading: true, error: null });
     try {
-      const me = await loginAccount({ email, password });
+      const res = await loginAccount({ email, password });
       if (seq !== authEpoch) return false;
+      if ("mfaRequired" in res) {
+        set({
+          loading: false,
+          mfaChallengeToken: res.challengeToken,
+          mfaChallengeMessage: res.message,
+          error: null,
+        });
+        return false;
+      }
       set({
-        ...mapAuthPayload(me),
+        ...mapAuthPayload(res),
         authModalOpen: false,
+        mfaChallengeToken: null,
+        mfaChallengeMessage: null,
       });
       return true;
     } catch (err) {
@@ -147,6 +169,41 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
+  verifyMfa: async (code) => {
+    const challengeToken = get().mfaChallengeToken;
+    if (!challengeToken) {
+      set({ error: "Two-factor verification session expired. Please sign in again." });
+      return false;
+    }
+    const seq = ++authEpoch;
+    set({ loading: true, error: null });
+    try {
+      const me = await verifyMfaLogin({ challengeToken, code });
+      if (seq !== authEpoch) return false;
+      set({
+        ...mapAuthPayload(me),
+        authModalOpen: false,
+        mfaChallengeToken: null,
+        mfaChallengeMessage: null,
+      });
+      return true;
+    } catch (err) {
+      if (seq !== authEpoch) return false;
+      set({
+        loading: false,
+        error: err instanceof Error ? err.message : "Invalid verification code",
+      });
+      return false;
+    }
+  },
+
+  clearMfaChallenge: () =>
+    set({
+      mfaChallengeToken: null,
+      mfaChallengeMessage: null,
+      error: null,
+    }),
+
   register: async (displayName, email, password) => {
     const seq = ++authEpoch;
     set({ loading: true, error: null });
@@ -156,6 +213,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({
         ...mapAuthPayload(me),
         authModalOpen: false,
+        mfaChallengeToken: null,
+        mfaChallengeMessage: null,
       });
       return true;
     } catch (err) {
@@ -174,7 +233,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const me = await logoutAccount();
       if (seq !== authEpoch) return;
-      set(mapAuthPayload(me));
+      set({
+        ...mapAuthPayload(me),
+        mfaChallengeToken: null,
+        mfaChallengeMessage: null,
+      });
     } catch (err) {
       if (seq !== authEpoch) return;
       set({
@@ -188,12 +251,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({
       authModalOpen: true,
       authModalMode: mode,
+      mfaChallengeToken: null,
+      mfaChallengeMessage: null,
       error: null,
     }),
 
   closeAuthModal: () =>
     set({
       authModalOpen: false,
+      mfaChallengeToken: null,
+      mfaChallengeMessage: null,
       error: null,
     }),
 

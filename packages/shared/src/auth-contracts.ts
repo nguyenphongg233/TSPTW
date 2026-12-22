@@ -40,6 +40,7 @@ export const AuthUserSchema = z.object({
   hasPassword: z.boolean(),
   providers: z.array(z.string()),
   emailVerifiedAt: z.string().nullable().default(null),
+  mfaEnabled: z.boolean().default(false),
   createdAt: z.string(),
 });
 
@@ -279,6 +280,127 @@ export const ExportUserDataResponseSchema = z.object({
   recentJobsCount: z.number().int().nonnegative(),
 });
 
+export const SecurityLogItemSchema = z.object({
+  id: z.number().int(),
+  action: z.string(),
+  ipAddress: z.string().nullable(),
+  metadataJson: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export const ListSecurityLogsResponseSchema = z.object({
+  items: z.array(SecurityLogItemSchema),
+});
+
+export const MfaSetupResponseSchema = z.object({
+  secret: z.string(),
+  otpauthUrl: z.string(),
+});
+
+export const MfaEnableRequestSchema = z.object({
+  code: z.string().trim().min(6).max(8),
+});
+
+export const MfaEnableResponseSchema = z.object({
+  ok: z.boolean(),
+  recoveryCodes: z.array(z.string()),
+});
+
+export const MfaDisableRequestSchema = z.object({
+  password: z.string().min(1).max(128).optional(),
+  code: z.string().trim().min(6).max(32),
+});
+
+export const MfaVerifyLoginRequestSchema = z.object({
+  challengeToken: z.string().min(16).max(256),
+  code: z.string().trim().min(6).max(32),
+});
+
+export const LoginMfaChallengeResponseSchema = z.object({
+  mfaRequired: z.literal(true),
+  challengeToken: z.string(),
+  message: z.string(),
+});
+
+export const SavedProjectItemSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  coordinateSource: z.enum(["mds", "explicit", "geo"]),
+  n: z.number().int().nonnegative(),
+  tags: z.array(z.string()),
+  instanceJson: z.string(),
+  configJson: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const CreateProjectRequestSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().max(400).nullable().optional(),
+  coordinateSource: z.enum(["mds", "explicit", "geo"]),
+  n: z.number().int().nonnegative(),
+  tags: z.array(z.string().trim().min(1).max(30)).max(8).default([]),
+  instanceJson: z.string().min(2).max(2_000_000),
+  configJson: z.string().max(50_000).nullable().optional(),
+});
+
+export const UpdateProjectRequestSchema = CreateProjectRequestSchema.partial();
+
+export const ListProjectsResponseSchema = z.object({
+  items: z.array(SavedProjectItemSchema),
+});
+
+export const CreateShareRequestSchema = z.object({
+  label: z.string().trim().max(120).optional(),
+  ttlHours: z.number().int().min(1).max(720).default(168),
+});
+
+export const RouteShareItemSchema = z.object({
+  id: z.string(),
+  jobId: z.string(),
+  label: z.string().nullable(),
+  expiresAt: z.string(),
+  revokedAt: z.string().nullable(),
+  viewCount: z.number().int().nonnegative(),
+  createdAt: z.string(),
+});
+
+export const CreateShareResponseSchema = z.object({
+  share: RouteShareItemSchema,
+  token: z.string(),
+  sharePath: z.string(),
+});
+
+export const ListSharesResponseSchema = z.object({
+  items: z.array(RouteShareItemSchema),
+});
+
+export const PublicShareStopSchema = z.object({
+  order: z.number().int().nonnegative(),
+  customerId: z.number().int().nonnegative(),
+  name: z.string().nullable(),
+  x: z.number(),
+  y: z.number(),
+  e: z.number(),
+  l: z.number(),
+  s: z.number(),
+  arrival: z.number().nullable(),
+  finish: z.number().nullable(),
+});
+
+export const PublicRouteShareResponseSchema = z.object({
+  shareId: z.string(),
+  label: z.string(),
+  instanceLabel: z.string(),
+  coordinateSource: z.enum(["mds", "explicit", "geo"]),
+  feasible: z.boolean().nullable(),
+  travelCost: z.number().nullable(),
+  expiresAt: z.string(),
+  stops: z.array(PublicShareStopSchema),
+});
+
 export type UserRole = z.infer<typeof UserRoleSchema>;
 export type UserStatus = z.infer<typeof UserStatusSchema>;
 export type PlanId = z.infer<typeof PlanIdSchema>;
@@ -321,3 +443,21 @@ export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequestSchema>;
 export type DeleteAccountRequest = z.infer<typeof DeleteAccountRequestSchema>;
 export type RevokeOtherSessionsResponse = z.infer<typeof RevokeOtherSessionsResponseSchema>;
 export type ExportUserDataResponse = z.infer<typeof ExportUserDataResponseSchema>;
+export type SecurityLogItem = z.infer<typeof SecurityLogItemSchema>;
+export type ListSecurityLogsResponse = z.infer<typeof ListSecurityLogsResponseSchema>;
+export type MfaSetupResponse = z.infer<typeof MfaSetupResponseSchema>;
+export type MfaEnableRequest = z.infer<typeof MfaEnableRequestSchema>;
+export type MfaEnableResponse = z.infer<typeof MfaEnableResponseSchema>;
+export type MfaDisableRequest = z.infer<typeof MfaDisableRequestSchema>;
+export type MfaVerifyLoginRequest = z.infer<typeof MfaVerifyLoginRequestSchema>;
+export type LoginMfaChallengeResponse = z.infer<typeof LoginMfaChallengeResponseSchema>;
+export type SavedProjectItem = z.infer<typeof SavedProjectItemSchema>;
+export type CreateProjectRequest = z.infer<typeof CreateProjectRequestSchema>;
+export type UpdateProjectRequest = z.infer<typeof UpdateProjectRequestSchema>;
+export type ListProjectsResponse = z.infer<typeof ListProjectsResponseSchema>;
+export type CreateShareRequest = z.infer<typeof CreateShareRequestSchema>;
+export type RouteShareItem = z.infer<typeof RouteShareItemSchema>;
+export type CreateShareResponse = z.infer<typeof CreateShareResponseSchema>;
+export type ListSharesResponse = z.infer<typeof ListSharesResponseSchema>;
+export type PublicShareStop = z.infer<typeof PublicShareStopSchema>;
+export type PublicRouteShareResponse = z.infer<typeof PublicRouteShareResponseSchema>;

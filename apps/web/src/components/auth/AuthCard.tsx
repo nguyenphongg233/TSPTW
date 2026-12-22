@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, Eye, EyeOff, Loader2, Lock, Mail, User, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck, User, X } from "lucide-react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { getGoogleOAuthUrl } from "@/lib/api-client";
 import { useAuthStore, type AuthModalMode } from "@/store/auth-store";
@@ -74,6 +74,10 @@ export function AuthCard({
   embedded = false,
 }: AuthCardProps) {
   const login = useAuthStore((s) => s.login);
+  const verifyMfa = useAuthStore((s) => s.verifyMfa);
+  const clearMfaChallenge = useAuthStore((s) => s.clearMfaChallenge);
+  const mfaChallengeToken = useAuthStore((s) => s.mfaChallengeToken);
+  const mfaChallengeMessage = useAuthStore((s) => s.mfaChallengeMessage);
   const register = useAuthStore((s) => s.register);
   const loading = useAuthStore((s) => s.loading);
   const storeError = useAuthStore((s) => s.error);
@@ -86,6 +90,7 @@ export function AuthCard({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -103,6 +108,11 @@ export function AuthCard({
     setShowConfirmPassword(false);
     clearError();
   }, [mode, clearError]);
+
+  useEffect(() => {
+    setMfaCode("");
+    setLocalError(null);
+  }, [mfaChallengeToken]);
 
   const strength = useMemo(() => evaluatePasswordStrength(password), [password]);
 
@@ -160,6 +170,21 @@ export function AuthCard({
     }
   };
 
+  const handleMfaSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (loading) return;
+    setLocalError(null);
+    const trimmedCode = mfaCode.trim();
+    if (trimmedCode.length < 6) {
+      setLocalError("Please enter a 6-digit authenticator code or recovery code.");
+      return;
+    }
+    const ok = await verifyMfa(trimmedCode);
+    if (ok) {
+      onSuccess?.();
+    }
+  };
+
   const inputBaseClass = embedded
     ? "h-[44px] w-full rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-shadow focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15"
     : "h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none";
@@ -167,6 +192,126 @@ export function AuthCard({
   const passwordInputClass = embedded
     ? "h-[44px] w-full rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] pl-4 pr-11 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-shadow focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15"
     : "h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-9 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none";
+
+  if (mfaChallengeToken) {
+    return (
+      <div
+        className={
+          embedded
+            ? "w-full"
+            : "w-full max-w-[400px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 shadow-[var(--shadow-xs)]"
+        }
+      >
+        <div className="flex items-start justify-between gap-3">
+          {embedded ? (
+            <div className="space-y-1.5">
+              <h1 className="text-[32px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--text-primary)]">
+                Two-factor check
+              </h1>
+              <p className="text-[14px] font-medium text-[var(--text-secondary)]">
+                {mfaChallengeMessage || "Enter your 6-digit authenticator code or a recovery code."}
+              </p>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <BrandLogo variant="mark" size="md" />
+              <div>
+                <h2 className="text-[17px] font-semibold leading-tight tracking-[-0.02em] text-[var(--text-primary)]">
+                  Two-factor verification
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  {mfaChallengeMessage || "Enter a 6-digit code or recovery code"}
+                </p>
+              </div>
+            </div>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close authentication dialog"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+            >
+              <X className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          )}
+        </div>
+
+        {displayedError && (
+          <div
+            role="alert"
+            className="mt-5 flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3.5 py-2.5 text-xs text-[var(--danger-soft-text)]"
+          >
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>{displayedError}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleMfaSubmit} className={embedded ? "mt-7 space-y-4" : "mt-5 space-y-3.5"}>
+          <div>
+            <label
+              htmlFor="auth-mfa-code"
+              className="mb-1.5 block text-[13px] font-medium text-[var(--text-primary)]"
+            >
+              Verification or recovery code
+            </label>
+            <div className="relative">
+              {!embedded && (
+                <ShieldCheck className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+              )}
+              <input
+                id="auth-mfa-code"
+                type="text"
+                autoComplete="one-time-code"
+                autoFocus
+                maxLength={32}
+                value={mfaCode}
+                onChange={(e) => {
+                  setMfaCode(e.target.value);
+                  setLocalError(null);
+                }}
+                placeholder="123456 or recovery code"
+                className={`${inputBaseClass} font-mono-tabular`}
+              />
+            </div>
+            <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+              Open your authenticator app or enter one of your 8 saved recovery codes.
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className={`mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-2 bg-[#C8102E] px-4 font-semibold text-white transition-all hover:bg-[#A20D25] active:scale-[0.995] disabled:cursor-not-allowed disabled:opacity-60 ${
+              embedded ? "h-[44px] rounded-full text-[14px]" : "h-9 rounded-lg text-[13px]"
+            }`}
+          >
+            {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+            <span>Verify &amp; log in</span>
+          </button>
+        </form>
+
+        <div className={embedded ? "mt-6 text-[13px]" : "mt-4 border-t border-[var(--border-subtle)] pt-3 text-center text-xs"}>
+          <button
+            type="button"
+            onClick={() => {
+              setLocalError(null);
+              setMfaCode("");
+              clearMfaChallenge();
+            }}
+            className={`inline-flex cursor-pointer items-center gap-1.5 font-medium transition-opacity hover:opacity-75 ${
+              embedded
+                ? "text-[var(--text-primary)] underline underline-offset-4"
+                : "text-[var(--accent-soft-text)] hover:underline"
+            }`}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to sign in</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

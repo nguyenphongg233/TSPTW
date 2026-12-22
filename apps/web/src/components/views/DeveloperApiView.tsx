@@ -37,6 +37,31 @@ type SnippetLanguage = "curl" | "typescript" | "python";
 type ApiEnvironment = "production" | "local";
 
 const PRODUCTION_API_BASE = "https://api.tsptw.studio";
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+const API_KEY_SCOPE_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: "solve:write", label: "solve:write" },
+  { id: "jobs:read", label: "jobs:read" },
+  { id: "jobs:write", label: "jobs:write" },
+  { id: "geo:read", label: "geo:read" },
+];
+
+const DEFAULT_API_KEY_SCOPES: string[] = [
+  "solve:write",
+  "jobs:read",
+  "jobs:write",
+  "geo:read",
+];
+
+function getExpiryWarningState(expiresAt: string | null): "expired" | "soon" | null {
+  if (!expiresAt) return null;
+  const expiresMs = new Date(expiresAt).getTime();
+  if (Number.isNaN(expiresMs)) return null;
+  const remainingMs = expiresMs - Date.now();
+  if (remainingMs <= 0) return "expired";
+  if (remainingMs <= SEVEN_DAYS_MS) return "soon";
+  return null;
+}
 
 const ENDPOINT_REFERENCE: ReadonlyArray<{
   method: "POST" | "GET";
@@ -339,6 +364,7 @@ export function DeveloperApiView() {
   const [keysError, setKeysError] = useState<string | null>(null);
   const [newKeyName, setNewKeyName] = useState("");
   const [expiresInDays, setExpiresInDays] = useState<string>("");
+  const [selectedScopes, setSelectedScopes] = useState<string[]>(DEFAULT_API_KEY_SCOPES);
   const [creatingKey, setCreatingKey] = useState(false);
   const [busyKeyId, setBusyKeyId] = useState<string | null>(null);
   const [revealedSecret, setRevealedSecret] = useState<{ label: string; rawKey: string } | null>(
@@ -583,11 +609,21 @@ export function DeveloperApiView() {
     }
   };
 
+  const toggleScope = (scopeId: string) => {
+    setSelectedScopes((prev) =>
+      prev.includes(scopeId) ? prev.filter((s) => s !== scopeId) : [...prev, scopeId],
+    );
+  };
+
   const handleCreateKey = async (event: React.FormEvent) => {
     event.preventDefault();
     const trimmedName = newKeyName.trim();
     if (!trimmedName) {
       setKeysError("Please provide a name for the API key.");
+      return;
+    }
+    if (selectedScopes.length === 0) {
+      setKeysError("Select at least one permission scope.");
       return;
     }
     let parsedExpiry: number | null = null;
@@ -605,7 +641,7 @@ export function DeveloperApiView() {
     try {
       const res = await createApiKey({
         name: trimmedName,
-        scopes: ["solve:write", "jobs:read"],
+        scopes: selectedScopes,
         expiresInDays: parsedExpiry,
       });
       setApiKeys((prev) => [res.apiKey, ...prev]);
@@ -613,6 +649,7 @@ export function DeveloperApiView() {
       setCopiedKey(false);
       setNewKeyName("");
       setExpiresInDays("");
+      setSelectedScopes(DEFAULT_API_KEY_SCOPES);
       setToast({
         kind: "info",
         text: `API key "${res.apiKey.name}" created. Copy it now before leaving this page.`,
@@ -1165,6 +1202,30 @@ export function DeveloperApiView() {
                     aria-label="New API key name"
                     className="h-8 w-full rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
                   />
+                  <div className="space-y-1.5 pt-0.5">
+                    <span className="block text-xs font-medium text-[var(--text-secondary)]">
+                      Scopes
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {API_KEY_SCOPE_OPTIONS.map((scope) => {
+                        const checked = selectedScopes.includes(scope.id);
+                        return (
+                          <label
+                            key={scope.id}
+                            className="flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)]"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleScope(scope.id)}
+                              className="h-3.5 w-3.5 accent-[#C8102E]"
+                            />
+                            <span className="font-code truncate text-xs">{scope.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
                   <div className="flex items-center gap-2">
                     <input
                       type="number"
@@ -1206,6 +1267,7 @@ export function DeveloperApiView() {
                 ) : (
                   apiKeys.map((item) => {
                     const isRevoked = Boolean(item.revokedAt);
+                    const expiryWarning = isRevoked ? null : getExpiryWarningState(item.expiresAt);
                     const isBusy = busyKeyId === item.id;
                     return (
                       <div
@@ -1216,19 +1278,43 @@ export function DeveloperApiView() {
                           <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
                             {item.name}
                           </span>
-                          <span
-                            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
-                              isRevoked
-                                ? "bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
-                                : "bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
-                            }`}
-                          >
-                            {isRevoked ? "Revoked" : "Active"}
-                          </span>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {expiryWarning === "soon" && (
+                              <span className="inline-flex items-center rounded-full bg-[var(--warning-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--warning-soft-text)]">
+                                Expiring soon
+                              </span>
+                            )}
+                            {expiryWarning === "expired" && (
+                              <span className="inline-flex items-center rounded-full bg-[var(--danger-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--danger-soft-text)]">
+                                Expired
+                              </span>
+                            )}
+                            <span
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
+                                isRevoked
+                                  ? "bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
+                                  : "bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
+                              }`}
+                            >
+                              {isRevoked ? "Revoked" : "Active"}
+                            </span>
+                          </div>
                         </div>
                         <div className="font-code text-xs text-[var(--text-primary)]">
                           {item.keyPrefix}••••••••
                         </div>
+                        {item.scopes.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {item.scopes.map((scope) => (
+                              <span
+                                key={scope}
+                                className="font-code rounded-full bg-[var(--neutral-soft-bg)] px-2 py-0.5 text-xs text-[var(--neutral-soft-text)]"
+                              >
+                                {scope}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-secondary)]">
                           <span>Last used: {formatShortDate(item.lastUsedAt)}</span>
                           {item.expiresAt && (

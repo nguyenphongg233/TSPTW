@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
+  Copy,
   Download,
   ExternalLink,
   FileCode2,
@@ -11,12 +12,16 @@ import {
   FileSpreadsheet,
   FileText,
   Image as ImageIcon,
+  Loader2,
   Lock,
   MapPin,
   Navigation,
   Route,
+  Share2,
   X,
 } from "lucide-react";
+import { CreateShareResponseSchema, ErrorResponseSchema } from "@tsptw/shared";
+import { getApiBaseUrl } from "../../lib/api-client";
 import { deriveGanttStops } from "../../lib/gantt-schedule";
 import { formatObjective, getObjectiveUnit } from "../../lib/chart-format";
 import {
@@ -65,6 +70,7 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
   const setActiveNav = useWorkbenchStore((s) => s.setActiveNav);
   const geoRouteGeometry = useWorkbenchStore((s) => s.geoRouteGeometry);
   const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
+  const activeJobId = useWorkbenchStore((s) => s.activeJobId);
   const plan = useAuthStore((s) => s.plan);
   const authenticated = useAuthStore((s) => s.authenticated);
   const openAuthModal = useAuthStore((s) => s.openAuthModal);
@@ -73,6 +79,11 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
   const [pngNotice, setPngNotice] = useState<string | null>(null);
   const [lastExported, setLastExported] = useState<string | null>(null);
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [shareTtlHours, setShareTtlHours] = useState<number>(168);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
 
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -90,7 +101,15 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
     setConfirmInfeasibleOut(false);
     setPngNotice(null);
     setLastExported(null);
+    setShareError(null);
+    setShareCopied(false);
   }, [open, activeSnapshot?.seq]);
+
+  useEffect(() => {
+    setShareUrl(null);
+    setShareError(null);
+    setShareCopied(false);
+  }, [activeJobId]);
 
   useEffect(() => {
     if (!open) return;
@@ -256,6 +275,57 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
     });
     triggerBlobDownload(filename, xml, "application/gpx+xml;charset=utf-8");
     setLastExported(filename);
+  };
+
+  const handleCreateShareLink = async () => {
+    if (!activeJobId || shareBusy) return;
+    setShareBusy(true);
+    setShareError(null);
+    setShareCopied(false);
+    try {
+      const response = await fetch(
+        `${getApiBaseUrl()}/api/v1/jobs/${encodeURIComponent(activeJobId)}/share`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            label: instance?.label?.slice(0, 120),
+            ttlHours: shareTtlHours,
+          }),
+        },
+      );
+      if (!response.ok) {
+        let message = `Unable to create driver share link (HTTP ${response.status}).`;
+        try {
+          const parsedErr = ErrorResponseSchema.safeParse(await response.json());
+          if (parsedErr.success) message = parsedErr.data.error.message;
+        } catch {
+          // Keep default message
+        }
+        throw new Error(message);
+      }
+      const parsed = CreateShareResponseSchema.parse(await response.json());
+      const origin = typeof window !== "undefined" ? window.location.origin : "";
+      setShareUrl(`${origin}${parsed.sharePath}`);
+    } catch (err) {
+      setShareError(
+        err instanceof Error ? err.message : "Failed to create driver share link.",
+      );
+    } finally {
+      setShareBusy(false);
+    }
+  };
+
+  const handleCopyShareUrl = async () => {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2000);
+    } catch {
+      setShareError("Unable to copy link automatically. Select the URL and copy manually.");
+    }
   };
 
   const outlineButtonClass =
@@ -560,6 +630,93 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
               )}
             </div>
           </div>
+
+          {/* Share Driver Link (Authenticated + Active Job) */}
+          {authenticated && activeJobId && (
+            <section className="space-y-2" aria-label="Share Driver Link">
+              <div className="flex items-center gap-1.5 px-0.5">
+                <Share2 className="h-3.5 w-3.5 text-[var(--accent-solid)]" />
+                <h3 className="text-xs font-semibold text-[var(--text-primary)]">
+                  Share Driver Link
+                </h3>
+              </div>
+              <div className="space-y-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5">
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Generate a mobile-friendly read-only manifest for drivers with delivery checklists.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Share link expiration"
+                    value={shareTtlHours}
+                    onChange={(event) => setShareTtlHours(Number(event.target.value))}
+                    className="h-8 flex-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent-solid)]"
+                  >
+                    <option value={24}>Expires in 24h</option>
+                    <option value={168}>Expires in 7 days</option>
+                    <option value={720}>Expires in 30 days</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={shareBusy}
+                    onClick={() => void handleCreateShareLink()}
+                    className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-[var(--accent-solid)] px-3 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-solid-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    {shareBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Share2 className="h-3.5 w-3.5" />
+                    )}
+                    <span>Create link</span>
+                  </button>
+                </div>
+
+                {shareError && (
+                  <p
+                    role="alert"
+                    className="rounded-md bg-[var(--danger-soft-bg)] px-2.5 py-1.5 text-xs text-[var(--danger-soft-text)]"
+                  >
+                    {shareError}
+                  </p>
+                )}
+
+                {shareUrl && (
+                  <div className="space-y-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5">
+                    <input
+                      type="text"
+                      readOnly
+                      aria-label="Generated driver share URL"
+                      value={shareUrl}
+                      onFocus={(event) => event.currentTarget.select()}
+                      className="font-mono-tabular h-8 w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] outline-none"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyShareUrl()}
+                        className={outlineButtonClass}
+                      >
+                        {shareCopied ? (
+                          <Check className="h-3.5 w-3.5 text-[var(--status-feasible)]" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>{shareCopied ? "Copied" : "Copy URL"}</span>
+                      </button>
+                      <a
+                        href={shareUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={outlineButtonClass}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Open</span>
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
 
           {/* Driver Navigation Exports (Geo mode only) */}
           {isGeoInstance && (

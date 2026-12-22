@@ -3,6 +3,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { DeleteJobResponseSchema, JobStatusSchema } from "@tsptw/shared";
 import type { JobRepository } from "../db/repository.js";
+import { requireScope } from "../middleware/auth.js";
 import { sha256Hex, type AuthService } from "../services/auth-service.js";
 import type { JobMatrixCache } from "../services/geo-routing.js";
 import { ValidationError } from "../services/inp-validator.js";
@@ -98,6 +99,7 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
   typed.get(
     "/api/v1/jobs",
     {
+      preHandler: requireScope("jobs:read"),
       schema: {
         querystring: ListJobsQuerySchema,
       },
@@ -131,6 +133,7 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
   typed.get(
     "/api/v1/jobs/:id",
     {
+      preHandler: requireScope("jobs:read"),
       schema: {
         params: JobIdParamsSchema,
       },
@@ -148,6 +151,7 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
   typed.get(
     "/api/v1/jobs/:id/schedule",
     {
+      preHandler: requireScope("jobs:read"),
       schema: {
         params: JobIdParamsSchema,
         querystring: JobScheduleQuerySchema,
@@ -258,6 +262,7 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
   typed.post(
     "/api/v1/jobs/:id/cancel",
     {
+      preHandler: requireScope("jobs:write"),
       schema: {
         params: JobIdParamsSchema,
       },
@@ -278,6 +283,7 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
   typed.delete(
     "/api/v1/jobs/:id",
     {
+      preHandler: requireScope("jobs:write"),
       schema: {
         params: JobIdParamsSchema,
         response: {
@@ -299,6 +305,7 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
   typed.get(
     "/api/v1/jobs/:id/stream",
     {
+      preHandler: requireScope("jobs:read"),
       schema: {
         params: JobIdParamsSchema,
       },

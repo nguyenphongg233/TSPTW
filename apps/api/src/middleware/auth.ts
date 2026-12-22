@@ -130,3 +130,20 @@ export async function requireAdmin(req: FastifyRequest, _reply: FastifyReply): P
     throw new ValidationError(403, "ADMIN_REQUIRED", "Administrator privileges are required");
   }
 }
+
+export function requireScope(scope: string) {
+  return async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    if (!req.auth || req.auth.kind !== "api_key") {
+      return;
+    }
+    if (req.auth.apiKey?.scopes.includes(scope)) {
+      return;
+    }
+    return reply.code(403).send({
+      error: {
+        code: "INSUFFICIENT_SCOPE",
+        message: `API key missing required scope: ${scope}`,
+      },
+    });
+  };
+}

@@ -7,6 +7,7 @@ import {
   Compass,
   CreditCard,
   Database,
+  FolderKanban,
   HelpCircle,
   History,
   LogOut,
@@ -56,6 +57,8 @@ function getNavIcon(id: AppNavView) {
       return Compass;
     case "benchmarks":
       return Database;
+    case "projects":
+      return FolderKanban;
     case "history":
       return History;
     case "api":

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { GeoRouteRequestSchema, GeoSearchResponseSchema } from "@tsptw/shared";
 import type { ApiConfig } from "../config.js";
 import type { AuthRepository } from "../db/auth-repository.js";
+import { requireScope } from "../middleware/auth.js";
 import { sha256Hex, type AuthService } from "../services/auth-service.js";
 import { getGeoPreset, listGeoPresets } from "../services/geo-presets.js";
 import type { GeoRoutingService } from "../services/geo-routing.js";
@@ -57,6 +58,7 @@ export function registerGeoRoutes(app: FastifyInstance, deps: GeoRouteDeps): voi
   typed.get(
     "/api/v1/geo/search",
     {
+      preHandler: requireScope("geo:read"),
       config: {
         rateLimit: {
           max: deps.config?.geoRateLimitMax ?? 30,
@@ -79,6 +81,7 @@ export function registerGeoRoutes(app: FastifyInstance, deps: GeoRouteDeps): voi
   typed.post(
     "/api/v1/geo/route",
     {
+      preHandler: requireScope("geo:read"),
       config: {
         rateLimit: {
           max: deps.config?.geoRateLimitMax ?? 30,

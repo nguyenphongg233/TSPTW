@@ -18,7 +18,11 @@ import {
   type DeleteAccountRequest,
   type ExportUserDataResponse,
   type ListBillingOrdersResponse,
+  type ListSecurityLogsResponse,
   type LoginRequest,
+  type MfaDisableRequest,
+  type MfaEnableResponse,
+  type MfaSetupResponse,
   type OkMessageResponse,
   type PlanId,
   type PlanInfo,
@@ -36,6 +40,19 @@ import type { ApiConfig } from "../config.js";
 import type { ApiKeyRecord, AuthRepository, UserRecord } from "../db/auth-repository.js";
 import { ValidationError } from "./inp-validator.js";
 import type { Mailer } from "./mailer.js";
+import {
+  buildOtpauthUrl,
+  decryptSecret,
+  encryptSecret,
+  generateBase32Secret,
+  generateRecoveryCodes,
+  normalizeRecoveryCode,
+  verifyTotpCode,
+} from "./totp.js";
+
+export type LoginResult =
+  | { mfaRequired: false; user: AuthUser; sessionToken: string }
+  | { mfaRequired: true; challengeToken: string; message: string };
 
 export const SESSION_COOKIE_NAME = "tsptw_sid";
 export const OAUTH_STATE_COOKIE_NAME = "tsptw_oauth_state";
@@ -251,10 +268,16 @@ export function sanitizeNextPath(raw: string | undefined | null): string {
 }
 
 export function toPublicUser(record: UserRecord): AuthUser {
-  const { passwordHash: _ignored, ...rest } = record;
+  const {
+    passwordHash: _passwordHash,
+    failedLoginCount: _failedLoginCount,
+    lockedUntil: _lockedUntil,
+    ...rest
+  } = record;
   return {
     ...rest,
     emailVerifiedAt: rest.emailVerifiedAt ?? null,
+    mfaEnabled: Boolean(record.mfaEnabled),
   };
 }
 
@@ -274,6 +297,9 @@ function toApiKeyItem(record: ApiKeyRecord): ApiKeyItem {
 const PLAN_DISPLAY_ORDER: readonly PlanId[] = ["free", "starter", "pro", "enterprise"];
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 const EMAIL_VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
+const MFA_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const MAX_FAILED_LOGIN_ATTEMPTS = 5;
+const LOGIN_LOCK_MINUTES = 15;
 
 function currentYearMonth(date = new Date()): string {
   return date.toISOString().slice(0, 7);
@@ -534,10 +560,7 @@ export class AuthService {
     return { user: toPublicUser(created), sessionToken };
   }
 
-  async login(
-    input: LoginRequest,
-    meta: RequestMeta,
-  ): Promise<{ user: AuthUser; sessionToken: string }> {
+  async login(input: LoginRequest, meta: RequestMeta): Promise<LoginResult> {
     const normalizedEmail = input.email.trim().toLowerCase();
     const record = this.authRepo.findUserByEmail(normalizedEmail);
     if (!record) {
@@ -553,16 +576,56 @@ export class AuthService {
       throw new ValidationError(401, "INVALID_CREDENTIALS", "Invalid email or password");
     }
 
+    if (record.lockedUntil) {
+      const lockedUntilMs = Date.parse(record.lockedUntil);
+      if (Number.isFinite(lockedUntilMs) && lockedUntilMs > Date.now()) {
+        const retryAfterSec = Math.max(1, Math.ceil((lockedUntilMs - Date.now()) / 1000));
+        throw new ValidationError(
+          423,
+          "ACCOUNT_LOCKED",
+          "Account temporarily locked due to too many failed sign-in attempts.",
+          { retryAfterSec },
+        );
+      }
+    }
+
     const ok = await verifyPassword(input.password, record.passwordHash);
     if (!ok) {
+      const lockState = this.authRepo.recordFailedLogin(
+        record.id,
+        MAX_FAILED_LOGIN_ATTEMPTS,
+        LOGIN_LOCK_MINUTES,
+      );
       this.authRepo.appendAuditLog({
         actorUserId: record.id,
         action: "auth.login_failed",
         targetType: "user",
         targetId: record.id,
-        meta: { reason: "invalid_password" },
+        meta: { reason: "invalid_password", failedLoginCount: lockState.failedLoginCount },
         ip: meta.ip,
       });
+      if (lockState.justLocked) {
+        this.authRepo.appendAuditLog({
+          actorUserId: record.id,
+          action: "auth.login_locked",
+          targetType: "user",
+          targetId: record.id,
+          meta: {
+            failedLoginCount: lockState.failedLoginCount,
+            lockedUntil: lockState.lockedUntil,
+          },
+          ip: meta.ip,
+        });
+        const retryAfterSec = lockState.lockedUntil
+          ? Math.max(1, Math.ceil((Date.parse(lockState.lockedUntil) - Date.now()) / 1000))
+          : LOGIN_LOCK_MINUTES * 60;
+        throw new ValidationError(
+          423,
+          "ACCOUNT_LOCKED",
+          "Account temporarily locked due to too many failed sign-in attempts.",
+          { retryAfterSec },
+        );
+      }
       throw new ValidationError(401, "INVALID_CREDENTIALS", "Invalid email or password");
     }
 
@@ -578,6 +641,26 @@ export class AuthService {
       throw new ValidationError(403, "ACCOUNT_SUSPENDED", "This account has been suspended");
     }
 
+    this.authRepo.resetLoginFailures(record.id);
+
+    if (record.mfaEnabled) {
+      const challengeToken = base64UrlEncode(crypto.randomBytes(32));
+      const expiresAt = new Date(Date.now() + MFA_CHALLENGE_TTL_MS).toISOString();
+      this.authRepo.createMfaChallenge(sha256Hex(challengeToken), record.id, expiresAt);
+      this.authRepo.appendAuditLog({
+        actorUserId: record.id,
+        action: "auth.mfa_challenge",
+        targetType: "user",
+        targetId: record.id,
+        ip: meta.ip,
+      });
+      return {
+        mfaRequired: true,
+        challengeToken,
+        message: "Enter your 6-digit authenticator code or a recovery code.",
+      };
+    }
+
     const sessionToken = this.issueSession(record.id, meta);
     this.authRepo.appendAuditLog({
       actorUserId: record.id,
@@ -586,7 +669,176 @@ export class AuthService {
       targetId: record.id,
       ip: meta.ip,
     });
-    return { user: toPublicUser(record), sessionToken };
+    return { mfaRequired: false, user: toPublicUser(record), sessionToken };
+  }
+
+  private verifyMfaFactor(userId: string, code: string): "totp" | "recovery" | null {
+    const mfa = this.authRepo.getUserMfa(userId);
+    if (!mfa || !mfa.enabled) return null;
+    const secret = decryptSecret(mfa.secretEncrypted, this.config.cookieSecret);
+    if (verifyTotpCode(secret, code)) {
+      return "totp";
+    }
+    const normalizedRecovery = normalizeRecoveryCode(code);
+    if (
+      normalizedRecovery.length > 0 &&
+      this.authRepo.consumeRecoveryCode(userId, sha256Hex(normalizedRecovery))
+    ) {
+      return "recovery";
+    }
+    return null;
+  }
+
+  verifyMfaLogin(
+    challengeToken: string,
+    code: string,
+    ip: string | null,
+    userAgent: string | null,
+    isLegacyAdminKey = false,
+  ): { sessionToken: string; me: AuthMeResponse } {
+    const consumed = this.authRepo.consumeMfaChallenge(sha256Hex(challengeToken));
+    if (!consumed) {
+      throw new ValidationError(
+        401,
+        "INVALID_MFA_CHALLENGE",
+        "MFA challenge is invalid or has expired.",
+      );
+    }
+
+    const record = this.authRepo.findUserById(consumed.userId);
+    if (!record || record.status !== "active") {
+      throw new ValidationError(
+        403,
+        "ACCOUNT_SUSPENDED",
+        "This account is inactive or has been suspended.",
+      );
+    }
+
+    const factor = this.verifyMfaFactor(record.id, code);
+    if (!factor) {
+      this.authRepo.appendAuditLog({
+        actorUserId: record.id,
+        action: "auth.mfa_failed",
+        targetType: "user",
+        targetId: record.id,
+        ip,
+      });
+      throw new ValidationError(
+        401,
+        "INVALID_MFA_CODE",
+        "Invalid authenticator code or recovery code.",
+      );
+    }
+
+    const publicUser = toPublicUser(record);
+    const sessionToken = this.issueSession(record.id, { ip, userAgent });
+    this.authRepo.appendAuditLog({
+      actorUserId: record.id,
+      action: "auth.login",
+      targetType: "user",
+      targetId: record.id,
+      meta: { mfaFactor: factor },
+      ip,
+    });
+    const sessionAuth = this.buildAuthContextForUser(publicUser, sessionToken, isLegacyAdminKey);
+    const me = this.buildMeResponse(sessionAuth, ip ?? "127.0.0.1");
+    return { sessionToken, me };
+  }
+
+  setupMfa(user: AuthUser): MfaSetupResponse {
+    const existing = this.authRepo.getUserMfa(user.id);
+    if (existing?.enabled) {
+      throw new ValidationError(
+        409,
+        "MFA_ALREADY_ENABLED",
+        "Two-factor authentication is already enabled. Disable it first to reconfigure.",
+      );
+    }
+    const secret = generateBase32Secret(20);
+    const secretEncrypted = encryptSecret(secret, this.config.cookieSecret);
+    this.authRepo.upsertPendingMfaSecret(user.id, secretEncrypted);
+    return {
+      secret,
+      otpauthUrl: buildOtpauthUrl(user.email, secret),
+    };
+  }
+
+  enableMfa(user: AuthUser, code: string, ip: string | null): MfaEnableResponse {
+    const mfa = this.authRepo.getUserMfa(user.id);
+    if (!mfa) {
+      throw new ValidationError(
+        400,
+        "MFA_NOT_INITIALIZED",
+        "Start MFA setup before enabling two-factor authentication.",
+      );
+    }
+    const secret = decryptSecret(mfa.secretEncrypted, this.config.cookieSecret);
+    if (!verifyTotpCode(secret, code)) {
+      throw new ValidationError(
+        400,
+        "INVALID_MFA_CODE",
+        "Invalid 6-digit authenticator code.",
+      );
+    }
+    const recoveryCodes = generateRecoveryCodes(8);
+    const codeHashes = recoveryCodes.map((c) => sha256Hex(normalizeRecoveryCode(c)));
+    this.authRepo.enableMfaWithRecoveryCodes(user.id, codeHashes);
+    this.authRepo.appendAuditLog({
+      actorUserId: user.id,
+      action: "auth.mfa_enabled",
+      targetType: "user",
+      targetId: user.id,
+      ip,
+    });
+    return { ok: true, recoveryCodes };
+  }
+
+  async disableMfa(
+    user: AuthUser,
+    input: MfaDisableRequest,
+    ip: string | null,
+  ): Promise<{ ok: boolean }> {
+    const record = this.authRepo.findUserById(user.id);
+    if (!record) {
+      throw new ValidationError(404, "USER_NOT_FOUND", "User was not found");
+    }
+    if (record.passwordHash) {
+      if (!input.password) {
+        throw new ValidationError(
+          400,
+          "PASSWORD_REQUIRED",
+          "Password is required to disable two-factor authentication.",
+        );
+      }
+      const ok = await verifyPassword(input.password, record.passwordHash);
+      if (!ok) {
+        throw new ValidationError(401, "INVALID_CREDENTIALS", "Password is incorrect");
+      }
+    }
+    const factor = this.verifyMfaFactor(user.id, input.code);
+    if (!factor) {
+      throw new ValidationError(
+        401,
+        "INVALID_MFA_CODE",
+        "Invalid authenticator code or recovery code.",
+      );
+    }
+    this.authRepo.disableUserMfa(user.id);
+    this.authRepo.appendAuditLog({
+      actorUserId: user.id,
+      action: "auth.mfa_disabled",
+      targetType: "user",
+      targetId: user.id,
+      meta: { factor },
+      ip,
+    });
+    return { ok: true };
+  }
+
+  listSecurityLogs(userId: string): ListSecurityLogsResponse {
+    return {
+      items: this.authRepo.listSecurityLogsForUser(userId, 30),
+    };
   }
 
   logout(rawToken: string | null, actorUserId: string | null, meta: RequestMeta): void {

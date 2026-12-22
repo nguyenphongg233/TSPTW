@@ -160,6 +160,14 @@ export function AuthCard({
     }
   };
 
+  const inputBaseClass = embedded
+    ? "h-[42px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-shadow focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15"
+    : "h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none";
+
+  const passwordInputClass = embedded
+    ? "h-[42px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] pl-3 pr-10 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-shadow focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15"
+    : "h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-9 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none";
+
   return (
     <div
       className={
@@ -169,19 +177,32 @@ export function AuthCard({
       }
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <BrandLogo variant="mark" size="md" />
-          <div>
-            <h2 className="text-[17px] font-semibold leading-tight tracking-[-0.02em] text-[var(--text-primary)]">
+        {embedded ? (
+          <div className="space-y-1.5">
+            <h1 className="text-[28px] font-semibold leading-[1.2] tracking-[-0.025em] text-[var(--text-primary)]">
               {mode === "login" ? "Sign in" : "Create account"}
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            </h1>
+            <p className="text-[14px] font-normal text-[var(--text-secondary)]">
               {mode === "login"
-                ? "Continue to TSPTW Studio"
-                : "Set up your TSPTW Studio account"}
+                ? "Continue to your workspace."
+                : "Set up your route optimization workspace."}
             </p>
           </div>
-        </div>
+        ) : (
+          <div className="flex items-center gap-3">
+            <BrandLogo variant="mark" size="md" />
+            <div>
+              <h2 className="text-[17px] font-semibold leading-tight tracking-[-0.02em] text-[var(--text-primary)]">
+                {mode === "login" ? "Sign in" : "Create account"}
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                {mode === "login"
+                  ? "Continue to TSPTW Studio"
+                  : "Set up your TSPTW Studio account"}
+              </p>
+            </div>
+          </div>
+        )}
         {onClose && (
           <button
             type="button"
@@ -197,7 +218,7 @@ export function AuthCard({
       {displayedError && (
         <div
           role="alert"
-          className="mt-4 flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs text-[var(--danger-soft-text)]"
+          className="mt-5 flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs text-[var(--danger-soft-text)]"
         >
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{displayedError}</span>
@@ -205,10 +226,12 @@ export function AuthCard({
       )}
 
       {loaded && googleOAuthEnabled && (
-        <div className="mt-5">
+        <div className="mt-6">
           <a
             href={getGoogleOAuthUrl(nextPath)}
-            className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+            className={`flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] ${
+              embedded ? "h-[42px] text-[14px]" : "h-9 text-[13px]"
+            }`}
           >
             <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -231,25 +254,27 @@ export function AuthCard({
             <span>Continue with Google</span>
           </a>
 
-          <div className="my-4 flex items-center gap-3">
+          <div className="my-5 flex items-center gap-3">
             <div className="h-px flex-1 bg-[var(--border-subtle)]" />
-            <span className="text-xs text-[var(--text-secondary)]">or with email</span>
+            <span className="text-xs text-[var(--text-secondary)]">or</span>
             <div className="h-px flex-1 bg-[var(--border-subtle)]" />
           </div>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
+      <form onSubmit={handleSubmit} className={embedded ? "mt-7 space-y-4" : "mt-5 space-y-3.5"}>
         {mode === "register" && (
           <div>
             <label
               htmlFor="auth-display-name"
-              className="mb-1 block text-xs font-medium text-[var(--text-primary)]"
+              className="mb-1.5 block text-[13px] font-medium text-[var(--text-primary)]"
             >
               Display name
             </label>
             <div className="relative">
-              <User className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+              {!embedded && (
+                <User className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+              )}
               <input
                 id="auth-display-name"
                 type="text"
@@ -258,7 +283,7 @@ export function AuthCard({
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="Nguyen Phong"
-                className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
+                className={inputBaseClass}
               />
             </div>
           </div>
@@ -267,12 +292,14 @@ export function AuthCard({
         <div>
           <label
             htmlFor="auth-email"
-            className="mb-1 block text-xs font-medium text-[var(--text-primary)]"
+            className="mb-1.5 block text-[13px] font-medium text-[var(--text-primary)]"
           >
             Email
           </label>
           <div className="relative">
-            <Mail className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+            {!embedded && (
+              <Mail className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+            )}
             <input
               id="auth-email"
               type="email"
@@ -281,16 +308,16 @@ export function AuthCard({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
+              className={inputBaseClass}
             />
           </div>
         </div>
 
         <div>
-          <div className="mb-1 flex items-center justify-between gap-2">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
             <label
               htmlFor="auth-password"
-              className="block text-xs font-medium text-[var(--text-primary)]"
+              className="block text-[13px] font-medium text-[var(--text-primary)]"
             >
               Password
             </label>
@@ -304,7 +331,9 @@ export function AuthCard({
             )}
           </div>
           <div className="relative">
-            <Lock className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+            {!embedded && (
+              <Lock className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+            )}
             <input
               id="auth-password"
               type={showPassword ? "text" : "password"}
@@ -314,18 +343,18 @@ export function AuthCard({
               onChange={(e) => setPassword(e.target.value)}
               placeholder={mode === "register" ? "Minimum 8 characters" : "Enter password"}
               aria-describedby={mode === "register" ? "auth-password-strength" : undefined}
-              className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-9 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
+              className={passwordInputClass}
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className="absolute right-2.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               {showPassword ? (
-                <EyeOff className="h-3.5 w-3.5" />
+                <EyeOff className="h-4 w-4" />
               ) : (
-                <Eye className="h-3.5 w-3.5" />
+                <Eye className="h-4 w-4" />
               )}
             </button>
           </div>
@@ -338,7 +367,7 @@ export function AuthCard({
                   return (
                     <span
                       key={segment}
-                      className="h-1.5 flex-1 rounded-full transition-colors"
+                      className="h-1 flex-1 rounded-full transition-colors"
                       style={{
                         backgroundColor: active ? strength.barColor : "var(--border-subtle)",
                       }}
@@ -348,7 +377,7 @@ export function AuthCard({
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-[var(--text-secondary)]">
-                  Use 8+ chars with mixed case, numbers &amp; symbols
+                  8+ chars with mixed case, numbers &amp; symbols
                 </span>
                 {strength.label && (
                   <span className="shrink-0 font-medium" style={{ color: strength.textColor }}>
@@ -364,12 +393,14 @@ export function AuthCard({
           <div>
             <label
               htmlFor="auth-confirm-password"
-              className="mb-1 block text-xs font-medium text-[var(--text-primary)]"
+              className="mb-1.5 block text-[13px] font-medium text-[var(--text-primary)]"
             >
               Confirm password
             </label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+              {!embedded && (
+                <Lock className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+              )}
               <input
                 id="auth-confirm-password"
                 type={showConfirmPassword ? "text" : "password"}
@@ -380,18 +411,18 @@ export function AuthCard({
                 placeholder="Re-enter your password"
                 aria-invalid={passwordsMismatch || undefined}
                 aria-describedby={passwordsMismatch ? "auth-confirm-mismatch" : undefined}
-                className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-9 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
+                className={passwordInputClass}
               />
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword((prev) => !prev)}
                 aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
-                className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="absolute right-2.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 {showConfirmPassword ? (
-                  <EyeOff className="h-3.5 w-3.5" />
+                  <EyeOff className="h-4 w-4" />
                 ) : (
-                  <Eye className="h-3.5 w-3.5" />
+                  <Eye className="h-4 w-4" />
                 )}
               </button>
             </div>
@@ -410,14 +441,22 @@ export function AuthCard({
         <button
           type="submit"
           disabled={loading}
-          className="mt-1 inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[var(--cta-primary)] px-3 text-[13px] font-medium text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--cta-primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+          className={`mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#C8102E] px-3 font-medium text-white transition-all hover:bg-[#A20D25] active:scale-[0.995] disabled:cursor-not-allowed disabled:opacity-60 ${
+            embedded ? "h-[42px] text-[14px]" : "h-9 text-[13px]"
+          }`}
         >
-          {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          {loading && <Loader2 className="h-4 w-4 animate-spin" />}
           <span>{mode === "login" ? "Sign in" : "Create account"}</span>
         </button>
       </form>
 
-      <div className="mt-4 border-t border-[var(--border-subtle)] pt-3 text-center text-xs text-[var(--text-secondary)]">
+      <div
+        className={
+          embedded
+            ? "mt-6 text-left text-[13px] text-[var(--text-secondary)]"
+            : "mt-4 border-t border-[var(--border-subtle)] pt-3 text-center text-xs text-[var(--text-secondary)]"
+        }
+      >
         {mode === "login" ? (
           <>
             Need an account?{" "}
@@ -426,7 +465,7 @@ export function AuthCard({
               onClick={() => onModeChange("register")}
               className="cursor-pointer font-medium text-[var(--accent-soft-text)] hover:underline"
             >
-              Sign up
+              Create one
             </button>
           </>
         ) : (

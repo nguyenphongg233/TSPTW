@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { AuthPageShell } from "@/components/auth/AuthPageShell";
-import { BrandLogo } from "@/components/brand/BrandLogo";
 import { confirmEmailVerification } from "@/lib/api-client";
 
 function VerifyEmailContent() {
@@ -40,15 +39,14 @@ function VerifyEmailContent() {
   }, [token]);
 
   return (
-    <div className="w-full max-w-[420px] space-y-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-float)]">
-      <div className="flex items-center gap-3">
-        <BrandLogo variant="mark" size="md" />
-        <div>
-          <h1 className="text-base font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
-            Email Verification
-          </h1>
-          <p className="text-xs text-[var(--text-secondary)]">TSPTW Studio</p>
-        </div>
+    <div className="w-full space-y-5">
+      <div className="space-y-1.5">
+        <h1 className="text-[28px] font-semibold leading-[1.2] tracking-[-0.025em] text-[var(--text-primary)]">
+          Email verification
+        </h1>
+        <p className="text-[14px] text-[var(--text-secondary)]">
+          Confirming your account email address.
+        </p>
       </div>
 
       {state === "loading" && (
@@ -80,9 +78,9 @@ function VerifyEmailContent() {
 
       <Link
         href="/"
-        className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-[var(--cta-primary)] px-3 text-[13px] font-medium text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--cta-primary-hover)]"
+        className="inline-flex h-[42px] w-full items-center justify-center rounded-lg bg-[#C8102E] px-3 text-[14px] font-medium text-white transition-all hover:bg-[#A20D25]"
       >
-        Back to TSPTW Studio
+        Back to Studio
       </Link>
     </div>
   );

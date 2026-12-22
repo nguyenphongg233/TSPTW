@@ -3,9 +3,8 @@
 import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertCircle, CheckCircle2, Loader2, Lock } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { AuthPageShell } from "@/components/auth/AuthPageShell";
-import { BrandLogo } from "@/components/brand/BrandLogo";
 import { resetPassword } from "@/lib/api-client";
 
 function ResetPasswordContent() {
@@ -48,23 +47,20 @@ function ResetPasswordContent() {
   };
 
   return (
-    <div className="w-full max-w-[420px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-float)]">
-      <div className="flex items-center gap-3">
-        <BrandLogo variant="mark" size="md" />
-        <div>
-          <h1 className="text-base font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
-            Reset password
-          </h1>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Choose a new password for your account.
-          </p>
-        </div>
+    <div className="w-full">
+      <div className="space-y-1.5">
+        <h1 className="text-[28px] font-semibold leading-[1.2] tracking-[-0.025em] text-[var(--text-primary)]">
+          Reset password
+        </h1>
+        <p className="text-[14px] text-[var(--text-secondary)]">
+          Choose a new password for your account.
+        </p>
       </div>
 
       {!token && !successMessage && (
         <div
           role="alert"
-          className="mt-4 flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs text-[var(--danger-soft-text)]"
+          className="mt-5 flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs text-[var(--danger-soft-text)]"
         >
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>Invalid or missing password reset token. Please request a new link.</span>
@@ -74,7 +70,7 @@ function ResetPasswordContent() {
       {error && (
         <div
           role="alert"
-          className="mt-4 flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs text-[var(--danger-soft-text)]"
+          className="mt-5 flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs text-[var(--danger-soft-text)]"
         >
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{error}</span>
@@ -82,7 +78,7 @@ function ResetPasswordContent() {
       )}
 
       {successMessage ? (
-        <div className="mt-4 space-y-3">
+        <div className="mt-6 space-y-3">
           <div
             role="status"
             className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--success-soft-bg)] px-3 py-2.5 text-xs text-[var(--success-soft-text)]"
@@ -92,63 +88,57 @@ function ResetPasswordContent() {
           </div>
           <Link
             href="/login"
-            className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-[var(--cta-primary)] px-3 text-[13px] font-medium text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--cta-primary-hover)]"
+            className="inline-flex h-[42px] w-full items-center justify-center rounded-lg bg-[#C8102E] px-3 text-[14px] font-medium text-white transition-all hover:bg-[#A20D25]"
           >
             Sign in with new password
           </Link>
         </div>
       ) : (
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-3.5">
+        <form onSubmit={(e) => void handleSubmit(e)} className="mt-7 space-y-4">
           <div>
             <label
               htmlFor="reset-new-password"
-              className="mb-1 block text-xs font-medium text-[var(--text-primary)]"
+              className="mb-1.5 block text-[13px] font-medium text-[var(--text-primary)]"
             >
               New password
             </label>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
-              <input
-                id="reset-new-password"
-                type="password"
-                autoComplete="new-password"
-                maxLength={128}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Minimum 8 characters"
-                className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
-              />
-            </div>
+            <input
+              id="reset-new-password"
+              type="password"
+              autoComplete="new-password"
+              maxLength={128}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Minimum 8 characters"
+              className="h-[42px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-shadow focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15"
+            />
           </div>
 
           <div>
             <label
               htmlFor="reset-confirm-password"
-              className="mb-1 block text-xs font-medium text-[var(--text-primary)]"
+              className="mb-1.5 block text-[13px] font-medium text-[var(--text-primary)]"
             >
               Confirm new password
             </label>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
-              <input
-                id="reset-confirm-password"
-                type="password"
-                autoComplete="new-password"
-                maxLength={128}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter password"
-                className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
-              />
-            </div>
+            <input
+              id="reset-confirm-password"
+              type="password"
+              autoComplete="new-password"
+              maxLength={128}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Re-enter password"
+              className="h-[42px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-shadow focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15"
+            />
           </div>
 
           <button
             type="submit"
             disabled={loading || !token}
-            className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[var(--cta-primary)] px-3 text-[13px] font-medium text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--cta-primary-hover)] disabled:opacity-60"
+            className="mt-2 inline-flex h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#C8102E] px-3 text-[14px] font-medium text-white transition-all hover:bg-[#A20D25] active:scale-[0.995] disabled:opacity-60"
           >
-            {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             <span>Reset password</span>
           </button>
         </form>

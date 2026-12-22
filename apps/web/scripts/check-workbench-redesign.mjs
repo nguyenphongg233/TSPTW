@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:3000";
 const ARTIFACT_DIR =
-  process.env.SCREENSHOT_DIR ??
-  "/Users/nguyenphong/.gemini/antigravity/brain/e0a1eb4d-35e1-4783-9392-bdc622e9d452";
+  process.env.SCREENSHOT_DIR ?? path.join(os.tmpdir(), "tsptw-workbench-screenshots");
 
 const EXECUTABLE_CANDIDATES = [
   process.env.PLAYWRIGHT_EXECUTABLE_PATH,

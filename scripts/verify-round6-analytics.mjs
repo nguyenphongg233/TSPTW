@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
 const APP_URL = process.env.VERIFY_URL ?? "http://localhost:3000";
 const ARTIFACTS_DIR =
-  "/Users/nguyenphong/.gemini/antigravity/brain/e0a1eb4d-35e1-4783-9392-bdc622e9d452";
+  process.env.ARTIFACTS_DIR ?? path.join(os.tmpdir(), "tsptw-round6-analytics");
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 const VIEWPORTS = [

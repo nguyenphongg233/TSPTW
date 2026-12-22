@@ -1,11 +1,13 @@
 import { existsSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { chromium } from "playwright-core";
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:3000";
-const AFTER_STOPS_PNG =
-  "/Users/nguyenphong/.gemini/antigravity/brain/e0a1eb4d-35e1-4783-9392-bdc622e9d452/section13_after_stops.png";
-const AFTER_CONFIG_PNG =
-  "/Users/nguyenphong/.gemini/antigravity/brain/e0a1eb4d-35e1-4783-9392-bdc622e9d452/section13_after_config.png";
+const SCREENSHOT_DIR =
+  process.env.SCREENSHOT_DIR ?? path.join(os.tmpdir(), "tsptw-section13");
+const AFTER_STOPS_PNG = path.join(SCREENSHOT_DIR, "section13_after_stops.png");
+const AFTER_CONFIG_PNG = path.join(SCREENSHOT_DIR, "section13_after_config.png");
 
 const EXECUTABLE_CANDIDATES = [
   process.env.PLAYWRIGHT_EXECUTABLE_PATH,

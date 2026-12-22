@@ -23,6 +23,7 @@ function LoginPageContent() {
       }}
       nextPath={nextPath}
       initialError={oauthError}
+      embedded
       onSuccess={() => router.push(nextPath)}
     />
   );

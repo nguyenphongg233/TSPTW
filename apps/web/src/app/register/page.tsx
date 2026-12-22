@@ -23,6 +23,7 @@ function RegisterPageContent() {
       }}
       nextPath={nextPath}
       initialError={oauthError}
+      embedded
       onSuccess={() => router.push(nextPath)}
     />
   );

@@ -14,6 +14,7 @@ export interface AuthCardProps {
   nextPath?: string;
   initialError?: string | null;
   onClose?: () => void;
+  embedded?: boolean;
 }
 
 const OAUTH_ERROR_LABELS: Record<string, string> = {
@@ -70,6 +71,7 @@ export function AuthCard({
   nextPath = "/",
   initialError = null,
   onClose,
+  embedded = false,
 }: AuthCardProps) {
   const login = useAuthStore((s) => s.login);
   const register = useAuthStore((s) => s.register);
@@ -159,7 +161,13 @@ export function AuthCard({
   };
 
   return (
-    <div className="w-full max-w-[400px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 shadow-[var(--shadow-xs)]">
+    <div
+      className={
+        embedded
+          ? "w-full"
+          : "w-full max-w-[400px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 shadow-[var(--shadow-xs)]"
+      }
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <BrandLogo variant="mark" size="md" />

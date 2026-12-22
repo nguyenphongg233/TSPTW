@@ -364,28 +364,22 @@ export function SideNav({
             </div>
           </div>
 
-          <button
-            type="button"
+          <Link
+            href="/login"
             data-button-level="secondary"
-            onClick={() => {
-              onOpenAuthModal("login");
-            }}
-            className="flex h-8 w-full cursor-pointer items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium leading-[1.4] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
+            className="flex h-8 w-full items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium leading-[1.4] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
           >
             {getUiLabel(language, "signIn")}
-          </button>
+          </Link>
 
           <p className="text-center text-xs text-[var(--text-secondary)]">
             No account?{" "}
-            <button
-              type="button"
-              onClick={() => {
-                onOpenAuthModal("register");
-              }}
-              className="cursor-pointer font-medium text-[var(--accent-soft-text)] hover:underline"
+            <Link
+              href="/register"
+              className="font-medium text-[var(--accent-soft-text)] hover:underline"
             >
               Create one
-            </button>
+            </Link>
           </p>
         </div>
       )}

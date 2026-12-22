@@ -280,7 +280,7 @@ export function AuthCard({
                 maxLength={80}
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Nguyen Phong"
+                placeholder="Your name"
                 className={inputBaseClass}
               />
             </div>

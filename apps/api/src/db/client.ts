@@ -35,6 +35,9 @@ export function openSqliteDatabase(sqlitePath: string): DatabaseSync {
   if (!userColumns.some((col) => col.name === "email_verified_at")) {
     db.exec("ALTER TABLE users ADD COLUMN email_verified_at TEXT NULL;");
   }
+  if (!userColumns.some((col) => col.name === "preferences_json")) {
+    db.exec("ALTER TABLE users ADD COLUMN preferences_json TEXT NULL;");
+  }
 
   const guestUsageColumns = db
     .prepare("PRAGMA table_info(guest_usage_daily)")

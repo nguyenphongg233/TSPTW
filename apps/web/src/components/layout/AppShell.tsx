@@ -35,12 +35,13 @@ import { AdminDashboardView } from "@/components/views/AdminDashboardView";
 import { BenchmarksView } from "@/components/views/BenchmarksView";
 import { DeveloperApiView } from "@/components/views/DeveloperApiView";
 import { PricingView } from "@/components/views/PricingView";
+import { SettingsView } from "@/components/views/SettingsView";
 import { getObjectiveUnit } from "@/lib/chart-format";
 import { computeEdgeDiff } from "@/lib/edge-diff";
 import { deriveGanttStops } from "@/lib/gantt-schedule";
 import { validateSolverConfig } from "@/lib/solver-params";
-import { getTerminology } from "@/lib/ui-labels";
 import { useAuthStore } from "@/store/auth-store";
+import { getUiLabel, usePreferencesStore } from "@/store/preferences-store";
 import {
   selectActiveSnapshot,
   useWorkbenchStore,
@@ -186,7 +187,44 @@ export function AppShell({
   const logout = useAuthStore((s) => s.logout);
   const openAuthModal = useAuthStore((s) => s.openAuthModal);
   const clearAuthError = useAuthStore((s) => s.clearError);
+  const prefs = usePreferencesStore((s) => s.prefs);
+  const loadLocalPrefs = usePreferencesStore((s) => s.loadLocal);
+  const hydratePrefsFromServer = usePreferencesStore((s) => s.hydrateFromServer);
+  const updatePrefs = usePreferencesStore((s) => s.updatePrefs);
   const prevSolveStatusRef = useRef<WorkbenchStatus>(status);
+
+  useEffect(() => {
+    loadLocalPrefs();
+  }, [loadLocalPrefs]);
+
+  useEffect(() => {
+    if (authenticated) {
+      void hydratePrefsFromServer();
+    }
+  }, [authenticated, hydratePrefsFromServer]);
+
+  useEffect(() => {
+    document.documentElement.dataset.density = prefs.density;
+    document.documentElement.dataset.reducedMotion = String(prefs.reducedMotion);
+  }, [prefs.density, prefs.reducedMotion]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (prefs.themeMode !== "system") {
+      setTheme(prefs.themeMode);
+      document.documentElement.dataset.theme = prefs.themeMode;
+      return;
+    }
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const applySystem = () => {
+      const resolved: "light" | "dark" = mq.matches ? "dark" : "light";
+      setTheme(resolved);
+      document.documentElement.dataset.theme = resolved;
+    };
+    applySystem();
+    mq.addEventListener("change", applySystem);
+    return () => mq.removeEventListener("change", applySystem);
+  }, [prefs.themeMode, setTheme]);
 
   useEffect(() => {
     if (!authLoaded) {
@@ -239,8 +277,6 @@ export function AppShell({
     }
   }, [sidebarKey]);
 
-  const term = useMemo(() => getTerminology(), []);
-
   const appliedConfigErrors = useMemo(
     () => validateSolverConfig(lastAppliedConfig),
     [lastAppliedConfig],
@@ -284,11 +320,6 @@ export function AppShell({
 
   useEffect(() => {
     try {
-      const savedTheme = window.localStorage.getItem("tsptw-theme");
-      const resolvedTheme: "light" | "dark" = savedTheme === "dark" ? "dark" : "light";
-      setTheme(resolvedTheme);
-      document.documentElement.dataset.theme = resolvedTheme;
-
       window.localStorage.removeItem("tsptw_ui_mode");
 
       const savedWidths = window.localStorage.getItem(PANEL_WIDTHS_STORAGE_KEY);
@@ -306,10 +337,9 @@ export function AppShell({
         dismissOnboarding();
       }
     } catch {
-      setTheme("light");
-      document.documentElement.dataset.theme = "light";
+      // ignore storage errors
     }
-  }, [setTheme, dismissOnboarding]);
+  }, [dismissOnboarding]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -361,12 +391,13 @@ export function AppShell({
     const next: "light" | "dark" = theme === "dark" ? "light" : "dark";
     setTheme(next);
     document.documentElement.dataset.theme = next;
+    void updatePrefs({ themeMode: next }, authenticated);
     try {
       window.localStorage.setItem("tsptw-theme", next);
     } catch {
       // ignore storage quota errors
     }
-  }, [theme, setTheme]);
+  }, [theme, setTheme, updatePrefs, authenticated]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -616,25 +647,28 @@ export function AppShell({
 
   const navItems = useMemo<readonly NavItemDescriptor[]>(
     () => [
-      { id: "studio", label: "Workspace" },
-      { id: "benchmarks", label: term.benchmarksNav },
-      { id: "history", label: term.historyNav },
-      { id: "api", label: "Developer API" },
-      { id: "pricing", label: "Plans" },
-      ...(authUser?.role === "admin" ? [{ id: "admin" as const, label: "Admin" }] : []),
+      { id: "studio", label: getUiLabel(prefs.language, "studio") },
+      { id: "benchmarks", label: getUiLabel(prefs.language, "benchmarks") },
+      { id: "history", label: getUiLabel(prefs.language, "history") },
+      { id: "api", label: getUiLabel(prefs.language, "api") },
+      { id: "pricing", label: getUiLabel(prefs.language, "pricing") },
+      ...(authUser?.role === "admin"
+        ? [{ id: "admin" as const, label: getUiLabel(prefs.language, "admin") }]
+        : []),
     ],
-    [term.benchmarksNav, term.historyNav, authUser?.role],
+    [prefs.language, authUser?.role],
   );
 
   const currentPageTitle = useMemo(() => {
     if (activeNav === "studio") return "Route Optimizer";
-    if (activeNav === "benchmarks") return term.benchmarksNav;
-    if (activeNav === "history") return term.historyNav;
-    if (activeNav === "pricing") return "Plans & Pricing";
-    if (activeNav === "account") return "Account & Security";
-    if (activeNav === "admin") return "Admin Dashboard";
-    return "Developer API";
-  }, [activeNav, term.benchmarksNav, term.historyNav]);
+    if (activeNav === "benchmarks") return getUiLabel(prefs.language, "benchmarks");
+    if (activeNav === "history") return getUiLabel(prefs.language, "history");
+    if (activeNav === "pricing") return getUiLabel(prefs.language, "pricing");
+    if (activeNav === "account") return getUiLabel(prefs.language, "account");
+    if (activeNav === "settings") return getUiLabel(prefs.language, "settingsTitle");
+    if (activeNav === "admin") return getUiLabel(prefs.language, "admin");
+    return getUiLabel(prefs.language, "api");
+  }, [activeNav, prefs.language]);
 
   const activeBanner: "error" | "infeasible" | "toast" | "onboarding" | null = lastError
     ? "error"
@@ -1176,6 +1210,12 @@ export function AppShell({
           {activeNav === "account" && (
             <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-surface)]">
               <AccountSettingsView />
+            </div>
+          )}
+
+          {activeNav === "settings" && (
+            <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-surface)]">
+              <SettingsView />
             </div>
           )}
 

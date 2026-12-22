@@ -1048,6 +1048,75 @@ export class AuthRepository {
     });
   }
 
+  updateUserProfile(
+    userId: string,
+    patch: { displayName: string; avatarUrl?: string | null },
+  ): UserRecord | null {
+    const existing = this.findUserById(userId);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    const nextAvatar = patch.avatarUrl === undefined ? existing.avatarUrl : patch.avatarUrl;
+    this.db
+      .prepare("UPDATE users SET display_name = ?, avatar_url = ?, updated_at = ? WHERE id = ?")
+      .run(patch.displayName.trim(), nextAvatar, now, userId);
+    return this.findUserById(userId);
+  }
+
+  getUserPreferencesJson(userId: string): string | null {
+    const row = this.db
+      .prepare("SELECT preferences_json FROM users WHERE id = ?")
+      .get(userId) as DbRow | undefined;
+    if (!row || row.preferences_json === null || row.preferences_json === undefined) {
+      return null;
+    }
+    return String(row.preferences_json);
+  }
+
+  saveUserPreferencesJson(userId: string, json: string): void {
+    const now = new Date().toISOString();
+    this.db
+      .prepare("UPDATE users SET preferences_json = ?, updated_at = ? WHERE id = ?")
+      .run(json, now, userId);
+  }
+
+  revokeOtherSessionsWithCount(userId: string, keepTokenHash: string | null): number {
+    const now = new Date().toISOString();
+    if (keepTokenHash) {
+      const res = this.db
+        .prepare(
+          "UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND token_hash != ? AND revoked_at IS NULL",
+        )
+        .run(now, userId, keepTokenHash);
+      return Number(res.changes ?? 0);
+    }
+    const res = this.db
+      .prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL")
+      .run(now, userId);
+    return Number(res.changes ?? 0);
+  }
+
+  countJobsByUser(userId: string): number {
+    const row = this.db
+      .prepare("SELECT COUNT(*) AS cnt FROM jobs WHERE user_id = ?")
+      .get(userId) as DbRow | undefined;
+    return Number(row?.cnt ?? 0);
+  }
+
+  countActiveAdmins(): number {
+    const row = this.db
+      .prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND status = 'active'")
+      .get() as DbRow | undefined;
+    return Number(row?.cnt ?? 0);
+  }
+
+  deleteUserAccount(userId: string): boolean {
+    return runInTransaction(this.db, () => {
+      this.db.prepare("DELETE FROM jobs WHERE user_id = ?").run(userId);
+      const res = this.db.prepare("DELETE FROM users WHERE id = ?").run(userId);
+      return Number(res.changes ?? 0) > 0;
+    });
+  }
+
   appendAuditLog(input: AppendAuditLogInput): void {
     const now = new Date().toISOString();
     this.db

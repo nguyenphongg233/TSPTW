@@ -1,0 +1,202 @@
+import { create } from "zustand";
+import {
+  UpdateUserPreferencesRequestSchema,
+  UserPreferencesSchema,
+  type UpdateUserPreferencesRequest,
+  type UserPreferences,
+} from "@tsptw/shared";
+import { getApiBaseUrl } from "@/lib/api-client";
+
+export const PREFERENCES_STORAGE_KEY = "tsptw_user_prefs_v1";
+export const DEFAULT_USER_PREFERENCES: UserPreferences = UserPreferencesSchema.parse({});
+
+export const UI_LABELS = {
+  en: {
+    studio: "Workspace",
+    benchmarks: "Benchmarks",
+    history: "History",
+    api: "Developer API",
+    pricing: "Plans",
+    account: "Account & Security",
+    settings: "Settings",
+    admin: "Admin",
+    signIn: "Sign in",
+    upgrade: "Upgrade",
+    runSolver: "Run Solver",
+    settingsTitle: "Settings & Preferences",
+    settingsDesc: "Customize appearance, language, map defaults, and solver profile.",
+  },
+  vi: {
+    studio: "Không gian làm việc",
+    benchmarks: "Bộ dữ liệu chuẩn",
+    history: "Lịch sử chạy",
+    api: "API nhà phát triển",
+    pricing: "Gói dịch vụ",
+    account: "Tài khoản & Bảo mật",
+    settings: "Cài đặt",
+    admin: "Quản trị",
+    signIn: "Đăng nhập",
+    upgrade: "Nâng cấp",
+    runSolver: "Chạy bộ giải",
+    settingsTitle: "Cài đặt & Tùy chọn",
+    settingsDesc: "Tùy chỉnh giao diện, ngôn ngữ, mặc định bản đồ và cấu hình bộ giải.",
+  },
+} as const;
+
+export type UiLanguage = keyof typeof UI_LABELS;
+export type UiLabelKey = keyof typeof UI_LABELS.en;
+
+export function getUiLabel(lang: UiLanguage, key: UiLabelKey): string {
+  return UI_LABELS[lang]?.[key] ?? UI_LABELS.en[key];
+}
+
+function readLocalPrefs(): UserPreferences {
+  if (typeof window === "undefined") {
+    return { ...DEFAULT_USER_PREFERENCES };
+  }
+  try {
+    const raw = window.localStorage.getItem(PREFERENCES_STORAGE_KEY);
+    if (!raw) {
+      const legacyTheme = window.localStorage.getItem("tsptw-theme");
+      if (legacyTheme === "dark" || legacyTheme === "light") {
+        return { ...DEFAULT_USER_PREFERENCES, themeMode: legacyTheme };
+      }
+      return { ...DEFAULT_USER_PREFERENCES };
+    }
+    const parsedJson: unknown = JSON.parse(raw);
+    const full = UserPreferencesSchema.safeParse(parsedJson);
+    if (full.success) {
+      return full.data;
+    }
+    if (parsedJson && typeof parsedJson === "object") {
+      const candidate = { ...DEFAULT_USER_PREFERENCES };
+      const record = parsedJson as Record<string, unknown>;
+      for (const key of Object.keys(DEFAULT_USER_PREFERENCES) as Array<keyof UserPreferences>) {
+        if (!(key in record)) continue;
+        const partial = UpdateUserPreferencesRequestSchema.safeParse({ [key]: record[key] });
+        if (partial.success && partial.data[key] !== undefined) {
+          (candidate as Record<string, unknown>)[key] = partial.data[key];
+        }
+      }
+      return candidate;
+    }
+  } catch {
+    // ignore storage/parse errors and fall back to defaults
+  }
+  return { ...DEFAULT_USER_PREFERENCES };
+}
+
+function writeLocalPrefs(prefs: UserPreferences): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(prefs));
+    if (prefs.themeMode === "light" || prefs.themeMode === "dark") {
+      window.localStorage.setItem("tsptw-theme", prefs.themeMode);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+async function patchServerPrefs(patch: UpdateUserPreferencesRequest): Promise<void> {
+  try {
+    await fetch(`${getApiBaseUrl()}/api/v1/auth/preferences`, {
+      method: "PATCH",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(patch),
+    });
+  } catch {
+    // silently keep local preferences on network failure
+  }
+}
+
+export interface PreferencesState {
+  prefs: UserPreferences;
+  loaded: boolean;
+  hydrated: boolean;
+  syncing: boolean;
+
+  loadLocal: () => void;
+  hydrateFromServer: () => Promise<void>;
+  updatePrefs: (patch: UpdateUserPreferencesRequest, syncServer?: boolean) => Promise<void>;
+  resetPrefs: (syncServer?: boolean) => Promise<void>;
+}
+
+export const usePreferencesStore = create<PreferencesState>((set, get) => ({
+  prefs: { ...DEFAULT_USER_PREFERENCES },
+  loaded: false,
+  hydrated: false,
+  syncing: false,
+
+  loadLocal: () => {
+    const prefs = readLocalPrefs();
+    set({ prefs, loaded: true });
+  },
+
+  hydrateFromServer: async () => {
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/preferences`, {
+        method: "GET",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        return;
+      }
+      const data: unknown = await response.json();
+      const rawPrefs =
+        data && typeof data === "object" && "preferences" in data
+          ? (data as { preferences: unknown }).preferences
+          : data;
+      const parsed = UserPreferencesSchema.safeParse(rawPrefs);
+      if (parsed.success) {
+        writeLocalPrefs(parsed.data);
+        set({ prefs: parsed.data, loaded: true, hydrated: true });
+      }
+    } catch {
+      // silently keep local preferences on 401/network error
+    }
+  },
+
+  updatePrefs: async (patch, syncServer = false) => {
+    const parsedPatch = UpdateUserPreferencesRequestSchema.safeParse(patch);
+    if (!parsedPatch.success) {
+      return;
+    }
+    const merged = UserPreferencesSchema.safeParse({
+      ...get().prefs,
+      ...parsedPatch.data,
+    });
+    if (!merged.success) {
+      return;
+    }
+    writeLocalPrefs(merged.data);
+    set({ prefs: merged.data, loaded: true });
+
+    if (syncServer) {
+      set({ syncing: true });
+      try {
+        await patchServerPrefs(parsedPatch.data);
+      } finally {
+        set({ syncing: false });
+      }
+    }
+  },
+
+  resetPrefs: async (syncServer = false) => {
+    const defaults = { ...DEFAULT_USER_PREFERENCES };
+    writeLocalPrefs(defaults);
+    set({ prefs: defaults, loaded: true });
+
+    if (syncServer) {
+      set({ syncing: true });
+      try {
+        await patchServerPrefs(defaults);
+      } finally {
+        set({ syncing: false });
+      }
+    }
+  },
+}));

@@ -163,7 +163,7 @@ export function GeoSearchBox() {
     <div
       ref={containerRef}
       data-testid="geo-search-box"
-      className="absolute top-12 left-3 z-30 w-[min(300px,calc(100%-2rem))]"
+      className="absolute top-12 left-3 z-20 w-[min(300px,calc(100%-2rem))]"
     >
       <div className="flex items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 shadow-sm">
         {loading ? (

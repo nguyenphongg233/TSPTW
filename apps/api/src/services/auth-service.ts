@@ -1,29 +1,36 @@
 import crypto from "node:crypto";
 import type { FastifyRequest } from "fastify";
-import type {
-  AdminAuditLogsResponse,
-  AdminStatsResponse,
-  AdminUpdateUserRequest,
-  AdminUsersListResponse,
-  ApiKeyItem,
-  AuthMeResponse,
-  AuthUser,
-  BillingOrderItem,
-  BillingWebhookPayload,
-  ChangePasswordRequest,
-  CreateApiKeyRequest,
-  CreateApiKeyResponse,
-  CreateCheckoutResponse,
-  ListBillingOrdersResponse,
-  LoginRequest,
-  OkMessageResponse,
-  PlanId,
-  PlanInfo,
-  RegisterRequest,
-  SessionItem,
-  SubscriptionMeResponse,
-  UsageSummary,
-  UserStatus,
+import {
+  UserPreferencesSchema,
+  type AdminAuditLogsResponse,
+  type AdminStatsResponse,
+  type AdminUpdateUserRequest,
+  type AdminUsersListResponse,
+  type ApiKeyItem,
+  type AuthMeResponse,
+  type AuthUser,
+  type BillingOrderItem,
+  type BillingWebhookPayload,
+  type ChangePasswordRequest,
+  type CreateApiKeyRequest,
+  type CreateApiKeyResponse,
+  type CreateCheckoutResponse,
+  type DeleteAccountRequest,
+  type ExportUserDataResponse,
+  type ListBillingOrdersResponse,
+  type LoginRequest,
+  type OkMessageResponse,
+  type PlanId,
+  type PlanInfo,
+  type RegisterRequest,
+  type RevokeOtherSessionsResponse,
+  type SessionItem,
+  type SubscriptionMeResponse,
+  type UpdateProfileRequest,
+  type UpdateUserPreferencesRequest,
+  type UsageSummary,
+  type UserPreferences,
+  type UserStatus,
 } from "@tsptw/shared";
 import type { ApiConfig } from "../config.js";
 import type { ApiKeyRecord, AuthRepository, UserRecord } from "../db/auth-repository.js";
@@ -300,6 +307,45 @@ function timingSafeStringEqual(a: string, b: string): boolean {
 }
 
 const VALID_HOST_REGEX = /^(?:[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*|\[[0-9a-fA-F:]+\])(?::\d{1,5})?$/;
+const AVATAR_PRESET_REGEX = /^preset:[a-zA-Z0-9_-]{1,64}$/;
+const AVATAR_DATA_URL_REGEX = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+const MAX_AVATAR_DATA_URL_LENGTH = 350_000;
+const MAX_AVATAR_HTTP_URL_LENGTH = 2_048;
+
+function validateAvatarUrl(avatarUrl: string): string {
+  const trimmed = avatarUrl.trim();
+  if (trimmed.length === 0) {
+    throw new ValidationError(400, "INVALID_AVATAR_URL", "Avatar URL cannot be empty");
+  }
+  if (AVATAR_PRESET_REGEX.test(trimmed)) {
+    return trimmed;
+  }
+  if (trimmed.startsWith("data:")) {
+    if (trimmed.length > MAX_AVATAR_DATA_URL_LENGTH || !AVATAR_DATA_URL_REGEX.test(trimmed)) {
+      throw new ValidationError(
+        400,
+        "INVALID_AVATAR_URL",
+        "Data URL avatars must be base64-encoded PNG, JPEG, WebP, or GIF images up to 350,000 characters",
+      );
+    }
+    return trimmed;
+  }
+  if (trimmed.length <= MAX_AVATAR_HTTP_URL_LENGTH) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        return trimmed;
+      }
+    } catch {
+      // Fall through to ValidationError below.
+    }
+  }
+  throw new ValidationError(
+    400,
+    "INVALID_AVATAR_URL",
+    "Avatar URL must be an http(s) URL, preset:<slug>, or base64 image data URL",
+  );
+}
 
 function resolveTrustedOriginParts(req: FastifyRequest, trustProxy: boolean): {
   proto: "http" | "https";
@@ -1039,6 +1085,155 @@ export class AuthService {
       targetId: sessionIdPrefix,
       ip,
     });
+  }
+
+  updateProfile(user: AuthUser, input: UpdateProfileRequest, ip: string | null): AuthUser {
+    const nextAvatarUrl =
+      input.avatarUrl === undefined
+        ? undefined
+        : input.avatarUrl === null
+          ? null
+          : validateAvatarUrl(input.avatarUrl);
+    const updated = this.authRepo.updateUserProfile(user.id, {
+      displayName: input.displayName,
+      avatarUrl: nextAvatarUrl,
+    });
+    if (!updated) {
+      throw new ValidationError(404, "USER_NOT_FOUND", "User was not found");
+    }
+    this.authRepo.appendAuditLog({
+      actorUserId: user.id,
+      action: "auth.profile_update",
+      targetType: "user",
+      targetId: user.id,
+      meta: { displayName: updated.displayName, avatarChanged: input.avatarUrl !== undefined },
+      ip,
+    });
+    return toPublicUser(updated);
+  }
+
+  revokeOtherSessions(
+    userId: string,
+    currentSessionTokenHash: string | null,
+    ip: string | null,
+  ): RevokeOtherSessionsResponse {
+    const revokedCount = this.authRepo.revokeOtherSessionsWithCount(
+      userId,
+      currentSessionTokenHash,
+    );
+    this.authRepo.appendAuditLog({
+      actorUserId: userId,
+      action: "session.revoke_others",
+      targetType: "user",
+      targetId: userId,
+      meta: { revokedCount },
+      ip,
+    });
+    return { ok: true, revokedCount };
+  }
+
+  getUserPreferences(userId: string): UserPreferences {
+    const raw = this.authRepo.getUserPreferencesJson(userId);
+    if (!raw) {
+      return UserPreferencesSchema.parse({});
+    }
+    try {
+      const parsed = UserPreferencesSchema.safeParse(JSON.parse(raw));
+      return parsed.success ? parsed.data : UserPreferencesSchema.parse({});
+    } catch {
+      return UserPreferencesSchema.parse({});
+    }
+  }
+
+  updateUserPreferences(userId: string, patch: UpdateUserPreferencesRequest): UserPreferences {
+    const current = this.getUserPreferences(userId);
+    const definedPatch = Object.fromEntries(
+      Object.entries(patch).filter(([, value]) => value !== undefined),
+    );
+    const next = UserPreferencesSchema.parse({ ...current, ...definedPatch });
+    this.authRepo.saveUserPreferencesJson(userId, JSON.stringify(next));
+    return next;
+  }
+
+  exportUserData(user: AuthUser, ip: string | null): ExportUserDataResponse {
+    const freshUser = this.authRepo.findUserById(user.id);
+    if (!freshUser) {
+      throw new ValidationError(404, "USER_NOT_FOUND", "User was not found");
+    }
+    const plan = this.authRepo.getPlanById(freshUser.planId);
+    const ym = currentYearMonth();
+    const monthly = this.authRepo.getUserMonthlyUsage(user.id, ym);
+    const usage: UsageSummary = {
+      period: ym,
+      periodType: "month",
+      solvesUsed: monthly.solvesCount,
+      solvesLimit: plan.monthlySolveLimit,
+      cpuSecondsUsed: monthly.cpuSecondsUsed,
+      geoRoutesUsed: monthly.geoRoutesCount,
+    };
+    this.authRepo.appendAuditLog({
+      actorUserId: user.id,
+      action: "auth.export_data",
+      targetType: "user",
+      targetId: user.id,
+      ip,
+    });
+    return {
+      exportedAt: new Date().toISOString(),
+      user: toPublicUser(freshUser),
+      plan,
+      preferences: this.getUserPreferences(user.id),
+      usage,
+      apiKeys: this.listApiKeys(user.id),
+      recentJobsCount: this.authRepo.countJobsByUser(user.id),
+    };
+  }
+
+  async deleteAccount(
+    user: AuthUser,
+    input: DeleteAccountRequest,
+    ip: string | null,
+  ): Promise<{ ok: boolean }> {
+    if (input.confirmEmail.trim().toLowerCase() !== user.email.toLowerCase()) {
+      throw new ValidationError(
+        400,
+        "EMAIL_CONFIRMATION_MISMATCH",
+        "Confirmation email does not match your account email",
+      );
+    }
+    const record = this.authRepo.findUserById(user.id);
+    if (!record) {
+      throw new ValidationError(404, "USER_NOT_FOUND", "User was not found");
+    }
+    if (record.passwordHash) {
+      if (!input.password) {
+        throw new ValidationError(
+          401,
+          "INVALID_PASSWORD",
+          "Password is required to delete this account",
+        );
+      }
+      const ok = await verifyPassword(input.password, record.passwordHash);
+      if (!ok) {
+        throw new ValidationError(401, "INVALID_PASSWORD", "Password is incorrect");
+      }
+    }
+    if (record.role === "admin" && this.authRepo.countActiveAdmins() <= 1) {
+      throw new ValidationError(
+        400,
+        "LAST_ADMIN_CANNOT_DELETE",
+        "Cannot delete the last active administrator account",
+      );
+    }
+    this.authRepo.appendAuditLog({
+      actorUserId: user.id,
+      action: "auth.account_deleted",
+      targetType: "user",
+      targetId: user.id,
+      ip,
+    });
+    this.authRepo.deleteUserAccount(user.id);
+    return { ok: true };
   }
 
   listPlans(): PlanInfo[] {

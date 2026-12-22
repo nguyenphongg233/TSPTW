@@ -238,6 +238,47 @@ export const BillingWebhookPayloadSchema = z.object({
   providerRef: z.string().max(128).optional(),
 });
 
+export const UserPreferencesSchema = z.object({
+  language: z.enum(["en", "vi"]).default("en"),
+  themeMode: z.enum(["light", "dark", "system"]).default("light"),
+  density: z.enum(["comfortable", "compact"]).default("comfortable"),
+  reducedMotion: z.boolean().default(false),
+  distanceUnit: z.enum(["km", "m", "abstract"]).default("km"),
+  timeFormat: z.enum(["24h", "12h"]).default("24h"),
+  mapStyle: z.enum(["positron", "voyager", "dark-matter"]).default("positron"),
+  defaultSpeedKmh: z.number().min(5).max(120).default(30),
+  defaultCircuity: z.number().min(1.0).max(2.5).default(1.3),
+  defaultSolver: SolverEngineSchema.default("alns"),
+  defaultTimeLimitSec: z.number().min(0.1).max(60).default(5),
+});
+
+export const UpdateUserPreferencesRequestSchema = UserPreferencesSchema.partial();
+
+export const UpdateProfileRequestSchema = z.object({
+  displayName: z.string().trim().min(1).max(80),
+  avatarUrl: z.string().max(400_000).nullable().optional(),
+});
+
+export const DeleteAccountRequestSchema = z.object({
+  password: z.string().min(1).max(128).optional(),
+  confirmEmail: z.string().trim().email().max(160),
+});
+
+export const RevokeOtherSessionsResponseSchema = z.object({
+  ok: z.boolean(),
+  revokedCount: z.number().int().nonnegative(),
+});
+
+export const ExportUserDataResponseSchema = z.object({
+  exportedAt: z.string(),
+  user: AuthUserSchema,
+  plan: PlanInfoSchema,
+  preferences: UserPreferencesSchema,
+  usage: UsageSummarySchema,
+  apiKeys: z.array(ApiKeyItemSchema),
+  recentJobsCount: z.number().int().nonnegative(),
+});
+
 export type UserRole = z.infer<typeof UserRoleSchema>;
 export type UserStatus = z.infer<typeof UserStatusSchema>;
 export type PlanId = z.infer<typeof PlanIdSchema>;
@@ -274,3 +315,9 @@ export type CreateCheckoutRequest = z.infer<typeof CreateCheckoutRequestSchema>;
 export type CreateCheckoutResponse = z.infer<typeof CreateCheckoutResponseSchema>;
 export type ListBillingOrdersResponse = z.infer<typeof ListBillingOrdersResponseSchema>;
 export type BillingWebhookPayload = z.infer<typeof BillingWebhookPayloadSchema>;
+export type UserPreferences = z.infer<typeof UserPreferencesSchema>;
+export type UpdateUserPreferencesRequest = z.infer<typeof UpdateUserPreferencesRequestSchema>;
+export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequestSchema>;
+export type DeleteAccountRequest = z.infer<typeof DeleteAccountRequestSchema>;
+export type RevokeOtherSessionsResponse = z.infer<typeof RevokeOtherSessionsResponseSchema>;
+export type ExportUserDataResponse = z.infer<typeof ExportUserDataResponseSchema>;

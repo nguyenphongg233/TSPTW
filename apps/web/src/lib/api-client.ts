@@ -12,6 +12,7 @@ import {
   CreateCheckoutResponseSchema,
   DeleteJobResponseSchema,
   ErrorResponseSchema,
+  ExportUserDataResponseSchema,
   GeoPresetDetailSchema,
   GeoPresetListResponseSchema,
   GeoRouteResponseSchema,
@@ -26,8 +27,10 @@ import {
   OkMessageResponseSchema,
   PresetCatalogResponseSchema,
   PresetDetailResponseSchema,
+  RevokeOtherSessionsResponseSchema,
   SolveResponseSchema,
   SubscriptionMeResponseSchema,
+  UserPreferencesSchema,
   type AdminAuditLogsResponse,
   type AdminStatsResponse,
   type AdminUpdateUserRequest,
@@ -44,7 +47,9 @@ import {
   type CreateApiKeyResponse,
   type CreateCheckoutRequest,
   type CreateCheckoutResponse,
+  type DeleteAccountRequest,
   type DeleteJobResponse,
+  type ExportUserDataResponse,
   type GeoPresetDetail,
   type GeoPresetListResponse,
   type GeoRouteResponse,
@@ -62,9 +67,13 @@ import {
   type PresetDetailResponse,
   type RegisterRequest,
   type ResetPasswordRequest,
+  type RevokeOtherSessionsResponse,
   type SolveRequest,
   type SolveResponse,
   type SubscriptionMeResponse,
+  type UpdateProfileRequest,
+  type UpdateUserPreferencesRequest,
+  type UserPreferences,
 } from "@tsptw/shared";
 
 export class ApiError extends Error {
@@ -443,6 +452,61 @@ export async function revokeSession(id: string): Promise<{ ok: boolean }> {
   return requestJson(
     `/api/v1/auth/sessions/${encodeURIComponent(id)}`,
     { method: "DELETE" },
+    (d) => OkFlagResponseSchema.parse(d),
+  );
+}
+
+export async function updateProfile(payload: UpdateProfileRequest): Promise<AuthUser> {
+  return requestJson(
+    "/api/v1/auth/profile",
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+    (d) => AuthUserSchema.parse(d),
+  );
+}
+
+export async function revokeOtherSessions(): Promise<RevokeOtherSessionsResponse> {
+  return requestJson(
+    "/api/v1/auth/sessions/revoke-others",
+    { method: "POST" },
+    (d) => RevokeOtherSessionsResponseSchema.parse(d),
+  );
+}
+
+export async function getUserPreferences(): Promise<UserPreferences> {
+  return requestJson("/api/v1/auth/preferences", undefined, (d) =>
+    UserPreferencesSchema.parse(d),
+  );
+}
+
+export async function updateUserPreferences(
+  patch: UpdateUserPreferencesRequest,
+): Promise<UserPreferences> {
+  return requestJson(
+    "/api/v1/auth/preferences",
+    {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    },
+    (d) => UserPreferencesSchema.parse(d),
+  );
+}
+
+export async function exportUserData(): Promise<ExportUserDataResponse> {
+  return requestJson("/api/v1/auth/export-data", undefined, (d) =>
+    ExportUserDataResponseSchema.parse(d),
+  );
+}
+
+export async function deleteAccount(payload: DeleteAccountRequest): Promise<{ ok: boolean }> {
+  return requestJson(
+    "/api/v1/auth/account",
+    {
+      method: "DELETE",
+      body: JSON.stringify(payload),
+    },
     (d) => OkFlagResponseSchema.parse(d),
   );
 }

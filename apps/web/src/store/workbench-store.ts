@@ -35,6 +35,7 @@ export type AppNavView =
   | "api"
   | "pricing"
   | "account"
+  | "settings"
   | "admin";
 
 export interface GeoInstanceMeta {

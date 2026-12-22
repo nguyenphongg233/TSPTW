@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS users (
   plan_id TEXT NOT NULL DEFAULT 'free' REFERENCES plans(id),
   status TEXT NOT NULL DEFAULT 'active',
   email_verified_at TEXT NULL,
+  preferences_json TEXT NULL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

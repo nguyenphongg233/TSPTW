@@ -28,7 +28,7 @@ export function MapCard({
     <section
       aria-label="Interactive route map"
       data-testid="map-card"
-      className="relative h-full min-h-0 flex-1 overflow-hidden rounded-[12px] border border-[var(--border-strong)] bg-transparent"
+      className="relative isolate z-0 h-full min-h-0 flex-1 overflow-hidden rounded-[12px] border border-[var(--border-strong)] bg-transparent"
     >
       {isSolving && (
         <div

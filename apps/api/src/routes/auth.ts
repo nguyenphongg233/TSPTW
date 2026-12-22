@@ -2,13 +2,20 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import {
+  AuthUserSchema,
   ChangePasswordRequestSchema,
+  DeleteAccountRequestSchema,
+  ExportUserDataResponseSchema,
   ForgotPasswordRequestSchema,
   ListSessionsResponseSchema,
   LoginRequestSchema,
   OkMessageResponseSchema,
   RegisterRequestSchema,
   ResetPasswordRequestSchema,
+  RevokeOtherSessionsResponseSchema,
+  UpdateProfileRequestSchema,
+  UpdateUserPreferencesRequestSchema,
+  UserPreferencesSchema,
   VerifyEmailConfirmRequestSchema,
 } from "@tsptw/shared";
 import type { ApiConfig } from "../config.js";
@@ -332,6 +339,123 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       setNoStoreHeaders(reply);
       deps.authService.revokeSession(req.auth.user!.id, req.params.id, req.ip || null);
       return { ok: true };
+    },
+  );
+
+  typed.patch(
+    "/api/v1/auth/profile",
+    {
+      preHandler: requireAuth,
+      schema: {
+        body: UpdateProfileRequestSchema,
+        response: {
+          200: AuthUserSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      return deps.authService.updateProfile(req.auth.user!, req.body, req.ip || null);
+    },
+  );
+
+  typed.post(
+    "/api/v1/auth/sessions/revoke-others",
+    {
+      preHandler: requireAuth,
+      schema: {
+        response: {
+          200: RevokeOtherSessionsResponseSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      return deps.authService.revokeOtherSessions(
+        req.auth.user!.id,
+        req.auth.sessionTokenHash,
+        req.ip || null,
+      );
+    },
+  );
+
+  typed.get(
+    "/api/v1/auth/preferences",
+    {
+      preHandler: requireAuth,
+      schema: {
+        response: {
+          200: UserPreferencesSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      return deps.authService.getUserPreferences(req.auth.user!.id);
+    },
+  );
+
+  typed.patch(
+    "/api/v1/auth/preferences",
+    {
+      preHandler: requireAuth,
+      schema: {
+        body: UpdateUserPreferencesRequestSchema,
+        response: {
+          200: UserPreferencesSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      return deps.authService.updateUserPreferences(req.auth.user!.id, req.body);
+    },
+  );
+
+  typed.get(
+    "/api/v1/auth/export-data",
+    {
+      preHandler: requireAuth,
+      schema: {
+        response: {
+          200: ExportUserDataResponseSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      return deps.authService.exportUserData(req.auth.user!, req.ip || null);
+    },
+  );
+
+  typed.delete(
+    "/api/v1/auth/account",
+    {
+      preHandler: requireAuth,
+      schema: {
+        body: DeleteAccountRequestSchema,
+        response: {
+          200: z.object({ ok: z.boolean() }),
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      const result = await deps.authService.deleteAccount(
+        req.auth.user!,
+        req.body,
+        req.ip || null,
+      );
+      reply.header(
+        "Set-Cookie",
+        serializeCookie(SESSION_COOKIE_NAME, "", {
+          httpOnly: true,
+          sameSite: "Lax",
+          secure: deps.config.cookieSecure,
+          maxAgeSec: 0,
+        }),
+      );
+      return result;
     },
   );
 

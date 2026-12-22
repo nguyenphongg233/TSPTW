@@ -14,12 +14,15 @@ import {
   MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
+  Settings,
   Shield,
   Sun,
   User,
 } from "lucide-react";
 import type { AuthUser, PlanInfo, UsageSummary } from "@tsptw/shared";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { getUiLabel, usePreferencesStore } from "@/store/preferences-store";
 import type { AppNavView } from "@/store/workbench-store";
 
 export interface NavItemDescriptor {
@@ -61,11 +64,60 @@ function getNavIcon(id: AppNavView) {
       return CreditCard;
     case "account":
       return User;
+    case "settings":
+      return Settings;
     case "admin":
       return Shield;
     default:
       return Compass;
   }
+}
+
+const AVATAR_PRESET_STYLES: Record<string, string> = {
+  crimson: "border-[#A20D25] bg-[#C8102E] text-white",
+  charcoal: "border-[#181818] bg-[#27272A] text-white",
+  amber: "border-[#92400E] bg-[#B45309] text-white",
+  teal: "border-[#115E59] bg-[#0F766E] text-white",
+  indigo: "border-[#3730A3] bg-[#4338CA] text-white",
+  rose: "border-[#9F1239] bg-[#BE123C] text-white",
+};
+
+function renderUserAvatar(
+  avatarUrl: string | null | undefined,
+  initials: string,
+  sizeClass: "h-8 w-8" | "h-9 w-9",
+) {
+  if (avatarUrl) {
+    if (/^https?:\/\//i.test(avatarUrl) || /^data:image\//i.test(avatarUrl)) {
+      return (
+        <img
+          src={avatarUrl}
+          alt=""
+          className={`${sizeClass} shrink-0 rounded-full object-cover border border-[var(--border-subtle)]`}
+        />
+      );
+    }
+    if (avatarUrl.startsWith("preset:")) {
+      const color = avatarUrl.slice("preset:".length).toLowerCase();
+      const presetClass = AVATAR_PRESET_STYLES[color];
+      if (presetClass) {
+        return (
+          <span
+            className={`flex ${sizeClass} shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${presetClass}`}
+          >
+            {initials}
+          </span>
+        );
+      }
+    }
+  }
+  return (
+    <span
+      className={`flex ${sizeClass} shrink-0 items-center justify-center rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft-bg)] text-xs font-semibold text-[var(--accent-soft-text)]`}
+    >
+      {initials}
+    </span>
+  );
 }
 
 /**
@@ -91,6 +143,7 @@ export function SideNav({
   onOpenAuthModal,
   onLogout,
 }: SideNavProps) {
+  const language = usePreferencesStore((s) => s.prefs.language);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -155,7 +208,7 @@ export function SideNav({
               }}
               className="font-medium text-[var(--accent-soft-text)] hover:underline"
             >
-              Upgrade
+              {getUiLabel(language, "upgrade")}
             </Link>
           ) : (
             <span className="rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]">
@@ -171,9 +224,7 @@ export function SideNav({
       {authenticated ? (
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft-bg)] text-xs font-semibold text-[var(--accent-soft-text)]">
-              {userInitials}
-            </span>
+            {renderUserAvatar(authUser?.avatarUrl, userInitials, "h-8 w-8")}
             <div className="min-w-0">
               <div className="truncate text-xs font-medium text-[var(--text-primary)]">
                 {authUser?.displayName ?? "Signed in"}
@@ -212,7 +263,19 @@ export function SideNav({
                 className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               >
                 <User strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                <span>Account &amp; Security</span>
+                <span>{getUiLabel(language, "account")}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onSelectNav("settings");
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                <Settings strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                <span>{getUiLabel(language, "settings")}</span>
               </button>
               <button
                 type="button"
@@ -307,9 +370,9 @@ export function SideNav({
             onClick={() => {
               onOpenAuthModal("login");
             }}
-            className="flex h-8 w-full cursor-pointer items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[12px] font-medium leading-[1.4] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
+            className="flex h-8 w-full cursor-pointer items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium leading-[1.4] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
           >
-            Sign in
+            {getUiLabel(language, "signIn")}
           </button>
 
           <p className="text-center text-xs text-[var(--text-secondary)]">
@@ -342,9 +405,9 @@ export function SideNav({
               type="button"
               onClick={() => onSelectNav("studio")}
               aria-label="TSPTW Studio home"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-accent)] bg-[var(--accent-soft-bg)] text-sm font-semibold text-[var(--accent-soft-text)] shadow-[var(--shadow-xs)]"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40"
             >
-              H
+              <BrandLogo variant="mark" size="md" />
             </button>
           </Tooltip>
 
@@ -409,13 +472,15 @@ export function SideNav({
               type="button"
               aria-label="Expand sidebar for account and settings"
               onClick={onToggleCollapse}
-              className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border text-xs font-semibold transition-colors ${
-                authenticated
-                  ? "border-[var(--border-accent)] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
-                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-              }`}
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40"
             >
-              {authenticated ? userInitials : <User strokeWidth={1.5} className="h-4 w-4" />}
+              {authenticated ? (
+                renderUserAvatar(authUser?.avatarUrl, userInitials, "h-9 w-9")
+              ) : (
+                <span className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]">
+                  <User strokeWidth={1.5} className="h-4 w-4" />
+                </span>
+              )}
             </button>
           </Tooltip>
         </div>
@@ -436,9 +501,9 @@ export function SideNav({
               type="button"
               onClick={() => onSelectNav("studio")}
               aria-label="TSPTW Studio home"
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-accent)] bg-[var(--accent-soft-bg)] text-sm font-semibold text-[var(--accent-soft-text)] shadow-[var(--shadow-xs)]"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40"
             >
-              H
+              <BrandLogo variant="mark" size="md" />
             </button>
             <div className="min-w-0">
               <div className="truncate text-[14px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
@@ -511,7 +576,7 @@ export function SideNav({
         {renderUsageAndAccountCard()}
 
         {!authenticated && (
-          <div className="mt-2 flex items-center justify-between px-1">
+          <div className="mt-2 flex items-center justify-between gap-1 px-1">
             <button
               type="button"
               onClick={onToggleTheme}
@@ -524,14 +589,25 @@ export function SideNav({
               )}
               <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
             </button>
-            <button
-              type="button"
-              onClick={onShowShortcuts}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)]"
-            >
-              <HelpCircle strokeWidth={1.5} className="h-3.5 w-3.5" />
-              <span>Help</span>
-            </button>
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => onSelectNav("settings")}
+                aria-label={getUiLabel(language, "settings")}
+                title={getUiLabel(language, "settings")}
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)]"
+              >
+                <Settings strokeWidth={1.5} className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onShowShortcuts}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)]"
+              >
+                <HelpCircle strokeWidth={1.5} className="h-3.5 w-3.5" />
+                <span>Help</span>
+              </button>
+            </div>
           </div>
         )}
       </div>

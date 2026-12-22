@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, Compass, Eye, EyeOff, Loader2, Lock, Mail, User, X } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Loader2, Lock, Mail, User, X } from "lucide-react";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { getGoogleOAuthUrl } from "@/lib/api-client";
 import { useAuthStore, type AuthModalMode } from "@/store/auth-store";
 
@@ -26,6 +27,42 @@ const OAUTH_ERROR_LABELS: Record<string, string> = {
   OAUTH_PROFILE_INCOMPLETE: "Google account did not return an email address.",
 };
 
+interface PasswordStrength {
+  level: 0 | 1 | 2 | 3 | 4;
+  label: "Weak" | "Fair" | "Good" | "Strong" | "";
+  barColor: string;
+  textColor: string;
+}
+
+function evaluatePasswordStrength(password: string): PasswordStrength {
+  if (!password) {
+    return { level: 0, label: "", barColor: "var(--border-subtle)", textColor: "var(--text-secondary)" };
+  }
+
+  let points = 0;
+  if (password.length >= 8) points += 1;
+  if (password.length >= 12) points += 1;
+  if (/[a-z]/.test(password) && /[A-Z]/.test(password)) points += 1;
+  if (/\d/.test(password) && /[^A-Za-z0-9]/.test(password)) {
+    points += 1;
+  } else if (/\d/.test(password) || /[^A-Za-z0-9]/.test(password)) {
+    points += 0.5;
+  }
+
+  const level = Math.max(1, Math.min(4, Math.floor(points))) as 1 | 2 | 3 | 4;
+
+  switch (level) {
+    case 1:
+      return { level: 1, label: "Weak", barColor: "var(--danger)", textColor: "var(--danger-soft-text)" };
+    case 2:
+      return { level: 2, label: "Fair", barColor: "var(--warning)", textColor: "var(--warning-soft-text)" };
+    case 3:
+      return { level: 3, label: "Good", barColor: "var(--info)", textColor: "var(--info-soft-text)" };
+    case 4:
+      return { level: 4, label: "Strong", barColor: "var(--success)", textColor: "var(--success-soft-text)" };
+  }
+}
+
 export function AuthCard({
   mode,
   onModeChange,
@@ -46,7 +83,9 @@ export function AuthCard({
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -57,9 +96,16 @@ export function AuthCard({
 
   useEffect(() => {
     setLocalError(null);
+    setConfirmPassword("");
     setShowPassword(false);
+    setShowConfirmPassword(false);
     clearError();
   }, [mode, clearError]);
+
+  const strength = useMemo(() => evaluatePasswordStrength(password), [password]);
+
+  const passwordsMismatch =
+    mode === "register" && confirmPassword.length > 0 && password !== confirmPassword;
 
   const mappedInitialError =
     initialError && initialError.trim().length > 0
@@ -69,6 +115,8 @@ export function AuthCard({
       : null;
 
   const displayedError = localError ?? storeError ?? mappedInitialError;
+
+  const forgotPasswordHref = `/forgot-password${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ""}`;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -89,6 +137,10 @@ export function AuthCard({
         setLocalError("Password must be at least 8 characters.");
         return;
       }
+      if (password !== confirmPassword) {
+        setLocalError("Passwords do not match.");
+        return;
+      }
       const ok = await register(displayName.trim(), trimmedEmail, password);
       if (ok) {
         onSuccess?.();
@@ -107,14 +159,12 @@ export function AuthCard({
   };
 
   return (
-    <div className="w-full max-w-[400px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-float)]">
+    <div className="w-full max-w-[420px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-float)]">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--border-accent)] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]">
-            <Compass className="h-4 w-4" strokeWidth={1.75} />
-          </div>
+        <div className="flex items-center gap-3">
+          <BrandLogo variant="mark" size="md" />
           <div>
-            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+            <h2 className="text-base font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
               {mode === "login" ? "Sign in to TSPTW Studio" : "Create your account"}
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
@@ -181,13 +231,7 @@ export function AuthCard({
         </div>
       )}
 
-      {loaded && !googleOAuthEnabled && (
-        <div className="mt-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs text-[var(--text-secondary-on-subtle)]">
-          Sign in with your email and password. Google Sign-In is not enabled on this server yet.
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+      <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
         {mode === "register" && (
           <div>
             <label
@@ -244,7 +288,7 @@ export function AuthCard({
             </label>
             {mode === "login" && (
               <Link
-                href="/forgot-password"
+                href={forgotPasswordHref}
                 className="text-xs font-medium text-[var(--accent-soft-text)] hover:underline"
               >
                 Forgot password?
@@ -261,6 +305,7 @@ export function AuthCard({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={mode === "register" ? "Minimum 8 characters" : "Enter password"}
+              aria-describedby={mode === "register" ? "auth-password-strength" : undefined}
               className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-9 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
             />
             <button
@@ -276,12 +321,88 @@ export function AuthCard({
               )}
             </button>
           </div>
+
+          {mode === "register" && (
+            <div id="auth-password-strength" className="mt-2 space-y-1" aria-live="polite">
+              <div className="flex items-center gap-1.5" role="meter" aria-label="Password strength" aria-valuemin={0} aria-valuemax={4} aria-valuenow={strength.level} aria-valuetext={strength.label || "Empty"}>
+                {[1, 2, 3, 4].map((segment) => {
+                  const active = strength.level >= segment;
+                  return (
+                    <span
+                      key={segment}
+                      className="h-1.5 flex-1 rounded-full transition-colors"
+                      style={{
+                        backgroundColor: active ? strength.barColor : "var(--border-subtle)",
+                      }}
+                    />
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[var(--text-secondary)]">
+                  Use 8+ chars with mixed case, numbers &amp; symbols
+                </span>
+                {strength.label && (
+                  <span className="shrink-0 font-medium" style={{ color: strength.textColor }}>
+                    {strength.label}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
         </div>
+
+        {mode === "register" && (
+          <div>
+            <label
+              htmlFor="auth-confirm-password"
+              className="mb-1 block text-xs font-medium text-[var(--text-primary)]"
+            >
+              Confirm password
+            </label>
+            <div className="relative">
+              <Lock className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+              <input
+                id="auth-confirm-password"
+                type={showConfirmPassword ? "text" : "password"}
+                autoComplete="new-password"
+                maxLength={128}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter your password"
+                aria-invalid={passwordsMismatch || undefined}
+                aria-describedby={passwordsMismatch ? "auth-confirm-mismatch" : undefined}
+                className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-9 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((prev) => !prev)}
+                aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                {showConfirmPassword ? (
+                  <EyeOff className="h-3.5 w-3.5" />
+                ) : (
+                  <Eye className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </div>
+            {passwordsMismatch && (
+              <p
+                id="auth-confirm-mismatch"
+                role="alert"
+                className="mt-1 text-xs text-[var(--danger-soft-text)]"
+              >
+                Passwords do not match.
+              </p>
+            )}
+          </div>
+        )}
 
         <button
           type="submit"
           disabled={loading}
-          className="mt-1 inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[var(--accent-solid)] px-3 text-[13px] font-medium text-[var(--cta-primary-text)] transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-1 inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[var(--cta-primary)] px-3 text-[13px] font-medium text-[var(--cta-primary-text)] transition-colors hover:bg-[var(--cta-primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           <span>{mode === "login" ? "Sign in" : "Create account"}</span>

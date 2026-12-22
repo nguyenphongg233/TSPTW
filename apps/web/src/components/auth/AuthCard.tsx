@@ -159,18 +159,18 @@ export function AuthCard({
   };
 
   return (
-    <div className="w-full max-w-[420px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-float)]">
+    <div className="w-full max-w-[400px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 shadow-[var(--shadow-xs)]">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <BrandLogo variant="mark" size="md" />
           <div>
-            <h2 className="text-base font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
-              {mode === "login" ? "Sign in to TSPTW Studio" : "Create your account"}
+            <h2 className="text-[17px] font-semibold leading-tight tracking-[-0.02em] text-[var(--text-primary)]">
+              {mode === "login" ? "Sign in" : "Create account"}
             </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
               {mode === "login"
-                ? "Save run history, unlock quotas, and manage API keys."
-                : "Save run history across sessions and unlock higher solver limits."}
+                ? "Continue to TSPTW Studio"
+                : "Set up your TSPTW Studio account"}
             </p>
           </div>
         </div>

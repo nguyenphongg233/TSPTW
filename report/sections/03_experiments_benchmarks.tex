@@ -1,3 +1,4 @@
+\clearpage
 \section{Thực nghiệm, kiểm chứng và phân tích kết quả}
 \label{sec:experiments}
 
@@ -18,7 +19,7 @@
 \begin{itemize}
     \item \textbf{465 bài chuẩn quốc tế:} Gồm 5 bộ (\texttt{AFG} \cite{ascheuer2001}, \texttt{Dumas} \cite{dumas1995}, \texttt{GendreauDumasExtended} \cite{gendreau1998}, \texttt{OhlmannThomas} \cite{ohlmann2007}, \texttt{SilvaUrrutia} \cite{silva2010}), đối chiếu BKS từ kho TSPTW của L\'opez-Ib\'a\~nez \cite{lopezibanez2010,lopezibanez_repo} và cận dưới trong \texttt{Traveltime\_Bounds.csv} \cite{baldacci2012,kuroiwa2024}.
     \item \textbf{75 bài tự sinh ($N=10 \dots 1{,}000$, tuyến mở đối xứng):} Sinh bởi \texttt{generateTestCase} (\texttt{src/utils.cpp}): lấy tọa độ nguyên đều trong $[0, \mathrm{maxCoord}]^2$, đặt khoảng cách Euclid nguyên cộng $1$ ($t_{ij} = \lfloor \|x_j - x_i\|_2 \rfloor + 1$), dựng một tuyến khả thi gieo trước bằng chọn ngẫu nhiên trong $5$ nút gần nhất chưa thăm, sau đó sinh $s_u$ và biên độ khung $(e_u, l_u)$ theo phân phối đều (có xác suất \texttt{waitChancePct} ép phát sinh thời gian chờ). Do đó \texttt{Ref} (\texttt{planted\_travel\_cost} trong \texttt{data/input/reference\_costs.csv}) chỉ là \textbf{cận trên khả thi heuristic}, không phải nghiệm tối ưu.
-    \item \textbf{Cấu hình chạy đồng đều \texttt{-j 12} và giới hạn đối chứng:} Cả ba bộ giải metaheuristic ở Bảng~\ref{tab:bench_120s_quality} (\texttt{ALNS-4VND-EP}, \texttt{GVNS} -- bản cài đặt lại bằng C++20 theo da Silva và Urrutia \cite{silva2010} trong thư mục \texttt{baseline/} -- và \texttt{OR-Tools GLS} \cite{ortools,voudouris1999}) đều được thực thi trên \textbf{cùng máy trạm Apple M5 Pro, cùng mức tải đồng thời \texttt{-j 12} tiến trình đơn luồng độc lập và cùng ngân sách $120.0\text{s}$ \textit{wall-clock time} mỗi bài} (\texttt{seed = 42}). Riêng \texttt{CP-SAT} ($60.0\text{s}$) chạy đơn luồng để kiểm chứng tối ưu. Cấu hình \texttt{OR-Tools GLS} (\texttt{scripts/ortools\_routing\_solver.py}) dùng tuyến mở qua dummy sink \texttt{sink\_dummy}, khởi tạo \texttt{LOCAL\_CHEAPEST\_INSERTION}, metaheuristic \texttt{GUIDED\_LOCAL\_SEARCH} và ràng buộc mềm \texttt{SetCumulVarSoftUpperBound} với phạt $10^7$; do đó tỷ lệ khả thi thấp trên \texttt{SilvaUrrutia} có thể chịu ảnh hưởng của cách mô hình hóa ràng buộc mềm. Toàn bộ kết quả đối sánh $120\text{s}$ chạy 1 seed mỗi bài (\texttt{seed = 42}).
+    \item \textbf{Cấu hình chạy đồng đều \texttt{-j 12} và giới hạn đối chứng:} Cả ba bộ giải metaheuristic ở Bảng~\ref{tab:bench_120s_quality} (\texttt{ALNS-4VND-EP}, \texttt{GVNS} -- bản cài đặt lại bằng C++20 theo da Silva và Urrutia \cite{silva2010} trong thư mục \texttt{baseline/} -- và \texttt{OR-Tools GLS} \cite{ortools,voudouris1999}) đều được thực thi trên \textbf{cùng máy trạm Apple M5 Pro, cùng mức tải đồng thời \texttt{-j 12} tiến trình đơn luồng độc lập và cùng ngân sách $120\text{s}$ \textit{wall-clock time} mỗi bài} (\texttt{seed = 42}). Riêng \texttt{CP-SAT} ($60\text{s}$) chạy đơn luồng để kiểm chứng tối ưu. Cấu hình \texttt{OR-Tools GLS} (\texttt{scripts/ortools\_routing\_solver.py}) dùng tuyến mở qua dummy sink \texttt{sink\_dummy}, khởi tạo \texttt{LOCAL\_CHEAPEST\_INSERTION}, metaheuristic \texttt{GUIDED\_LOCAL\_SEARCH} và ràng buộc mềm \texttt{SetCumulVarSoftUpperBound} với phạt $10^7$; do đó tỷ lệ khả thi thấp trên \texttt{SilvaUrrutia} có thể chịu ảnh hưởng của cách mô hình hóa ràng buộc mềm.
     \item \textbf{Khả năng tái lập:} Kết quả đối sánh $120\text{s}$ và ablation đa seed tái lập qua \texttt{scripts/\allowbreak run\_\allowbreak benchmark\_\allowbreak suite.py} (\texttt{--time 120 --jobs 12}, \texttt{seed = 42}) và \texttt{scripts/\allowbreak run\_\allowbreak ablation\_\allowbreak multiseed.py} (\texttt{--time 30 --jobs 12}, \texttt{seeds 42..46}); mốc BKS lấy từ kho \cite{lopezibanez_repo} (lưu tại \texttt{data/lit\_inp/closed/}).
 \end{itemize}
 
@@ -28,7 +29,7 @@ Bảng~\ref{tab:bench_120s_quality} tách riêng tổng kết của nhóm quốc
 
 \begin{table}[htbp]
 \centering
-\caption{Chất lượng nghiệm tách riêng giữa 465 bài chuẩn quốc tế (vs BKS) và 75 bài tự sinh (vs Ref) ở ngân sách 120.0s/bài}
+\caption{Chất lượng nghiệm tách riêng giữa 465 bài chuẩn quốc tế (vs BKS) và 75 bài tự sinh (vs Ref) ở ngân sách 120s/bài}
 \label{tab:bench_120s_quality}
 \scriptsize
 \setlength{\tabcolsep}{1.5pt}
@@ -50,7 +51,7 @@ Bảng~\ref{tab:bench_120s_quality} tách riêng tổng kết của nhóm quốc
 \textbf{Tổng Quốc tế (BKS)} & \textbf{10--400} & \textbf{465} & \textbf{465/465 · 464/465} & +0.0022\% & 465/465 · 458/465 & \textbf{+0.0007\%} & 365/465 · 270/465 & +0.2624\% \\
 \midrule
 \texttt{Gen N=10..500} (O, S) & 10--500 & 60 & \textbf{60/60 · 60/60} & \textbf{-5.7633\%} & 60/60 · 60/60 & -5.7351\% & 44/60 · 44/60 & -4.4275\% \\
-\texttt{Gen N=1000} (O, S) & 1000 & 15 & \textbf{15/15 · 15/15} & \textbf{-10.3810\%} & 10/15 · 10/15 & -8.4475\% & 0/15 · 0/15 & --- \\
+\texttt{Gen N=1000} (O, S) & 1{,}000 & 15 & \textbf{15/15 · 15/15} & \textbf{-10.3810\%} & 10/15 · 10/15 & -8.4475\% & 0/15 · 0/15 & --- \\
 \midrule
 \rowcolor{accentbg}
 \textbf{Tổng Tự sinh (Ref)} & \textbf{10--1,000} & \textbf{75} & \textbf{75/75 · 75/75} & \textbf{-6.6868\%} & 70/75 · 70/75 & -6.1226\% & 44/75 · 44/75 & -4.4275\% \\
@@ -62,7 +63,7 @@ Bảng~\ref{tab:bench_120s_quality} tách riêng tổng kết của nhóm quốc
 
 \begin{table}[htbp]
 \centering
-\caption{Thời gian TTB trung bình và Peak RAM tiến trình trên 540 bài (120.0s, binary C++20 vs tiến trình Python)}
+\caption{Thời gian TTB trung bình và Peak RAM tiến trình trên 540 bài (120s, binary C++20 vs tiến trình Python)}
 \label{tab:bench_120s_resources}
 \scriptsize
 \setlength{\tabcolsep}{3.5pt}
@@ -93,8 +94,9 @@ Bảng~\ref{tab:bench_120s_quality} tách riêng tổng kết của nhóm quốc
 \end{itemize}
 
 \subsection{Đối chiếu với \texttt{CP-SAT} và khả năng mở rộng (60s)}
+\label{sec:cpsat}
 
-Trên 75 bài tự sinh ở ngân sách 60s (Hình~\ref{fig:convergence}--\ref{fig:scalability}), kết quả \texttt{OR-Tools CP-SAT} (mô hình ở mục~\ref{sec:formulation}) phân làm ba trạng thái: \textbf{38 bài \texttt{OPTIMAL}} ($N=10..50$ và các bài khung hẹp $N=200, 500$), \textbf{7 bài \texttt{FEASIBLE}} chưa chứng minh tối ưu và \textbf{30 bài không tìm được nghiệm khả thi} (chủ yếu ở $N=1{,}000$ hoặc khung rộng $N \ge 200$). Bảng~\ref{tab:cpsat_38} cho thấy \texttt{ALNS-4VND-EP} khớp chính xác giá trị tối ưu toàn cục trên toàn bộ 38/38 bài được \texttt{CP-SAT} chứng minh \texttt{OPTIMAL} (Avg TTB $0.0004\text{s}$, tối đa $0.0044\text{s}$). Cần nhấn mạnh 38 bài này là tập con \emph{dễ nhất} (cỡ nhỏ hoặc khung hẹp), nên kết quả này không thể suy rộng thành khẳng định tối ưu cho 37 bài còn lại.
+Trên 75 bài tự sinh ở ngân sách 60s (Hình~\ref{fig:convergence}--\ref{fig:scalability}), kết quả \texttt{OR-Tools CP-SAT} (mô hình ở mục~\ref{sec:formulation}) phân làm ba trạng thái: \textbf{38 bài \texttt{OPTIMAL}} ($N=10..50$ và các bài khung hẹp $N=200, 500$), \textbf{7 bài \texttt{FEASIBLE}} chưa chứng minh tối ưu và \textbf{30 bài không tìm được nghiệm khả thi} (chủ yếu ở $N=1{,}000$ hoặc khung rộng $N \ge 200$). Bảng~\ref{tab:cpsat_38} cho thấy \texttt{ALNS-4VND-EP} khớp chính xác giá trị tối ưu toàn cục trên toàn bộ 38/38 bài được \texttt{CP-SAT} chứng minh \texttt{OPTIMAL} (Avg TTB $0.0004\text{s}$, tối đa $0.0044\text{s}$). Lưu ý 38 bài này thuộc tập con dễ (cỡ nhỏ hoặc khung hẹp), nên không thể suy rộng thành khẳng định tối ưu cho 37 bài còn lại.
 
 \begin{table}[htbp]
 \centering
@@ -124,24 +126,24 @@ $N=500$ (\texttt{tight}) & 4 & \textbf{4/4} & 25.33s (50.68s) & 0.0016s (0.0027s
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.80\textwidth]{figures/fig1_convergence.png}
-    \caption{Quỹ đạo hội tụ theo thời gian thực giữa \texttt{ALNS-4VND-EP} và \texttt{GVNS} trên các bài khung rộng $N=200\text{--}1000$ (60s)}
+    \caption{Quỹ đạo hội tụ theo thời gian thực giữa \texttt{ALNS-4VND-EP} và \texttt{GVNS} trên các bài khung rộng $N=200\text{--}1{,}000$ (60s)}
     \label{fig:convergence}
 \end{figure}
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.80\textwidth]{figures/fig3_scalability.png}
-    \caption{Tỷ lệ khả thi từ $N=10 \to 1000$ (75 bài tự sinh) và tỷ lệ chạm BKS trên \texttt{SilvaUrrutia} (60s)}
+    \caption{Tỷ lệ khả thi từ $N=10 \to 1{,}000$ (75 bài tự sinh) và tỷ lệ chạm BKS trên \texttt{SilvaUrrutia} (60s)}
     \label{fig:scalability}
 \end{figure}
 
 \subsection{Multi-Seed Ablation 10 cấu hình và kiểm định thống kê trên \texorpdfstring{$N = 1{,}000$}{N = 1,000}}
 
-Thí nghiệm Ablation thực hiện trên $n = 15$ bài $N=1{,}000$ qua 5 seed (\texttt{42..46}), $30.0\text{s}$/lượt (75 lượt/cấu hình, \texttt{scripts/run\_ablation\_multiseed.py}). Ngoài 7 toán tử Destroy/Repair, bổ sung \texttt{w/o TW-PX} (\texttt{--no-twpx}) và nhóm ghép 3 cơ chế \texttt{w/o Coupled EP} (\texttt{--no-elite}, theo bộ phân tích tham số trong \texttt{src/main.cpp}, cờ này đồng thời tắt \texttt{EliteEdgeRemoval}, \texttt{TW-PX} và \texttt{Elite Restart}, nên phản ánh hiệu ứng gộp, không quy riêng cho \texttt{ElitePool}). Vì 5 seed trên cùng một bài toán có tương quan với nhau, việc gộp 75 lượt thành 75 mẫu độc lập sẽ thổi phồng ý nghĩa thống kê. Do đó, Bảng~\ref{tab:ablation} tổng hợp theo đúng đơn vị độc lập ở mức từng bài toán ($n = 15$, trung bình các seed khả thi chung trên mỗi bài) và áp dụng kiểm định \textit{Wilcoxon signed-rank (exact)} ghép cặp \cite{wilcoxon1945} kèm hiệu chỉnh đa kiểm định \textbf{Holm--Bonferroni} \cite{holm1979} ($m = 9$ cặp, áp dụng riêng cho từng cột Cost và TTB). Hình~\ref{fig:ablation} minh họa độ lệch chi phí và TTB giữa các cấu hình.
+Thí nghiệm Ablation thực hiện trên $n = 15$ bài $N=1{,}000$ qua 5 seed (\texttt{42..46}), $30\text{s}$/lượt (75 lượt/cấu hình, \texttt{scripts/run\_ablation\_multiseed.py}). Ngoài 7 toán tử Destroy/Repair, bổ sung \texttt{w/o TW-PX} (\texttt{--no-twpx}) và nhóm ghép 3 cơ chế \texttt{w/o Coupled EP} (\texttt{--no-elite}, theo bộ phân tích tham số trong \texttt{src/main.cpp}, cờ này đồng thời tắt \texttt{EliteEdgeRemoval}, \texttt{TW-PX} và \texttt{Elite Restart}, nên phản ánh hiệu ứng gộp, không quy riêng cho \texttt{ElitePool}). Vì 5 seed trên cùng một bài toán có tương quan với nhau, việc gộp 75 lượt thành 75 mẫu độc lập sẽ thổi phồng ý nghĩa thống kê. Do đó, Bảng~\ref{tab:ablation} tổng hợp theo đúng đơn vị độc lập ở mức từng bài toán ($n = 15$, trung bình các seed khả thi chung trên mỗi bài) và áp dụng kiểm định \textit{Wilcoxon signed-rank (exact)} ghép cặp \cite{wilcoxon1945} kèm hiệu chỉnh đa kiểm định \textbf{Holm--Bonferroni} \cite{holm1979} ($m = 9$ cặp, áp dụng riêng cho từng cột Cost và TTB). Hình~\ref{fig:ablation} minh họa độ lệch chi phí và TTB giữa các cấu hình.
 
 \begin{table}[htbp]
 \centering
-\caption{Multi-Seed Ablation trên $n = 15$ bài $N = 1{,}000$ (5 seed: 42--46, 30.0s/lượt; Wilcoxon ghép cặp mức bài toán $n=15$ \& Holm--Bonferroni $m=9$)}
+\caption{Multi-Seed Ablation trên $n = 15$ bài $N = 1{,}000$ (5 seed: 42--46, 30s/lượt; Wilcoxon ghép cặp mức bài toán $n=15$ \& Holm--Bonferroni $m=9$)}
 \label{tab:ablation}
 \scriptsize
 \setlength{\tabcolsep}{2pt}
@@ -175,7 +177,7 @@ Thí nghiệm Ablation thực hiện trên $n = 15$ bài $N=1{,}000$ qua 5 seed 
     \label{fig:ablation}
 \end{figure}
 
-Kiểm định ở mức $n = 15$ bài toán độc lập rút ra bốn kết luận thận trọng (lưu ý \textit{ceiling effect}: ở ngân sách $30\text{s}$, 7/10 cấu hình đều hội tụ sát quanh $54{,}090.1$ với $|\Delta| < 0.003\%$; riêng \texttt{w/o TW-PX} lệch $+0.0053\%$):
+Kiểm định ở mức $n = 15$ bài toán độc lập có bốn nhận xét chính (lưu ý \textit{ceiling effect}: ở ngân sách $30\text{s}$, 7/10 cấu hình đều hội tụ sát quanh $54{,}090.1$ với $|\Delta| < 0.003\%$; riêng \texttt{w/o TW-PX} lệch $+0.0053\%$):
 \begin{itemize}
     \item \textbf{Nhóm ghép 3 cơ chế (\texttt{--no-elite}):} Là cấu hình duy nhất đạt ý nghĩa thống kê sau hiệu chỉnh Holm ở cả chi phí ($+0.1251\%$, $p_{\text{Holm}} = 0.0176$, $10/15$ bài khác biệt) lẫn TTB ($+8.86\text{s}$, $p_{\text{Holm}} = 0.0015$). Do ba cơ chế (\texttt{EliteEdgeRemoval}, \texttt{TW-PX}, \texttt{Elite Restart}) bị tắt đồng thời, hiệu ứng không thể quy riêng cho \texttt{ElitePool}.
     \item \textbf{\texttt{Segment Removal}:} Quan sát $2/75$ lượt mất khả thi đều rơi vào cùng một bài (\texttt{n1000\_wide\_03}, seed 45 và 46); phép kiểm định chính xác Fisher $2 \times 2$ ($2/75$ so với $0/75$) cho $p \approx 0.497$, tức không có ý nghĩa thống kê. Về chi phí cuối, mức tăng $+0.0341\%$ không đạt ý nghĩa thống kê ($p_{\text{Holm}} = 0.500$); tuy nhiên trên các lượt cùng khả thi, TTB ghép cặp tăng có ý nghĩa thống kê $+2.19\text{s}$ ($p_{\text{ex}} = 6.1 \times 10^{-5}$, $p_{\text{Holm}} = 0.0005$).
@@ -213,7 +215,7 @@ Kiểm định ở mức $n = 15$ bài toán độc lập rút ra bốn kết lu
 
 \begin{itemize}[itemsep=4pt, topsep=3pt]
     \item \textbf{Tính gần đúng của một số thành phần:} \texttt{4-VND} khi $N > 350$ giới hạn trong $K=48$ candidate và Top-3 Cache khi $m > 1{,}600$ dùng \textit{sparse probing} (thực đo bỏ sót $0.10\%$ vị trí tốt nhất ở $N=2{,}000$), nên không bảo đảm tối ưu cục bộ toàn phần.
-    \item \textbf{Giới hạn đối chứng còn lại:} Ba bộ giải chính $120\text{s}$ đã được chạy lại đồng đều trên cùng máy trạm và mức tải \texttt{-j 12}, nhưng mới thực hiện 1 seed mỗi bài (\texttt{seed = 42}). Ngoài ra, \texttt{CP-SAT} ($60\text{s}$) chạy đơn luồng ở đợt riêng, và \texttt{OR-Tools GLS} dùng ràng buộc mềm (\texttt{SetCumulVarSoftUpperBound}) nên kết quả khả thi thấp trên \texttt{SilvaUrrutia} có thể chịu ảnh hưởng từ cách mô hình hóa.
+    \item \textbf{Giới hạn đối chứng còn lại:} Ba bộ giải chính $120\text{s}$ đã chạy đồng đều ở tải \texttt{-j 12}, nhưng \texttt{CP-SAT} ($60\text{s}$) chạy đơn luồng ở đợt riêng và \texttt{OR-Tools GLS} dùng ràng buộc mềm (\texttt{SetCumulVarSoftUpperBound}) nên kết quả khả thi thấp trên \texttt{SilvaUrrutia} có thể chịu ảnh hưởng từ cách mô hình hóa.
     \item \textbf{Liên kết cơ chế và phạm vi thực nghiệm Ablation:} Cờ \texttt{--no-elite} đồng thời vô hiệu hóa 3 cơ chế phụ thuộc \texttt{ElitePool}, chưa tách được đóng góp riêng của \texttt{Elite Restart}; ngoài ra chưa chạy ablation tách biệt cho \texttt{Localized Ejection}, \texttt{candidate-restricted 4-VND} so với quét đầy đủ, Dumas tightening hay Top-3 Cache trên toàn vòng lặp (các cơ chế này được trình bày như lựa chọn thiết kế kỹ thuật hỗ trợ).
     \item \textbf{\textit{Ceiling effect} và kiểm chứng một seed:} Đối sánh chính (Bảng~\ref{tab:bench_120s_quality}) chỉ chạy 1 seed mỗi bài và chưa có kiểm định thống kê; trên ablation $N=1{,}000$ ($30\text{s}$), hầu hết cấu hình chạm \textit{plateau} sớm nên khó phân biệt toán tử đơn lẻ.
     \item \textbf{Khảo sát độ nhạy, nguy cơ \textit{overfitting} tham số và lịch nguội SA:} Các hằng số ở Bảng~\ref{tab:params} ($K=48$, \texttt{ElitePool} $= 20$, $B=12$, ngưỡng $N=350$) chưa được tách tập tuning/test độc lập hoặc quét độ nhạy hệ thống. Bên cạnh đó, lịch giảm nhiệt SA chạy theo số vòng lặp dưới giới hạn \textit{wall-clock time} nên tốc độ làm nguội phụ thuộc phần cứng và tải CPU.

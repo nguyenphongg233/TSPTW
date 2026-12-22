@@ -4,7 +4,7 @@
 
 Bài toán Người giao hàng có khung thời gian (\textit{Traveling Salesman Problem with Time Windows -- TSPTW}) yêu cầu tìm một hoán vị đi qua tất cả khách hàng đúng một lần sao cho việc phục vụ tại mỗi điểm dừng $u$ thỏa mãn ràng buộc khung thời gian $[e_u, l_u]$ (với $l_u$ là hạn hoàn thành phục vụ trong mô hình lõi ở mục~\ref{sec:formulation}) và tổng chi phí di chuyển đạt giá trị nhỏ nhất. Ngay cả bài toán quyết định sự tồn tại của một tuyến khả thi đã thuộc lớp $\mathcal{NP}$-đầy đủ \cite{savelsbergh1985}.
 
-Trong Project 1, trọng tâm chính (80\%) là thiết kế bộ giải C++20 đơn luồng \textbf{\texttt{ALNS-4VND-EP}} (\textit{Adaptive Large Neighborhood Search -- 4-Neighborhood Variable Neighborhood Descent -- ElitePool}) cho bài toán Open-TSPTW với ma trận di chuyển đối xứng hoặc bất đối xứng (quy mô tới $N \le 1{,}000$), đồng thời hỗ trợ các trường hợp Closed-TSPTW thông qua phép quy đổi sang mô hình tuyến mở. Phần bổ trợ (20\%) là nền tảng trực quan hóa \texttt{TSPTW Studio}. Sự phân tách giữa các cơ chế kế thừa, cải tiến thuật toán và tối ưu triển khai được trình bày xuyên suốt Chương~2 (tổng quan ở Hình~\ref{fig:alns_flowchart}).
+Trong Project 1, trọng tâm chính (80\%) là thiết kế bộ giải C++20 đơn luồng \textbf{\texttt{ALNS-4VND-EP}} (\textit{Adaptive Large Neighborhood Search -- 4-Neighborhood Variable Neighborhood Descent -- ElitePool}) cho bài toán Open-TSPTW với ma trận di chuyển đối xứng hoặc bất đối xứng (quy mô tới $N \le 1{,}000$), đồng thời hỗ trợ các trường hợp Closed-TSPTW thông qua phép quy đổi sang mô hình tuyến mở. Phần bổ trợ (20\%) là nền tảng trực quan hóa \texttt{TSPTW Studio}. Kiến trúc tổng thể và từng toán tử của bộ giải được trình bày ở Chương~2 (Hình~\ref{fig:alns_flowchart}).
 
 \subsection{Tổng quan các hướng tiếp cận TSPTW và bảng ký hiệu}
 
@@ -25,7 +25,7 @@ Các phương pháp giải chính xác cho TSPTW đã phát triển từ quy ho�
 $n_{\text{orig}}$ & Số khách hàng gốc của Closed-TSPTW & $N$ & Số nút của lõi \texttt{open\_travel\_v2} ($n_{\text{orig}}+1$ khi quy đổi) \\
 $V_c = \{1,\dots,N\}$ & Tập khách hàng lõi; depot là $0$ & $(e_u, l_u, s_u)$ & Giờ mở, hạn hoàn thành, thời gian phục vụ tại $u$ \\
 $t_{u,v}$ & Thời gian/chi phí di chuyển cung $(u,v)$ & $A_k, B_k, F_k$ & Giờ đến, bắt đầu, hoàn thành tại vị trí $k$ \\
-$M$ & Hằng số phạt đỉnh giả (Mệnh đề~1) & $N_{\text{inst}}, N_{\text{feas}}$ & Tổng số bài và số bài khả thi (Chương~3) \\
+$M$ & Hằng số phạt dummy sink (Mệnh đề~\ref{prop:closed_to_open}) & $N_{\text{inst}}, N_{\text{feas}}$ & Tổng số bài và số bài khả thi (Chương~3) \\
 $K$ & Kích thước candidate list ($K=48$) & $B$ & Beam width của Pareto DP trong \texttt{TW-PX} ($B=12$) \\
 $T, T_0, T_{\min}$ & Nhiệt độ SA (hiện tại, đầu, cực tiểu) & $T_{\text{limit}}, T_{\max}$ & Ngân sách thời gian; thang khoảng cách mẫu \\
 $q \in [q_{\min}, q_{\max}]$ & Số khách hàng phá hủy mỗi vòng ALNS & $m$ & Độ dài tuyến con khi sửa chữa / số phân đoạn \texttt{TW-PX} \\
@@ -55,7 +55,7 @@ Lộ trình $\pi$ khả thi khi và chỉ khi $F_k \le l_{\pi_k}$ với mọi $k
 \end{equation}
 Do thời gian chờ không bị phạt, việc cố định $F_0 = 0$ không làm mất tính tối ưu. Ngữ nghĩa $l_u$ là \textbf{hạn hoàn thành} phục vụ ($F_k \le l_{\pi_k}$) khi $s_u > 0$; riêng trên các bộ chuẩn Closed-TSPTW đã gộp thời gian phục vụ vào ma trận di chuyển ($s_u = 0$), hạn hoàn thành trùng khớp với hạn bắt đầu phục vụ. Mô hình \textbf{không} yêu cầu bất đẳng thức tam giác và không sử dụng các phần tử đường chéo $t_{u,u}$. Ngoài ra, hàm mục tiêu $\mathrm{travelCost}(\pi)$ khác biệt về bản chất với thời điểm hoàn thành cuối tuyến (\textit{makespan}) $F_N$ vì $F_N$ còn bao gồm tổng thời gian chờ tích lũy; $F_N$ chỉ được lưu làm chỉ số phụ và tiêu chí phá hòa trong \texttt{ElitePool}.
 
-\paragraph{Mô hình \texttt{CP-SAT} đối chiếu (\texttt{src/cpsolver.py}):} Để kiểm chứng tối ưu toàn cục trên các bài tự sinh quy mô nhỏ/khung hẹp ở mục~3.3, mô hình lập trình ràng buộc (CP-SAT) \cite{ortools} định nghĩa tập cung hợp lệ $A_{\text{val}} = \{(i, j) \in \{0, \dots, N\} \times V_c : i \ne j \;\land\; e_i + s_i + t_{ij} + s_j \le l_j\}$ (với $e_0 = s_0 = 0$), biến cung nhị phân $x_{ij} \in \{0, 1\}$ với $(i, j) \in A_{\text{val}}$, biến nguyên thời điểm hoàn thành $f_i \in [e_i + s_i, l_i]$ ($f_0 = 0$) và biến thứ tự MTZ $o_i \in \{1, \dots, N\}$ ($i \in V_c$) để cấm hoàn toàn mọi chu trình con kể cả khi tồn tại cung có thời gian $t_{ij} + s_j = 0$:
+\paragraph{Mô hình \texttt{CP-SAT} đối chiếu (\texttt{src/cpsolver.py}):} Để kiểm chứng tối ưu toàn cục trên các bài tự sinh quy mô nhỏ/khung hẹp ở mục~\ref{sec:cpsat}, mô hình lập trình ràng buộc (CP-SAT) \cite{ortools} định nghĩa tập cung hợp lệ $A_{\text{val}} = \{(i, j) \in \{0, \dots, N\} \times V_c : i \ne j \;\land\; e_i + s_i + t_{ij} + s_j \le l_j\}$ (với $e_0 = s_0 = 0$), biến cung nhị phân $x_{ij} \in \{0, 1\}$ với $(i, j) \in A_{\text{val}}$, biến nguyên thời điểm hoàn thành $f_i \in [e_i + s_i, l_i]$ ($f_0 = 0$) và biến thứ tự MTZ $o_i \in \{1, \dots, N\}$ ($i \in V_c$) để cấm hoàn toàn mọi chu trình con kể cả khi tồn tại cung có thời gian $t_{ij} + s_j = 0$:
 \begin{equation}
 \begin{aligned}
     \min_{x, f, o} \quad & \sum_{(i, j) \in A_{\text{val}}} t_{ij}\, x_{ij} \\

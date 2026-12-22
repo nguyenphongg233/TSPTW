@@ -18,6 +18,7 @@ import {
   type TelemetryEvent,
 } from "@tsptw/shared";
 import type { ApiError } from "../lib/api-client";
+import { deriveGanttStops } from "../lib/gantt-schedule";
 
 export type ConnectionState = "disconnected" | "connected" | "reconnecting";
 export type WorkbenchStatus = "idle" | JobStatus;
@@ -72,6 +73,20 @@ export interface ToastMessagePayload {
   onAction?: () => void;
 }
 
+export interface PinnedBaseline {
+  label: string;
+  solver: string;
+  travelCost: number;
+  makespan: number;
+  totalWaiting: number;
+  tightCount: number;
+  violatedCount: number;
+  feasible: boolean;
+  route: number[];
+  finishTime: number[];
+  pinnedAt: number;
+}
+
 export interface StreamBatchPayload {
   init?: InitEvent | null;
   snapshots?: BestSolutionEvent[];
@@ -98,6 +113,7 @@ export interface WorkbenchState {
   instance: LoadedInstance | null;
   instanceHistoryPast: LoadedInstance[];
   instanceHistoryFuture: LoadedInstance[];
+  pinnedBaseline: PinnedBaseline | null;
   savedCustomersBeforeRelax: CustomerWindow[] | null;
   hasValidationErrors: boolean;
   config: SolverConfig;
@@ -148,6 +164,13 @@ export interface WorkbenchState {
   addGeoNode: (lng: number, lat: number, name?: string) => void;
   createBlankGeoCanvas: (city?: "hanoi" | "hcmc") => void;
   deleteCustomer: (id: number) => void;
+  bulkShiftWindows: (ids: number[] | null, delta: number) => void;
+  bulkWidenWindows: (ids: number[] | null, expandAmount: number) => void;
+  bulkSetServiceTime: (ids: number[] | null, serviceTime: number) => void;
+  bulkDeleteCustomers: (ids: number[]) => void;
+  markInstanceSaved: () => void;
+  pinCurrentSolution: () => void;
+  clearPinnedBaseline: () => void;
   undoInstance: () => void;
   redoInstance: () => void;
   clearToEmptyCanvas: () => void;
@@ -244,6 +267,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   instance: null,
   instanceHistoryPast: [],
   instanceHistoryFuture: [],
+  pinnedBaseline: null,
   savedCustomersBeforeRelax: null,
   hasValidationErrors: false,
   config: DEFAULT_SOLVER_CONFIG,
@@ -611,6 +635,178 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
         selectedCustomerId: state.selectedCustomerId === id ? null : state.selectedCustomerId,
       };
     }),
+
+  bulkShiftWindows: (ids, delta) =>
+    set((state) => {
+      if (!state.instance || !Number.isFinite(delta) || delta === 0) return state;
+      const targetSet = ids && ids.length > 0 ? new Set(ids) : null;
+      const customers = state.instance.customers.map((c) => {
+        if (targetSet && !targetSet.has(c.id)) return c;
+        const nextE = Math.max(0, Math.round(c.e + delta));
+        const nextL = Math.max(nextE + c.s, Math.round(c.l + delta));
+        return { ...c, e: nextE, l: nextL };
+      });
+      return {
+        instanceHistoryPast: pushHistory(state.instanceHistoryPast, state.instance),
+        instanceHistoryFuture: [],
+        instance: {
+          ...state.instance,
+          customers,
+          presetRef: undefined,
+          rawInp: undefined,
+          dirty: true,
+        },
+        hasValidationErrors: computeValidationErrorFlag(customers),
+      };
+    }),
+
+  bulkWidenWindows: (ids, expandAmount) =>
+    set((state) => {
+      if (!state.instance || !Number.isFinite(expandAmount) || expandAmount <= 0) return state;
+      const targetSet = ids && ids.length > 0 ? new Set(ids) : null;
+      const customers = state.instance.customers.map((c) => {
+        if (targetSet && !targetSet.has(c.id)) return c;
+        const nextL = Math.max(c.e + c.s, Math.round(c.l + expandAmount));
+        return { ...c, l: nextL };
+      });
+      return {
+        instanceHistoryPast: pushHistory(state.instanceHistoryPast, state.instance),
+        instanceHistoryFuture: [],
+        instance: {
+          ...state.instance,
+          customers,
+          presetRef: undefined,
+          rawInp: undefined,
+          dirty: true,
+        },
+        hasValidationErrors: computeValidationErrorFlag(customers),
+      };
+    }),
+
+  bulkSetServiceTime: (ids, serviceTime) =>
+    set((state) => {
+      if (!state.instance || !Number.isFinite(serviceTime)) return state;
+      const sVal = Math.max(0, Math.round(serviceTime));
+      const targetSet = ids && ids.length > 0 ? new Set(ids) : null;
+      const customers = state.instance.customers.map((c) => {
+        if (targetSet && !targetSet.has(c.id)) return c;
+        const nextL = Math.max(c.e + sVal, c.l);
+        return { ...c, s: sVal, l: nextL };
+      });
+      return {
+        instanceHistoryPast: pushHistory(state.instanceHistoryPast, state.instance),
+        instanceHistoryFuture: [],
+        instance: {
+          ...state.instance,
+          customers,
+          presetRef: undefined,
+          rawInp: undefined,
+          dirty: true,
+        },
+        hasValidationErrors: computeValidationErrorFlag(customers),
+      };
+    }),
+
+  bulkDeleteCustomers: (ids) =>
+    set((state) => {
+      if (!state.instance || ids.length === 0) return state;
+      const removeSet = new Set(ids.filter((id) => id > 0));
+      if (removeSet.size === 0) return state;
+
+      const keptCustomers = state.instance.customers.filter((c) => !removeSet.has(c.id));
+      const idMap = new Map<number, number>();
+      const remainingCustomers = keptCustomers.map((c, idx) => {
+        const nextId = idx + 1;
+        idMap.set(c.id, nextId);
+        return { ...c, id: nextId };
+      });
+
+      const depotCoord = state.instance.coords.find((pt) => pt.id === 0) ?? { id: 0, x: 500, y: 500 };
+      const remainingCoords: Coordinate2D[] = [
+        depotCoord,
+        ...state.instance.coords
+          .filter((pt) => pt.id > 0 && !removeSet.has(pt.id))
+          .map((pt) => ({ ...pt, id: idMap.get(pt.id) ?? pt.id })),
+      ];
+
+      let nextGeoMeta = state.instance.geoMeta;
+      if (nextGeoMeta?.stopNames) {
+        const nextNames: Record<number, string> = {};
+        if (nextGeoMeta.stopNames[0] !== undefined) {
+          nextNames[0] = nextGeoMeta.stopNames[0];
+        }
+        for (const [oldId, newId] of idMap.entries()) {
+          if (nextGeoMeta.stopNames[oldId] !== undefined) {
+            nextNames[newId] = nextGeoMeta.stopNames[oldId]!;
+          }
+        }
+        nextGeoMeta = { ...nextGeoMeta, stopNames: nextNames };
+      }
+
+      const nextSelected =
+        state.selectedCustomerId && removeSet.has(state.selectedCustomerId)
+          ? null
+          : state.selectedCustomerId && idMap.has(state.selectedCustomerId)
+            ? idMap.get(state.selectedCustomerId)!
+            : state.selectedCustomerId;
+
+      return {
+        instanceHistoryPast: pushHistory(state.instanceHistoryPast, state.instance),
+        instanceHistoryFuture: [],
+        instance: {
+          ...state.instance,
+          n: remainingCustomers.length,
+          customers: remainingCustomers,
+          coords: remainingCoords,
+          geoMeta: nextGeoMeta,
+          presetRef: undefined,
+          rawInp: undefined,
+          dirty: true,
+        },
+        hasValidationErrors: computeValidationErrorFlag(remainingCustomers),
+        selectedCustomerId: nextSelected,
+        geoRouteGeometry: null,
+      };
+    }),
+
+  markInstanceSaved: () =>
+    set((state) => {
+      if (!state.instance) return state;
+      return { instance: { ...state.instance, dirty: false } };
+    }),
+
+  pinCurrentSolution: () =>
+    set((state) => {
+      const snap = selectActiveSnapshot(state);
+      if (!snap || !state.instance) return state;
+      const gantt = deriveGanttStops(snap, state.instance.customers);
+      let totalWaiting = 0;
+      let tightCount = 0;
+      let violatedCount = 0;
+      for (const stop of gantt) {
+        totalWaiting += stop.waitingTime;
+        if (stop.severity === "tight") tightCount += 1;
+        if (stop.severity === "violated") violatedCount += 1;
+      }
+      const solver = (state.activeRunConfig ?? state.lastAppliedConfig).solver;
+      return {
+        pinnedBaseline: {
+          label: state.instance.label,
+          solver,
+          travelCost: snap.travelCost,
+          makespan: snap.completionTime,
+          totalWaiting: snap.waitingTime ?? totalWaiting,
+          tightCount,
+          violatedCount,
+          feasible: snap.feasible && violatedCount === 0,
+          route: [...snap.route],
+          finishTime: [...snap.finishTime],
+          pinnedAt: Date.now(),
+        },
+      };
+    }),
+
+  clearPinnedBaseline: () => set({ pinnedBaseline: null }),
 
   undoInstance: () =>
     set((state) => {

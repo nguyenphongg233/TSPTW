@@ -4,15 +4,22 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   Clock,
   Filter,
+  GripVertical,
   MapPin,
+  Printer,
   RotateCcw,
   Search,
+  Shuffle,
   SlidersHorizontal,
 } from "lucide-react";
 import { NO_TIME_WINDOW_INF } from "@tsptw/shared";
+import { BottleneckAdvisorCard } from "@/components/analytics/BottleneckAdvisorCard";
+import { PrintDispatchSheet } from "@/components/modals/PrintDispatchSheet";
 import {
   deriveGanttStops,
   filterAndSortGanttStops,
@@ -20,6 +27,7 @@ import {
   type GanttSortMode,
   type GanttStop,
 } from "@/lib/gantt-schedule";
+import { evaluateManualRoute, moveRouteStop } from "@/lib/what-if-route";
 import { SelectListbox } from "@/components/ui/primitives";
 import {
   formatClockTime,
@@ -79,8 +87,32 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
   const [jumpQuery, setJumpQuery] = useState("");
   const [zoomStartPct, setZoomStartPct] = useState(0);
   const [zoomEndPct, setZoomEndPct] = useState(100);
+  const [whatIfOpen, setWhatIfOpen] = useState(false);
+  const [whatIfRoute, setWhatIfRoute] = useState<number[]>([]);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [printOpen, setPrintOpen] = useState(false);
 
   const scrollParentRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!activeSnapshot) {
+      setWhatIfRoute([]);
+      return;
+    }
+    const customerIds = activeSnapshot.route.filter((id) => id > 0);
+    setWhatIfRoute(customerIds);
+  }, [activeSnapshot?.seq, activeSnapshot?.route.length]);
+
+  const whatIfEval = useMemo(() => {
+    if (!whatIfOpen || !instance || whatIfRoute.length === 0) return null;
+    return evaluateManualRoute({
+      route: whatIfRoute,
+      customers: instance.customers,
+      coords: instance.coords,
+      coordinateSource: instance.coordinateSource,
+      geoMeta: instance.geoMeta,
+    });
+  }, [whatIfOpen, instance, whatIfRoute]);
 
   useEffect(() => {
     if (!filterRequest) return;
@@ -97,6 +129,18 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
     if (!activeSnapshot || !instance) return [];
     return deriveGanttStops(activeSnapshot, instance.customers);
   }, [activeSnapshot, instance]);
+
+  const selectedLegDetail = useMemo(() => {
+    if (selectedCustomerId === null || selectedCustomerId === 0) return null;
+    const idx = allStops.findIndex((s) => s.customerId === selectedCustomerId);
+    if (idx < 0) return null;
+    const curr = allStops[idx]!;
+    const prev = idx > 0 ? allStops[idx - 1]! : null;
+    const travelElapsed = prev
+      ? Math.max(0, curr.arrivalTime - prev.finishTime)
+      : Math.max(0, curr.arrivalTime);
+    return { prev, curr, travelElapsed };
+  }, [allStops, selectedCustomerId]);
 
   const counts = useMemo(() => {
     let waiting = 0;
@@ -298,6 +342,31 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
               <span>Show #{selectedCustomerId} on Map</span>
             </button>
           )}
+          <button
+            type="button"
+            data-testid="gantt-whatif-btn"
+            aria-pressed={whatIfOpen}
+            onClick={() => setWhatIfOpen((v) => !v)}
+            className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors ${
+              whatIfOpen
+                ? "border-[var(--border-accent)] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Shuffle className="h-3.5 w-3.5" />
+            <span>What-If</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="gantt-print-btn"
+            onClick={() => setPrintOpen(true)}
+            className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">Print</span>
+          </button>
+
           <div className="relative flex items-center">
             <Search className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-[var(--text-muted)]" />
             <input
@@ -352,6 +421,133 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
           )}
         </div>
       </div>
+
+      {/* Bottleneck Advisor Strip */}
+      <BottleneckAdvisorCard stops={allStops} compact />
+
+      {/* Selected Leg Detail Bar */}
+      {selectedLegDetail && (
+        <div
+          data-testid="gantt-leg-detail"
+          className="flex flex-wrap items-center gap-3 border-b border-[var(--border-subtle)] bg-[var(--info-soft-bg)] px-3 py-1.5 text-xs text-[var(--info-soft-text)]"
+        >
+          <span className="font-semibold">
+            Leg: {selectedLegDetail.prev ? `#${selectedLegDetail.prev.customerId}` : "Depot"} → #
+            {selectedLegDetail.curr.customerId}
+          </span>
+          <span className="font-mono-tabular">
+            Travel:{" "}
+            {isGeo
+              ? formatDurationCompact(selectedLegDetail.travelElapsed)
+              : Math.round(selectedLegDetail.travelElapsed)}
+          </span>
+          <span className="font-mono-tabular">
+            ETA:{" "}
+            {isGeo
+              ? formatClockTime(selectedLegDetail.curr.arrivalTime, startTimeSec)
+              : Math.round(selectedLegDetail.curr.arrivalTime)}
+          </span>
+          <span className="font-mono-tabular">
+            Wait:{" "}
+            {isGeo
+              ? formatDurationCompact(selectedLegDetail.curr.waitingTime)
+              : Math.round(selectedLegDetail.curr.waitingTime)}
+          </span>
+          <span className="font-mono-tabular">
+            Slack:{" "}
+            {isGeo
+              ? formatSignedDurationCompact(selectedLegDetail.curr.slackToLatest)
+              : formatSlack(selectedLegDetail.curr)}
+          </span>
+        </div>
+      )}
+
+      {/* What-If Manual Reorder Panel */}
+      {whatIfOpen && whatIfEval && (
+        <div
+          data-testid="gantt-whatif-panel"
+          className="max-h-56 overflow-y-auto border-b border-[var(--border-accent)] bg-[var(--bg-subtle)] px-3 py-2 text-xs"
+        >
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-[var(--text-primary)]">
+                What-If Manual Reorder (client estimate)
+              </span>
+              <span className="font-mono-tabular rounded-full bg-[var(--bg-surface)] px-2 py-0.5 font-medium text-[var(--text-primary)]">
+                Cost: {Math.round(whatIfEval.totalTravel).toLocaleString()} (Δ{" "}
+                {Math.round(whatIfEval.totalTravel - activeSnapshot.travelCost) >= 0 ? "+" : ""}
+                {Math.round(whatIfEval.totalTravel - activeSnapshot.travelCost).toLocaleString()})
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 font-semibold ${
+                  whatIfEval.feasible
+                    ? "bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
+                    : "bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
+                }`}
+              >
+                {whatIfEval.feasible ? "Feasible" : `${whatIfEval.violatedCount} violated`}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setWhatIfRoute(activeSnapshot.route.filter((id) => id > 0))}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-app)]"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>Reset to Solved</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
+            {whatIfEval.stops.map((st, idx) => (
+              <div
+                key={`wi-${st.customerId}`}
+                draggable
+                onDragStart={() => setDragIdx(idx)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => {
+                  if (dragIdx !== null && dragIdx !== idx) {
+                    setWhatIfRoute((prev) => moveRouteStop(prev, dragIdx, idx));
+                  }
+                  setDragIdx(null);
+                }}
+                className={`flex items-center justify-between gap-1.5 rounded-md border px-2 py-1 ${
+                  st.severity === "violated"
+                    ? "border-[var(--danger)] bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-1">
+                  <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab opacity-50" />
+                  <span className="font-mono-tabular font-semibold">{idx + 1}.</span>
+                  <span className="truncate font-medium">
+                    {stopNames?.[st.customerId] ?? `#${st.customerId}`}
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-0.5">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => setWhatIfRoute((prev) => moveRouteStop(prev, idx, idx - 1))}
+                    aria-label={`Move stop ${st.customerId} up`}
+                    className="cursor-pointer rounded p-0.5 hover:bg-[var(--bg-subtle)] disabled:opacity-30"
+                  >
+                    <ArrowUp className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === whatIfEval.stops.length - 1}
+                    onClick={() => setWhatIfRoute((prev) => moveRouteStop(prev, idx, idx + 1))}
+                    aria-label={`Move stop ${st.customerId} down`}
+                    className="cursor-pointer rounded p-0.5 hover:bg-[var(--bg-subtle)] disabled:opacity-30"
+                  >
+                    <ArrowDown className="h-3 w-3" />
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Infeasibility Banner */}
       {counts.violated > 0 && (
@@ -602,6 +798,7 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
           </div>
         )}
       </div>
+      <PrintDispatchSheet open={printOpen} onClose={() => setPrintOpen(false)} />
     </div>
   );
 }

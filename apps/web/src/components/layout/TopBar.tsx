@@ -9,7 +9,9 @@ import {
   MapPin,
   PanelLeft,
   Play,
+  Save,
   Search,
+  Sparkles,
   Square,
 } from "lucide-react";
 import type { SolverConfig } from "@tsptw/shared";
@@ -17,6 +19,7 @@ import { PresetPicker } from "@/components/controls/PresetPicker";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button, IconButton } from "@/components/ui/primitives";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { getUiLabel, usePreferencesStore } from "@/store/preferences-store";
 import type { AppNavView, ConnectionState } from "@/store/workbench-store";
 
 export interface TopBarProps {
@@ -40,6 +43,12 @@ export interface TopBarProps {
   onSelectGeoPreset?: (name: string) => Promise<void>;
   onCreateCustom2D: () => void;
   onCreateCustomGeo: () => void;
+  onOpenGenerator: () => void;
+  onOpenCommandPalette: () => void;
+  onQuickSaveProject: () => void;
+  isSavingProject?: boolean;
+  hasInstance?: boolean;
+  isDirty?: boolean;
   onOpenExport: () => void;
   onSolve: () => Promise<void>;
   onCancel: () => Promise<void>;
@@ -70,10 +79,18 @@ export function TopBar({
   onSelectGeoPreset,
   onCreateCustom2D,
   onCreateCustomGeo,
+  onOpenGenerator,
+  onOpenCommandPalette,
+  onQuickSaveProject,
+  isSavingProject = false,
+  hasInstance = false,
+  isDirty = false,
   onOpenExport,
   onSolve,
   onCancel,
 }: TopBarProps) {
+  const language = usePreferencesStore((s) => s.prefs.language);
+  const t = (key: Parameters<typeof getUiLabel>[1]) => getUiLabel(language, key);
   return (
     <header className="relative z-30 flex h-[56px] shrink-0 items-center border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
       <PageContainer className="flex items-center justify-between gap-3">
@@ -108,7 +125,7 @@ export function TopBar({
                   aria-label="New 2D canvas"
                 >
                   <FilePlus2 strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                  <span className="hidden xl:inline">New 2D</span>
+                  <span className="hidden xl:inline">{t("new2d")}</span>
                 </Button>
               </Tooltip>
 
@@ -121,7 +138,21 @@ export function TopBar({
                   aria-label="New street map"
                 >
                   <MapPin strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                  <span className="hidden xl:inline">New Map</span>
+                  <span className="hidden xl:inline">{t("newMap")}</span>
+                </Button>
+              </Tooltip>
+
+              <Tooltip content={t("quickGenerate")} placement="bottom" wrapTrigger={isSolving}>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  disabled={isSolving}
+                  onClick={onOpenGenerator}
+                  aria-label="Quick generator"
+                  data-testid="topbar-generate-btn"
+                >
+                  <Sparkles strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--accent-soft-text)]" />
+                  <span className="hidden 2xl:inline">{t("generate")}</span>
                 </Button>
               </Tooltip>
 
@@ -137,9 +168,9 @@ export function TopBar({
                       data-shortcut-search="true"
                       value={searchQuery}
                       onChange={(e) => onSearchQueryChange(e.target.value)}
-                      placeholder="Search stops..."
+                      placeholder={t("searchStops")}
                       aria-label="Search stops by id or name"
-                      className="h-8 w-40 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-8 pr-2.5 text-[13px] leading-[1.4] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none 2xl:w-44"
+                      className="h-8 w-36 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-8 pr-2.5 text-[13px] leading-[1.4] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none 2xl:w-44"
                     />
                   </div>
                   <Tooltip content="Search stops (/)" placement="bottom">
@@ -165,6 +196,18 @@ export function TopBar({
                   </IconButton>
                 </Tooltip>
               )}
+
+              <Tooltip content={`${t("commandPalette")} (Cmd/Ctrl+K)`} placement="bottom">
+                <button
+                  type="button"
+                  data-testid="topbar-cmdk-btn"
+                  onClick={onOpenCommandPalette}
+                  aria-label="Open command palette"
+                  className="hidden h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 text-xs font-medium text-[var(--text-secondary-on-subtle)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] md:inline-flex"
+                >
+                  <kbd className="font-mono-tabular text-xs">⌘K</kbd>
+                </button>
+              </Tooltip>
             </>
           )}
 
@@ -211,11 +254,38 @@ export function TopBar({
             </Tooltip>
           )}
 
+          {activeNav === "studio" && (
+            <Tooltip
+              content={isDirty ? `${t("saveProject")} (${t("unsaved")})` : t("saveProject")}
+              placement="bottom"
+              wrapTrigger={!hasInstance || isSavingProject}
+            >
+              <Button
+                variant="secondary"
+                size="md"
+                disabled={!hasInstance || isSavingProject}
+                onClick={onQuickSaveProject}
+                aria-label="Save project"
+                data-testid="topbar-save-project-btn"
+                className="relative"
+              >
+                <Save strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                <span className="hidden lg:inline">{t("save")}</span>
+                {isDirty && (
+                  <span
+                    aria-label={t("unsaved")}
+                    className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+                  />
+                )}
+              </Button>
+            </Tooltip>
+          )}
+
           {(activeNav === "studio" || hasActiveSnapshot) && (
             <Tooltip content="Export solution & report (E)" placement="bottom">
               <Button variant="secondary" size="md" onClick={onOpenExport} aria-label="Export">
                 <Download strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                <span className="hidden sm:inline">Export</span>
+                <span className="hidden sm:inline">{t("export")}</span>
               </Button>
             </Tooltip>
           )}
@@ -235,7 +305,7 @@ export function TopBar({
                   className="px-3.5 font-semibold"
                 >
                   <Square strokeWidth={1.5} className="h-3.5 w-3.5" />
-                  <span>Stop</span>
+                  <span>{t("stop")}</span>
                 </Button>
               ) : (
                 <Button
@@ -256,7 +326,7 @@ export function TopBar({
                   className="px-3.5 font-semibold"
                 >
                   <Play strokeWidth={1.5} className="h-3.5 w-3.5 fill-current" />
-                  <span>Run Solver</span>
+                  <span>{t("runSolver")}</span>
                 </Button>
               )}
             </>

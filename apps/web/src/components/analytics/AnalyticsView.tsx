@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Award, GitMerge, Layers, Zap } from "lucide-react";
+import { ArrowDown, ArrowUp, Award, GitMerge, Layers, Pin, Zap } from "lucide-react";
 import type { BestSolutionEvent, OperatorStat } from "@tsptw/shared";
+import { BottleneckAdvisorCard } from "@/components/analytics/BottleneckAdvisorCard";
 import { ConvergenceChart } from "@/components/charts/ConvergenceChart";
 import { OperatorWeightsChart } from "@/components/charts/OperatorWeightsChart";
 import {
@@ -12,8 +13,9 @@ import {
   getObjectiveUnit,
   getOperatorColorCss,
 } from "@/lib/chart-format";
+import { deriveGanttStops } from "@/lib/gantt-schedule";
 import { getModifiedParams } from "@/lib/solver-params";
-import { useWorkbenchStore } from "@/store/workbench-store";
+import { selectActiveSnapshot, useWorkbenchStore } from "@/store/workbench-store";
 
 type OpSortCol = "name" | "kind" | "uses" | "bestFound" | "finalWeight" | "totalScore";
 type SortDir = "asc" | "desc";
@@ -56,8 +58,16 @@ export function AnalyticsView() {
   const initEvent = useWorkbenchStore((s) => s.initEvent);
   const instance = useWorkbenchStore((s) => s.instance);
   const config = useWorkbenchStore((s) => s.config);
+  const pinnedBaseline = useWorkbenchStore((s) => s.pinnedBaseline);
+  const clearPinnedBaseline = useWorkbenchStore((s) => s.clearPinnedBaseline);
+  const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
   const setReplayIndex = useWorkbenchStore((s) => s.setReplayIndex);
   const requestFocusConfigParam = useWorkbenchStore((s) => s.requestFocusConfigParam);
+
+  const ganttStops = useMemo(() => {
+    if (!activeSnapshot || !instance) return [];
+    return deriveGanttStops(activeSnapshot, instance.customers);
+  }, [activeSnapshot, instance]);
 
   const [selectedImprovementIdx, setSelectedImprovementIdx] = useState<number | null>(null);
   const [showAllImprovements, setShowAllImprovements] = useState(false);
@@ -234,6 +244,78 @@ export function AnalyticsView() {
 
   return (
     <div data-analytics-root className="w-full space-y-4 px-6 py-5">
+      {pinnedBaseline && activeSnapshot && (() => {
+        const currWaiting = activeSnapshot.waitingTime ?? ganttStops.reduce((acc, s) => acc + s.waitingTime, 0);
+        const currTight = ganttStops.filter((s) => s.severity === "tight").length;
+        const currViolated = ganttStops.filter((s) => s.severity === "violated").length;
+        const deltaCost = activeSnapshot.travelCost - pinnedBaseline.travelCost;
+        const deltaWait = currWaiting - pinnedBaseline.totalWaiting;
+        const deltaMakespan = activeSnapshot.completionTime - pinnedBaseline.makespan;
+        const fmtDelta = (v: number) => (v > 0 ? `+${Math.round(v).toLocaleString()}` : Math.round(v).toLocaleString());
+        return (
+          <section
+            data-testid="baseline-comparison-card"
+            className="rounded-[12px] border border-[var(--border-accent)] bg-[var(--bg-surface)] p-4"
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Pin className="h-4 w-4 text-[var(--accent-soft-text)]" />
+                <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                  Baseline Comparison ({pinnedBaseline.solver} → {(config.solver)})
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={clearPinnedBaseline}
+                className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-app)]"
+              >
+                Unpin Baseline
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-xs md:grid-cols-4">
+              <div className="rounded-lg bg-[var(--bg-subtle)] p-2.5">
+                <div className="text-[var(--text-secondary)]">Travel Cost</div>
+                <div className="font-mono-tabular mt-0.5 font-semibold text-[var(--text-primary)]">
+                  {formatObjective(pinnedBaseline.travelCost, unit)} → {formatObjective(activeSnapshot.travelCost, unit)}
+                </div>
+                <div className={`font-mono-tabular mt-0.5 font-semibold ${deltaCost < 0 ? "text-[var(--success-soft-text)]" : deltaCost > 0 ? "text-[var(--danger-soft-text)]" : "text-[var(--text-secondary)]"}`}>
+                  Δ {fmtDelta(deltaCost)}
+                </div>
+              </div>
+              <div className="rounded-lg bg-[var(--bg-subtle)] p-2.5">
+                <div className="text-[var(--text-secondary)]">Makespan</div>
+                <div className="font-mono-tabular mt-0.5 font-semibold text-[var(--text-primary)]">
+                  {Math.round(pinnedBaseline.makespan).toLocaleString()} → {Math.round(activeSnapshot.completionTime).toLocaleString()}
+                </div>
+                <div className={`font-mono-tabular mt-0.5 font-semibold ${deltaMakespan < 0 ? "text-[var(--success-soft-text)]" : deltaMakespan > 0 ? "text-[var(--danger-soft-text)]" : "text-[var(--text-secondary)]"}`}>
+                  Δ {fmtDelta(deltaMakespan)}
+                </div>
+              </div>
+              <div className="rounded-lg bg-[var(--bg-subtle)] p-2.5">
+                <div className="text-[var(--text-secondary)]">Total Waiting</div>
+                <div className="font-mono-tabular mt-0.5 font-semibold text-[var(--text-primary)]">
+                  {Math.round(pinnedBaseline.totalWaiting).toLocaleString()} → {Math.round(currWaiting).toLocaleString()}
+                </div>
+                <div className={`font-mono-tabular mt-0.5 font-semibold ${deltaWait < 0 ? "text-[var(--success-soft-text)]" : deltaWait > 0 ? "text-[var(--danger-soft-text)]" : "text-[var(--text-secondary)]"}`}>
+                  Δ {fmtDelta(deltaWait)}
+                </div>
+              </div>
+              <div className="rounded-lg bg-[var(--bg-subtle)] p-2.5">
+                <div className="text-[var(--text-secondary)]">Tight / Violated</div>
+                <div className="font-mono-tabular mt-0.5 font-semibold text-[var(--text-primary)]">
+                  {pinnedBaseline.tightCount}/{pinnedBaseline.violatedCount} → {currTight}/{currViolated}
+                </div>
+                <div className="mt-0.5 text-[var(--text-secondary)]">
+                  {pinnedBaseline.feasible ? "Feasible" : "Violated"} → {activeSnapshot.feasible ? "Feasible" : "Violated"}
+                </div>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
+
+      <BottleneckAdvisorCard stops={ganttStops} />
+
       {/* Row 1: Summary Strip (ONE flat card, 4 equal cells separated by 1px vertical hairlines) */}
       <section
         data-analytics-card="summary"

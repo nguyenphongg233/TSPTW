@@ -35,6 +35,8 @@ import { CsvImportModal } from "@/components/modals/CsvImportModal";
 import { ExportDrawer } from "@/components/modals/ExportDrawer";
 import { GuidedTourModal } from "@/components/modals/GuidedTourModal";
 import { MultiSolverRaceModal } from "@/components/modals/MultiSolverRaceModal";
+import { PrintDispatchSheet } from "@/components/modals/PrintDispatchSheet";
+import { QuickGeneratorModal } from "@/components/modals/QuickGeneratorModal";
 import { UnderlineTabs, type UnderlineTabItem } from "@/components/ui/UnderlineTabs";
 import { AccountSettingsView } from "@/components/views/AccountSettingsView";
 import { AdminDashboardView } from "@/components/views/AdminDashboardView";
@@ -43,6 +45,7 @@ import { DeveloperApiView } from "@/components/views/DeveloperApiView";
 import { PricingView } from "@/components/views/PricingView";
 import { ProjectsView } from "@/components/views/ProjectsView";
 import { SettingsView } from "@/components/views/SettingsView";
+import { createJobShare, createProject } from "@/lib/api-client";
 import { getObjectiveUnit } from "@/lib/chart-format";
 import { computeEdgeDiff } from "@/lib/edge-diff";
 import { deriveGanttStops } from "@/lib/gantt-schedule";
@@ -167,6 +170,11 @@ export function AppShell({
   const canRedo = useWorkbenchStore((s) => s.instanceHistoryFuture.length > 0);
   const undoInstance = useWorkbenchStore((s) => s.undoInstance);
   const redoInstance = useWorkbenchStore((s) => s.redoInstance);
+  const pinnedBaseline = useWorkbenchStore((s) => s.pinnedBaseline);
+  const pinCurrentSolution = useWorkbenchStore((s) => s.pinCurrentSolution);
+  const clearPinnedBaseline = useWorkbenchStore((s) => s.clearPinnedBaseline);
+  const markInstanceSaved = useWorkbenchStore((s) => s.markInstanceSaved);
+  const activeJobId = useWorkbenchStore((s) => s.activeJobId);
 
   const [workspaceSidebarExpanded, setWorkspaceSidebarExpanded] = useState(false);
   const [otherSidebarCollapsed, setOtherSidebarCollapsed] = useState(false);
@@ -188,6 +196,10 @@ export function AppShell({
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [printSheetOpen, setPrintSheetOpen] = useState(false);
+  const [isSavingProject, setIsSavingProject] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
 
   const authLoaded = useAuthStore((s) => s.loaded);
   const authLoading = useAuthStore((s) => s.loading);
@@ -316,7 +328,18 @@ export function AppShell({
     snapshots.length > 1 && replayIndex >= 0 && replayIndex < snapshots.length - 1;
 
   const edgeOverlay = useMemo<EdgeOverlayData | null>(() => {
-    if (!showEdgeDiff || !instance || snapshots.length < 2) return null;
+    if (!showEdgeDiff || !instance) return null;
+    if (pinnedBaseline && activeSnapshot) {
+      const diff = computeEdgeDiff(pinnedBaseline.route, activeSnapshot.route, instance.n);
+      if (diff.addedSet.size > 0 || diff.removedPairs.length > 0) {
+        return {
+          added: diff.addedSet,
+          removed: diff.removedPairs,
+        };
+      }
+      return null;
+    }
+    if (snapshots.length < 2) return null;
     const resolvedIdx =
       replayIndex < 0 || replayIndex >= snapshots.length
         ? snapshots.length - 1
@@ -330,7 +353,7 @@ export function AppShell({
       added: diff.addedSet,
       removed: diff.removedPairs,
     };
-  }, [showEdgeDiff, instance, snapshots, replayIndex]);
+  }, [showEdgeDiff, instance, snapshots, replayIndex, pinnedBaseline, activeSnapshot]);
 
   useEffect(() => {
     try {
@@ -674,6 +697,103 @@ export function AppShell({
     });
   }, [createBlankGeoCanvas, setWorkspaceTab, setToast]);
 
+  const handleQuickSaveProject = useCallback(async () => {
+    if (!instance) return;
+    if (!authenticated) {
+      openAuthModal("login");
+      setToast({ kind: "info", text: "Sign in to save projects to your workspace." });
+      return;
+    }
+    setIsSavingProject(true);
+    try {
+      await createProject({
+        name: instance.label.slice(0, 100),
+        description: null,
+        coordinateSource: instance.coordinateSource,
+        n: instance.n,
+        tags: [],
+        instanceJson: JSON.stringify(instance),
+        configJson: JSON.stringify(config),
+      });
+      markInstanceSaved();
+      setToast({
+        kind: "info",
+        text: `Saved "${instance.label}" to Projects.`,
+        actionLabel: "View",
+        onAction: () => setActiveNav("projects"),
+      });
+    } catch (err) {
+      setToast({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Failed to save project.",
+      });
+    } finally {
+      setIsSavingProject(false);
+    }
+  }, [instance, authenticated, openAuthModal, config, markInstanceSaved, setToast, setActiveNav]);
+
+  const handleQuickShare = useCallback(async () => {
+    if (!activeJobId) {
+      setExportOpen(true);
+      return;
+    }
+    if (!authenticated) {
+      openAuthModal("login");
+      setToast({ kind: "info", text: "Sign in to create a shareable driver link." });
+      return;
+    }
+    setIsSharing(true);
+    try {
+      const res = await createJobShare(activeJobId, {
+        label: instance?.label ?? "Shared Route",
+        ttlHours: 168,
+      });
+      const fullUrl =
+        typeof window !== "undefined"
+          ? `${window.location.origin}${res.sharePath}`
+          : res.sharePath;
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(fullUrl).catch(() => undefined);
+      }
+      setToast({
+        kind: "info",
+        text: "Driver share link copied (valid 7 days).",
+        actionLabel: "Open",
+        onAction: () => {
+          if (typeof window !== "undefined") {
+            window.open(fullUrl, "_blank", "noopener,noreferrer");
+          }
+        },
+      });
+    } catch (err) {
+      setToast({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Could not create share link.",
+      });
+    } finally {
+      setIsSharing(false);
+    }
+  }, [activeJobId, authenticated, openAuthModal, instance?.label, setToast]);
+
+  const handleTogglePinBaseline = useCallback(() => {
+    if (!activeSnapshot) return;
+    if (pinnedBaseline) {
+      clearPinnedBaseline();
+      setToast({ kind: "info", text: "Cleared pinned baseline." });
+    } else {
+      pinCurrentSolution();
+      setToast({
+        kind: "info",
+        text: "Pinned current route as baseline for Before/After comparison.",
+      });
+    }
+  }, [activeSnapshot, pinnedBaseline, clearPinnedBaseline, pinCurrentSolution, setToast]);
+
+  const pinnedDeltaCost = useMemo(() => {
+    if (!pinnedBaseline || !activeSnapshot) return null;
+    return activeSnapshot.travelCost - pinnedBaseline.travelCost;
+  }, [pinnedBaseline, activeSnapshot]);
+
   const effectiveSidebarCollapsed =
     activeNav === "studio" ? !workspaceSidebarExpanded : otherSidebarCollapsed;
 
@@ -881,27 +1001,27 @@ export function AppShell({
     () => [
       {
         id: "stops",
-        label: "Stops",
+        label: getUiLabel(prefs.language, "stops"),
         icon: Table2,
         domId: "inspector-tab-stops",
         panelId: "inspector-panel-stops",
       },
       {
         id: "config",
-        label: "Config",
+        label: getUiLabel(prefs.language, "config"),
         icon: Sliders,
         domId: "inspector-tab-config",
         panelId: "inspector-panel-config",
       },
       {
         id: "import",
-        label: "Import",
+        label: getUiLabel(prefs.language, "import"),
         icon: Upload,
         domId: "inspector-tab-import",
         panelId: "inspector-panel-import",
       },
     ],
-    [],
+    [prefs.language],
   );
 
   const renderInspectorCard = () => (
@@ -984,7 +1104,7 @@ export function AppShell({
             className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Trophy strokeWidth={1.75} className="h-3.5 w-3.5 text-[var(--accent-soft-text)]" />
-            <span>Race</span>
+            <span>{getUiLabel(prefs.language, "race")}</span>
           </button>
 
           <button
@@ -1116,6 +1236,12 @@ export function AppShell({
           onSelectGeoPreset={onSelectGeoPreset}
           onCreateCustom2D={handleCreateCustom}
           onCreateCustomGeo={handleCreateCustomGeo}
+          onOpenGenerator={() => setGeneratorOpen(true)}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          onQuickSaveProject={() => void handleQuickSaveProject()}
+          isSavingProject={isSavingProject}
+          hasInstance={Boolean(instance)}
+          isDirty={Boolean(instance?.dirty)}
           onOpenExport={() => setExportOpen(true)}
           onSolve={onSolve}
           onCancel={onCancel}
@@ -1158,6 +1284,12 @@ export function AppShell({
                 onReturnToLiveOrBest={() =>
                   setReplayIndex(isSolving ? -1 : snapshots.length - 1)
                 }
+                isPinned={Boolean(pinnedBaseline)}
+                pinnedDeltaCost={pinnedDeltaCost}
+                onTogglePinBaseline={handleTogglePinBaseline}
+                canShare={Boolean(activeJobId)}
+                isSharing={isSharing}
+                onQuickShare={() => void handleQuickShare()}
                 statPillProps={{
                   isSolving,
                   hasSolvedResult,
@@ -1390,9 +1522,18 @@ export function AppShell({
         </div>
       )}
 
-      <ExportDrawer open={exportOpen} onClose={() => setExportOpen(false)} />
+      <ExportDrawer
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        onOpenPrintSheet={() => {
+          setExportOpen(false);
+          setPrintSheetOpen(true);
+        }}
+      />
       <MultiSolverRaceModal open={raceModalOpen} onClose={() => setRaceModalOpen(false)} />
       <CsvImportModal open={csvImportOpen} onClose={() => setCsvImportOpen(false)} />
+      <QuickGeneratorModal open={generatorOpen} onClose={() => setGeneratorOpen(false)} />
+      <PrintDispatchSheet open={printSheetOpen} onClose={() => setPrintSheetOpen(false)} />
       <CommandPaletteModal
         open={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
@@ -1400,6 +1541,10 @@ export function AppShell({
         onOpenExport={() => setExportOpen(true)}
         onOpenRace={() => setRaceModalOpen(true)}
         onOpenCsvImport={() => setCsvImportOpen(true)}
+        onOpenGenerator={() => setGeneratorOpen(true)}
+        onOpenPrintSheet={() => setPrintSheetOpen(true)}
+        onQuickSaveProject={() => void handleQuickSaveProject()}
+        onTogglePinBaseline={handleTogglePinBaseline}
         onOpenTour={() => setTourOpen(true)}
         onToggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
       />

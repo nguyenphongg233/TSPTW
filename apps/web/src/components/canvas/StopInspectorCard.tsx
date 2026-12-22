@@ -34,13 +34,22 @@ export function StopInspectorCard() {
   const setSelectedCustomerId = useWorkbenchStore((s) => s.setSelectedCustomerId);
   const setWorkspaceTab = useWorkbenchStore((s) => s.setWorkspaceTab);
 
-  const stopMetric = useMemo(() => {
+  const legInfo = useMemo(() => {
     if (!instance || !activeSnapshot || selectedCustomerId === null || selectedCustomerId === 0) {
       return null;
     }
     const stops = deriveGanttStops(activeSnapshot, instance.customers);
-    return stops.find((s) => s.customerId === selectedCustomerId) ?? null;
+    const idx = stops.findIndex((s) => s.customerId === selectedCustomerId);
+    if (idx < 0) return null;
+    const curr = stops[idx]!;
+    const prev = idx > 0 ? stops[idx - 1]! : null;
+    const next = idx < stops.length - 1 ? stops[idx + 1]! : null;
+    const incomingElapsed = prev ? Math.max(0, curr.arrivalTime - prev.finishTime) : Math.max(0, curr.arrivalTime);
+    const outgoingElapsed = next ? Math.max(0, next.arrivalTime - curr.finishTime) : null;
+    return { curr, prev, next, incomingElapsed, outgoingElapsed };
   }, [instance, activeSnapshot, selectedCustomerId]);
+
+  const stopMetric = legInfo?.curr ?? null;
 
   if (!instance || selectedCustomerId === null) {
     return null;
@@ -192,6 +201,39 @@ export function StopInspectorCard() {
               Unvisited in current solution
             </div>
           )}
+        </div>
+      )}
+
+      {!isDepot && activeSnapshot && legInfo && (
+        <div className="mt-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-2 text-xs">
+          <div className="mb-1.5 font-semibold text-[var(--text-primary)]">Leg Inspector</div>
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedCustomerId(legInfo.prev ? legInfo.prev.customerId : 0, true)}
+              className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+            >
+              {legInfo.prev ? `← #${legInfo.prev.customerId}` : "← Depot"}
+            </button>
+            <span className="font-mono-tabular text-[var(--text-secondary)]">
+              {formatDurationValue(legInfo.incomingElapsed, isGeo)}
+            </span>
+            <span className="font-semibold text-[var(--text-primary)]">#{legInfo.curr.customerId}</span>
+            {legInfo.next && (
+              <>
+                <span className="font-mono-tabular text-[var(--text-secondary)]">
+                  {formatDurationValue(legInfo.outgoingElapsed ?? 0, isGeo)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCustomerId(legInfo.next!.customerId, true)}
+                  className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                >
+                  #{legInfo.next.customerId} →
+                </button>
+              </>
+            )}
+          </div>
         </div>
       )}
 

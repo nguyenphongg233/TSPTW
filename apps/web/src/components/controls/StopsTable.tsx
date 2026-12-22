@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { AlignJustify, ChevronDown, Info, Lock, Rows3, Search, Trash2, X } from "lucide-react";
+import { AlignJustify, ChevronDown, Info, Lock, Rows3, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { NO_TIME_WINDOW_INF, type CustomerWindow } from "@tsptw/shared";
@@ -84,6 +84,10 @@ export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
   const setStopsFilter = useWorkbenchStore((s) => s.setStopsFilter);
   const updateCustomerWindow = useWorkbenchStore((s) => s.updateCustomerWindow);
   const deleteCustomer = useWorkbenchStore((s) => s.deleteCustomer);
+  const bulkShiftWindows = useWorkbenchStore((s) => s.bulkShiftWindows);
+  const bulkWidenWindows = useWorkbenchStore((s) => s.bulkWidenWindows);
+  const bulkSetServiceTime = useWorkbenchStore((s) => s.bulkSetServiceTime);
+  const bulkDeleteCustomers = useWorkbenchStore((s) => s.bulkDeleteCustomers);
   const setHoveredCustomerId = useWorkbenchStore((s) => s.setHoveredCustomerId);
   const setSelectedCustomerId = useWorkbenchStore((s) => s.setSelectedCustomerId);
 
@@ -91,6 +95,8 @@ export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
   const [density, setDensity] = useState<"compact" | "comfortable">("compact");
   const [editingCell, setEditingCell] = useState<EditingCell | null>(null);
   const [editDraft, setEditDraft] = useState("");
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -304,7 +310,125 @@ export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
               </button>
             </Tooltip>
           )}
+
+          {instance && !isLocked && (
+            <Tooltip content="Bulk time-window & stop actions" placement="bottom">
+              <button
+                type="button"
+                data-testid="stops-bulk-toggle"
+                aria-expanded={bulkOpen}
+                onClick={() => setBulkOpen((v) => !v)}
+                aria-label="Toggle bulk actions"
+                className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 text-xs font-medium transition-colors ${
+                  bulkOpen || selectedIds.length > 0
+                    ? "border-[var(--border-accent)] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <SlidersHorizontal strokeWidth={1.5} className="h-3.5 w-3.5" />
+                {selectedIds.length > 0 && (
+                  <span className="font-mono-tabular">{selectedIds.length}</span>
+                )}
+              </button>
+            </Tooltip>
+          )}
         </div>
+
+        {bulkOpen && instance && !isLocked && (
+          <div
+            data-testid="stops-bulk-drawer"
+            className="space-y-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2 text-xs"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-[var(--text-primary)]">
+                Bulk Actions ({selectedIds.length > 0 ? `${selectedIds.length} selected` : "all stops"})
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedIds(
+                      selectedIds.length === filteredCustomers.length
+                        ? []
+                        : filteredCustomers.map((c) => c.id),
+                    )
+                  }
+                  className="cursor-pointer font-medium text-[var(--accent-soft-text)] hover:underline"
+                >
+                  {selectedIds.length === filteredCustomers.length ? "Clear" : "Select all"}
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  bulkShiftWindows(selectedIds.length > 0 ? selectedIds : null, isGeo ? -900 : -10)
+                }
+                className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-app)]"
+              >
+                {isGeo ? "Shift −15m" : "Shift −10"}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  bulkShiftWindows(selectedIds.length > 0 ? selectedIds : null, isGeo ? 900 : 10)
+                }
+                className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-app)]"
+              >
+                {isGeo ? "Shift +15m" : "Shift +10"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const tightIds = Array.from(ganttByCustomer.values())
+                    .filter((g) => g.severity === "tight" || g.severity === "violated")
+                    .map((g) => g.customerId);
+                  const targets =
+                    selectedIds.length > 0
+                      ? selectedIds
+                      : tightIds.length > 0
+                        ? tightIds
+                        : null;
+                  bulkWidenWindows(targets, isGeo ? 600 : 10);
+                }}
+                className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-app)]"
+              >
+                {isGeo ? "Widen +10m" : "Widen +10"}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  bulkSetServiceTime(selectedIds.length > 0 ? selectedIds : null, 0)
+                }
+                className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-app)]"
+              >
+                Svc = 0
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  bulkSetServiceTime(selectedIds.length > 0 ? selectedIds : null, isGeo ? 300 : 5)
+                }
+                className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-app)]"
+              >
+                {isGeo ? "Svc = 5m" : "Svc = 5"}
+              </button>
+              {selectedIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    bulkDeleteCustomers(selectedIds);
+                    setSelectedIds([]);
+                  }}
+                  className="cursor-pointer rounded-md bg-[var(--danger-soft-bg)] px-2 py-1 font-semibold text-[var(--danger-soft-text)] hover:opacity-90"
+                >
+                  Delete ({selectedIds.length})
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {isLocked && (
           <div className="flex items-center gap-1.5 rounded-md bg-[var(--warning-soft-bg)] px-2 py-1 text-xs text-[var(--warning-soft-text)]">
@@ -562,6 +686,22 @@ export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
                         }`}
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                          {bulkOpen && (
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(customer.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => {
+                                setSelectedIds((prev) =>
+                                  e.target.checked
+                                    ? [...prev, customer.id]
+                                    : prev.filter((id) => id !== customer.id),
+                                );
+                              }}
+                              aria-label={`Select stop ${customer.id}`}
+                              className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-[#C8102E]"
+                            />
+                          )}
                           <span
                             className={`font-mono-tabular inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1 text-xs font-semibold ${badgeClass}`}
                           >
@@ -640,6 +780,22 @@ export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
+                          {bulkOpen && (
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(customer.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => {
+                                setSelectedIds((prev) =>
+                                  e.target.checked
+                                    ? [...prev, customer.id]
+                                    : prev.filter((id) => id !== customer.id),
+                                );
+                              }}
+                              aria-label={`Select stop ${customer.id}`}
+                              className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-[#C8102E]"
+                            />
+                          )}
                           <span
                             className={`font-mono-tabular inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1 text-xs font-semibold ${badgeClass}`}
                           >
@@ -713,12 +869,30 @@ export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
                           : "hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
-                    <span
-                      title={stopNames?.[customer.id] ? `#${customer.id} · ${stopName}` : `#${customer.id}`}
-                      className={`font-mono-tabular inline-flex h-5 w-6 items-center justify-center rounded-full text-xs font-semibold ${badgeClass}`}
-                    >
-                      {customer.id}
-                    </span>
+                    <div className="flex items-center gap-1">
+                      {bulkOpen && (
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(customer.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => {
+                            setSelectedIds((prev) =>
+                              e.target.checked
+                                ? [...prev, customer.id]
+                                : prev.filter((id) => id !== customer.id),
+                            );
+                          }}
+                          aria-label={`Select stop ${customer.id}`}
+                          className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-[#C8102E]"
+                        />
+                      )}
+                      <span
+                        title={stopNames?.[customer.id] ? `#${customer.id} · ${stopName}` : `#${customer.id}`}
+                        className={`font-mono-tabular inline-flex h-5 w-6 items-center justify-center rounded-full text-xs font-semibold ${badgeClass}`}
+                      >
+                        {customer.id}
+                      </span>
+                    </div>
 
                     {renderEditableCell("e", terms.earliest)}
                     {renderEditableCell("l", terms.latest)}

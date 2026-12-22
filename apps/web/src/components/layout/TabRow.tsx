@@ -7,12 +7,15 @@ import {
   GanttChartSquare,
   PanelRightClose,
   PanelRightOpen,
+  Pin,
+  Share2,
 } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { StatPill, type StatPillProps } from "@/components/layout/StatPill";
 import { IconButton } from "@/components/ui/primitives";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { UnderlineTabs, type UnderlineTabItem } from "@/components/ui/UnderlineTabs";
+import { getUiLabel, usePreferencesStore } from "@/store/preferences-store";
 import type { WorkspaceTab } from "@/store/workbench-store";
 
 export interface TabRowProps {
@@ -34,6 +37,12 @@ export interface TabRowProps {
   snapshotSeq?: number;
   snapshotCount?: number;
   onReturnToLiveOrBest: () => void;
+  isPinned?: boolean;
+  pinnedDeltaCost?: number | null;
+  onTogglePinBaseline?: () => void;
+  canShare?: boolean;
+  isSharing?: boolean;
+  onQuickShare?: () => void;
   statPillProps: StatPillProps;
 }
 
@@ -60,8 +69,16 @@ export function TabRow({
   snapshotSeq,
   snapshotCount,
   onReturnToLiveOrBest,
+  isPinned = false,
+  pinnedDeltaCost = null,
+  onTogglePinBaseline,
+  canShare = false,
+  isSharing = false,
+  onQuickShare,
   statPillProps,
 }: TabRowProps) {
+  const language = usePreferencesStore((s) => s.prefs.language);
+  const t = (key: Parameters<typeof getUiLabel>[1]) => getUiLabel(language, key);
   const timeOptions = useMemo(
     () =>
       Array.from(
@@ -80,13 +97,13 @@ export function TabRow({
     () => [
       {
         id: "map",
-        label: "Route Map",
+        label: t("routeMap"),
         icon: Compass,
         dataTestId: "first-tab",
       },
       {
         id: "schedule",
-        label: "Schedule",
+        label: t("schedule"),
         icon: GanttChartSquare,
         disabled: !hasSolvedResult && !isSolving,
         tooltip:
@@ -102,7 +119,7 @@ export function TabRow({
       },
       {
         id: "analytics",
-        label: "Analytics",
+        label: t("analytics"),
         icon: BarChart3,
         disabled: !hasSolvedResult && !isSolving && !hasTelemetry,
         tooltip:
@@ -111,7 +128,7 @@ export function TabRow({
             : "Run the solver to unlock",
       },
     ],
-    [hasSolvedResult, isSolving, hasTelemetry, hasViolation],
+    [hasSolvedResult, isSolving, hasTelemetry, hasViolation, language],
   );
 
   return (
@@ -164,6 +181,58 @@ export function TabRow({
             )}
 
             <StatPill {...statPillProps} />
+
+            {hasSolvedResult && isPinned && pinnedDeltaCost !== null && Math.abs(pinnedDeltaCost) > 0.001 && (
+              <span
+                data-testid="tabrow-pinned-delta"
+                className={`hidden items-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums lg:inline-flex ${
+                  pinnedDeltaCost < 0
+                    ? "bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
+                    : "bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
+                }`}
+              >
+                Δ {pinnedDeltaCost > 0 ? `+${Math.round(pinnedDeltaCost).toLocaleString()}` : Math.round(pinnedDeltaCost).toLocaleString()}
+              </span>
+            )}
+
+            {hasSolvedResult && onTogglePinBaseline && (
+              <Tooltip
+                content={isPinned ? t("unpinBaseline") : t("pinBaseline")}
+                placement="bottom"
+              >
+                <button
+                  type="button"
+                  data-testid="tabrow-pin-btn"
+                  aria-pressed={isPinned}
+                  onClick={onTogglePinBaseline}
+                  className={`hidden h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors lg:inline-flex ${
+                    isPinned
+                      ? "border-[var(--border-accent)] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary-on-subtle)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <Pin strokeWidth={1.75} className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline">
+                    {isPinned ? t("unpinBaseline") : t("pinBaseline")}
+                  </span>
+                </button>
+              </Tooltip>
+            )}
+
+            {hasSolvedResult && canShare && onQuickShare && (
+              <Tooltip content="Copy driver share link (7 days)" placement="bottom">
+                <button
+                  type="button"
+                  data-testid="tabrow-share-btn"
+                  disabled={isSharing}
+                  onClick={onQuickShare}
+                  className="hidden h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-secondary-on-subtle)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50 lg:inline-flex"
+                >
+                  <Share2 strokeWidth={1.75} className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline">{t("share")}</span>
+                </button>
+              </Tooltip>
+            )}
           </div>
 
           {(hasProblem || workspaceTab === "map") && (

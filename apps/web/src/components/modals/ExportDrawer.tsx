@@ -16,6 +16,7 @@ import {
   Lock,
   MapPin,
   Navigation,
+  Printer,
   Route,
   Share2,
   X,
@@ -63,7 +64,15 @@ function triggerDataUrlDownload(filename: string, dataUrl: string): void {
   anchor.remove();
 }
 
-export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function ExportDrawer({
+  open,
+  onClose,
+  onOpenPrintSheet,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onOpenPrintSheet?: () => void;
+}) {
   const instance = useWorkbenchStore((s) => s.instance);
   const config = useWorkbenchStore((s) => s.config);
   const centerView = useWorkbenchStore((s) => s.centerView);
@@ -430,6 +439,32 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
 
           {/* Export Format Rows */}
           <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+            {/* Print Dispatch Sheet (A4 / PDF) */}
+            {onOpenPrintSheet && (
+              <div className="flex items-start justify-between gap-3 p-3.5">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Printer className="h-4 w-4 shrink-0 text-[var(--accent-soft-text)]" />
+                    <h3 className="text-xs font-semibold text-[var(--text-primary)]">
+                      Driver Dispatch Sheet (A4 / PDF)
+                    </h3>
+                  </div>
+                  <p className="truncate text-xs text-[var(--text-secondary)]">
+                    Printable manifest with time windows, ETAs, wait, and signature lines.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!hasSnapshot}
+                  onClick={onOpenPrintSheet}
+                  className={outlineButtonClass}
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>Print</span>
+                </button>
+              </div>
+            )}
+
             {/* 1. JSON Solution Package */}
             <div className="flex items-start justify-between gap-3 p-3.5">
               <div className="min-w-0 flex-1 space-y-1">

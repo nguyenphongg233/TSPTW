@@ -12,10 +12,14 @@ import {
   HelpCircle,
   History,
   Moon,
+  Pin,
   Play,
+  Printer,
+  Save,
   Search,
   Settings,
   Shield,
+  Sparkles,
   Sun,
   Trophy,
   User,
@@ -31,6 +35,10 @@ export interface CommandPaletteModalProps {
   onOpenExport: () => void;
   onOpenRace: () => void;
   onOpenCsvImport: () => void;
+  onOpenGenerator: () => void;
+  onOpenPrintSheet: () => void;
+  onQuickSaveProject: () => void;
+  onTogglePinBaseline: () => void;
   onOpenTour: () => void;
   onToggleTheme: () => void;
 }
@@ -51,6 +59,10 @@ export function CommandPaletteModal({
   onOpenExport,
   onOpenRace,
   onOpenCsvImport,
+  onOpenGenerator,
+  onOpenPrintSheet,
+  onQuickSaveProject,
+  onTogglePinBaseline,
   onOpenTour,
   onToggleTheme,
 }: CommandPaletteModalProps) {
@@ -72,6 +84,10 @@ export function CommandPaletteModal({
     };
     const list: PaletteCommand[] = [
       { id: "act-solve", group: "Actions", label: "Run Solver", keywords: "solve optimize start alns", icon: Play, action: () => { onClose(); onRunSolver(); } },
+      { id: "act-gen", group: "Actions", label: "Quick Generate Instance", keywords: "random sample demo 10 25 50", icon: Sparkles, action: () => { onClose(); onOpenGenerator(); } },
+      { id: "act-save", group: "Actions", label: "Save Project", keywords: "save workspace project", icon: Save, action: () => { onClose(); onQuickSaveProject(); } },
+      { id: "act-pin", group: "Actions", label: "Pin / Unpin Baseline", keywords: "compare before after diff baseline", icon: Pin, action: () => { onClose(); onTogglePinBaseline(); } },
+      { id: "act-print", group: "Actions", label: "Print Dispatch Sheet (A4 / PDF)", keywords: "manifest driver print pdf", icon: Printer, action: () => { onClose(); onOpenPrintSheet(); } },
       { id: "act-race", group: "Actions", label: "Race Solvers", keywords: "compare benchmark ortools", icon: Trophy, action: () => { onClose(); onOpenRace(); } },
       { id: "act-csv", group: "Actions", label: "Import CSV Orders", keywords: "upload batch geocode excel", icon: FileSpreadsheet, action: () => { onClose(); onOpenCsvImport(); } },
       { id: "act-export", group: "Actions", label: "Export Route & Report", keywords: "json csv gpx geojson pdf share", icon: Download, action: () => { onClose(); onOpenExport(); } },
@@ -98,9 +114,13 @@ export function CommandPaletteModal({
     onClose,
     onOpenCsvImport,
     onOpenExport,
+    onOpenGenerator,
+    onOpenPrintSheet,
     onOpenRace,
     onOpenTour,
+    onQuickSaveProject,
     onRunSolver,
+    onTogglePinBaseline,
     onToggleTheme,
     setActiveNav,
     theme,

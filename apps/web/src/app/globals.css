@@ -532,6 +532,15 @@ select:focus-visible {
     break-inside: avoid;
     page-break-inside: avoid;
   }
+
+  body:has(.print-dispatch-sheet-root) > * {
+    display: none !important;
+  }
+
+  body:has(.print-dispatch-sheet-root) .print-dispatch-sheet-root {
+    display: block !important;
+    position: static !important;
+  }
 }
 
 input:-webkit-autofill,

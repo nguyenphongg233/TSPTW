@@ -94,9 +94,11 @@ export function MapLegend({
               >
                 <span
                   aria-hidden="true"
-                  className="inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#D98A20] text-[8px] font-bold text-white"
+                  className="inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#D98A20]"
                 >
-                  ▲
+                  <svg viewBox="0 0 8 8" className="h-1.5 w-1.5 fill-white">
+                    <path d="M4 1.5 L6.8 6.5 H1.2 Z" />
+                  </svg>
                 </span>
                 {showLabels && <span>Tight</span>}
                 <span className="tabular-nums font-semibold">{tightCount}</span>
@@ -117,9 +119,11 @@ export function MapLegend({
               >
                 <span
                   aria-hidden="true"
-                  className="inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#DC2626] text-[8px] font-bold text-white"
+                  className="inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#DC2626]"
                 >
-                  ✕
+                  <svg viewBox="0 0 8 8" className="h-1.5 w-1.5 stroke-white" strokeWidth="1.5" strokeLinecap="round">
+                    <path d="M2 2 L6 6 M6 2 L2 6" />
+                  </svg>
                 </span>
                 {showLabels && <span>Violated</span>}
                 <span className="tabular-nums font-semibold">{violatedCount}</span>
@@ -136,9 +140,11 @@ export function MapLegend({
               <span className="inline-flex items-center gap-1.5" title={`Tight stops: ${tightCount}`}>
                 <span
                   aria-hidden="true"
-                  className="inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#D98A20] text-[8px] font-bold text-white"
+                  className="inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#D98A20]"
                 >
-                  ▲
+                  <svg viewBox="0 0 8 8" className="h-1.5 w-1.5 fill-white">
+                    <path d="M4 1.5 L6.8 6.5 H1.2 Z" />
+                  </svg>
                 </span>
                 {showLabels && <span>Tight</span>}
                 <span className="tabular-nums font-semibold">{tightCount}</span>
@@ -147,9 +153,11 @@ export function MapLegend({
               <span className="inline-flex items-center gap-1.5" title={`Violated stops: ${violatedCount}`}>
                 <span
                   aria-hidden="true"
-                  className="inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#DC2626] text-[8px] font-bold text-white"
+                  className="inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#DC2626]"
                 >
-                  ✕
+                  <svg viewBox="0 0 8 8" className="h-1.5 w-1.5 stroke-white" strokeWidth="1.5" strokeLinecap="round">
+                    <path d="M2 2 L6 6 M6 2 L2 6" />
+                  </svg>
                 </span>
                 {showLabels && <span>Violated</span>}
                 <span className="tabular-nums font-semibold">{violatedCount}</span>

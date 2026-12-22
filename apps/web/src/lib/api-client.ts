@@ -832,7 +832,7 @@ export async function createJobShare(
   payload: CreateShareRequest,
 ): Promise<CreateShareResponse> {
   return requestJson(
-    `/api/v1/jobs/${encodeURIComponent(jobId)}/shares`,
+    `/api/v1/jobs/${encodeURIComponent(jobId)}/share`,
     {
       method: "POST",
       body: JSON.stringify(payload),
@@ -859,7 +859,7 @@ export async function getPublicRouteShare(
   token: string,
 ): Promise<PublicRouteShareResponse> {
   return requestJson(
-    `/api/v1/public/shares/${encodeURIComponent(token)}`,
+    `/api/v1/public/share/${encodeURIComponent(token)}`,
     undefined,
     (d) => PublicRouteShareResponseSchema.parse(d),
   );

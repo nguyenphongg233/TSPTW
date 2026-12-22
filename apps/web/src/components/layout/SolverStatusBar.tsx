@@ -213,7 +213,7 @@ export function SolverStatusBar({
             onClick={() => setDetailsOpen((prev) => !prev)}
             aria-expanded={detailsOpen}
             aria-label="Toggle full run metrics"
-            className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-default)] hover:text-[var(--text-primary)] xl:hidden"
+            className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] xl:hidden"
           >
             <span>Details</span>
             <ChevronUp
@@ -227,7 +227,7 @@ export function SolverStatusBar({
               role="dialog"
               aria-label="Full solver run metrics"
               data-testid="status-bar-details-popover"
-              className="absolute bottom-full left-1/2 z-50 mb-2 w-[260px] -translate-x-1/2 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-3 text-[12px] shadow-[var(--shadow-floating)]"
+              className="absolute bottom-full left-1/2 z-50 mb-2 w-[260px] -translate-x-1/2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-[12px] shadow-[var(--shadow-float)]"
             >
               <div className="mb-2 flex items-center justify-between border-b border-[var(--border-subtle)] pb-1.5">
                 <span className="font-semibold text-[var(--text-primary)]">Run Metrics</span>

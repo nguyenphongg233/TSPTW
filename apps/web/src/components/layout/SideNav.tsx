@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React from "react";
 import Link from "next/link";
 import {
   Code2,
@@ -12,7 +12,6 @@ import {
   History,
   LogOut,
   Moon,
-  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -22,6 +21,7 @@ import {
 } from "lucide-react";
 import type { AuthUser, PlanInfo, UsageSummary } from "@tsptw/shared";
 import { BrandLogo } from "@/components/brand/BrandLogo";
+import { SidebarBackdrop } from "@/components/brand/SidebarBackdrop";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { getUiLabel, usePreferencesStore } from "@/store/preferences-store";
 import type { AppNavView } from "@/store/workbench-store";
@@ -147,27 +147,6 @@ export function SideNav({
   onLogout,
 }: SideNavProps) {
   const language = usePreferencesStore((s) => s.prefs.language);
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  const menuRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuOpen(false);
-    };
-    window.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [menuOpen]);
 
   const usageLabel = authUsage.periodType === "day" ? "Solves today" : "Solves this month";
   const usageLimitText = authUsage.solvesLimit === null ? "∞" : String(authUsage.solvesLimit);
@@ -178,7 +157,6 @@ export function SideNav({
 
   const renderUsageAndAccountCard = () => (
     <div
-      ref={menuRef}
       data-testid="sidebar-account-card"
       className="relative rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-[var(--shadow-xs)]"
     >
@@ -226,7 +204,12 @@ export function SideNav({
       {/* Account Half */}
       {authenticated ? (
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => onSelectNav("account")}
+            aria-label={getUiLabel(language, "account")}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-lg p-0.5 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+          >
             {renderUserAvatar(authUser?.avatarUrl, userInitials, "h-8 w-8")}
             <div className="min-w-0">
               <div className="truncate text-xs font-medium text-[var(--text-primary)]">
@@ -238,118 +221,19 @@ export function SideNav({
                 </div>
               )}
             </div>
-          </div>
-
-          <button
-            type="button"
-            aria-label="Account menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((v) => !v)}
-            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-          >
-            <MoreHorizontal strokeWidth={1.5} className="h-4 w-4" />
           </button>
 
-          {menuOpen && (
-            <div
-              role="menu"
-              aria-label="Account actions"
-              className="absolute bottom-full right-0 z-30 mb-2 w-52 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-xs shadow-[var(--shadow-float)]"
+          <Tooltip content={language === "vi" ? "Đăng xuất" : "Log out"} placement="right">
+            <button
+              type="button"
+              aria-label="Log out"
+              disabled={authLoading}
+              onClick={onLogout}
+              className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)] disabled:opacity-50"
             >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onSelectNav("account");
-                }}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-              >
-                <User strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                <span>{getUiLabel(language, "account")}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onSelectNav("settings");
-                }}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-              >
-                <Settings strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                <span>{getUiLabel(language, "settings")}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onSelectNav("pricing");
-                }}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-              >
-                <CreditCard strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                <span>Plans &amp; Billing</span>
-              </button>
-              {authUser?.role === "admin" && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onSelectNav("admin");
-                  }}
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                >
-                  <Shield strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                  <span>Admin Dashboard</span>
-                </button>
-              )}
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onToggleTheme();
-                }}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-              >
-                {theme === "dark" ? (
-                  <Sun strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                ) : (
-                  <Moon strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                )}
-                <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onShowShortcuts();
-                }}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-              >
-                <HelpCircle strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                <span>Help &amp; shortcuts</span>
-              </button>
-              <div className="my-1 h-px bg-[var(--border-subtle)]" />
-              <button
-                type="button"
-                role="menuitem"
-                disabled={authLoading}
-                onClick={() => {
-                  setMenuOpen(false);
-                  onLogout();
-                }}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-[var(--accent-soft-text)] hover:bg-[var(--accent-soft-bg)] disabled:opacity-50"
-              >
-                <LogOut strokeWidth={1.5} className="h-3.5 w-3.5" />
-                <span>Log out</span>
-              </button>
-            </div>
-          )}
+              <LogOut strokeWidth={1.5} className="h-4 w-4" />
+            </button>
+          </Tooltip>
         </div>
       ) : (
         <div className="space-y-2.5">
@@ -453,6 +337,72 @@ export function SideNav({
               );
             })}
           </nav>
+
+          <div className="my-1.5 h-px w-6 bg-[var(--border-subtle)]" />
+
+          <div className="flex flex-col items-center gap-1">
+            {authenticated && (
+              <Tooltip content={getUiLabel(language, "account")} placement="right">
+                <button
+                  type="button"
+                  data-nav-id="account"
+                  onClick={() => onSelectNav("account")}
+                  aria-label={getUiLabel(language, "account")}
+                  aria-current={activeNav === "account" ? "page" : undefined}
+                  className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${
+                    activeNav === "account"
+                      ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent)] shadow-[var(--shadow-xs)]"
+                      : "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06]"
+                  }`}
+                >
+                  <User strokeWidth={1.5} className="h-[18px] w-[18px]" />
+                </button>
+              </Tooltip>
+            )}
+
+            <Tooltip content={getUiLabel(language, "settings")} placement="right">
+              <button
+                type="button"
+                data-nav-id="settings"
+                onClick={() => onSelectNav("settings")}
+                aria-label={getUiLabel(language, "settings")}
+                aria-current={activeNav === "settings" ? "page" : undefined}
+                className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${
+                  activeNav === "settings"
+                    ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent)] shadow-[var(--shadow-xs)]"
+                    : "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06]"
+                }`}
+              >
+                <Settings strokeWidth={1.5} className="h-[18px] w-[18px]" />
+              </button>
+            </Tooltip>
+
+            <Tooltip content={theme === "dark" ? "Light mode" : "Dark mode"} placement="right">
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={theme === "dark" ? "Light mode" : "Dark mode"}
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-transparent bg-transparent text-[var(--text-secondary)] transition-colors duration-150 hover:bg-black/[0.04] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 dark:hover:bg-white/[0.06]"
+              >
+                {theme === "dark" ? (
+                  <Sun strokeWidth={1.5} className="h-[18px] w-[18px]" />
+                ) : (
+                  <Moon strokeWidth={1.5} className="h-[18px] w-[18px]" />
+                )}
+              </button>
+            </Tooltip>
+
+            <Tooltip content="Help & shortcuts" placement="right">
+              <button
+                type="button"
+                onClick={onShowShortcuts}
+                aria-label="Help & shortcuts"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-transparent bg-transparent text-[var(--text-secondary)] transition-colors duration-150 hover:bg-black/[0.04] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 dark:hover:bg-white/[0.06]"
+              >
+                <HelpCircle strokeWidth={1.5} className="h-[18px] w-[18px]" />
+              </button>
+            </Tooltip>
+          </div>
         </div>
 
         {/* Collapsed footer: avatar expands sidebar in-place (zero map/footer overlay occlusion) */}
@@ -489,9 +439,10 @@ export function SideNav({
     <aside
       aria-label="Primary navigation"
       data-testid="sidebar"
-      className="relative z-10 flex h-full w-[240px] shrink-0 flex-col justify-between pl-4 pr-2.5 py-3 select-none transition-[width] duration-150"
+      className="relative z-10 flex h-full w-[240px] shrink-0 flex-col justify-between overflow-hidden pl-4 pr-2.5 py-3 select-none transition-[width] duration-150"
     >
-      <div className="flex min-h-0 flex-1 flex-col">
+      <SidebarBackdrop />
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         <div className="flex items-center justify-between gap-1.5 pb-3 pt-0.5">
           <div className="flex min-w-0 items-center gap-2">
             <button
@@ -566,47 +517,96 @@ export function SideNav({
             );
           })}
         </nav>
-      </div>
 
-      {/* Merged SidebarFooter */}
-      <div className="mt-3 shrink-0">
-        {renderUsageAndAccountCard()}
+        <div className="mt-3 pt-2 border-t border-[var(--border-subtle)]">
+          <div className="pb-1.5 text-xs font-medium uppercase tracking-[0.06em] leading-[1.4] text-[var(--text-secondary)]">
+            {language === "vi" ? "Tài khoản & Tiện ích" : "Account & Tools"}
+          </div>
+          <div className="flex flex-col gap-1">
+            {authenticated && (
+              <button
+                type="button"
+                data-nav-id="account"
+                onClick={() => onSelectNav("account")}
+                aria-current={activeNav === "account" ? "page" : undefined}
+                className={`group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 text-[13px] leading-[1.4] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${
+                  activeNav === "account"
+                    ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                    : "border-transparent bg-transparent font-normal text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06]"
+                }`}
+              >
+                <User
+                  strokeWidth={1.5}
+                  className={`h-4 w-4 shrink-0 transition-colors ${
+                    activeNav === "account"
+                      ? "text-[var(--accent)]"
+                      : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
+                  }`}
+                />
+                <span className="truncate">{getUiLabel(language, "account")}</span>
+              </button>
+            )}
 
-        {!authenticated && (
-          <div className="mt-2 flex items-center justify-between gap-1 px-1">
+            <button
+              type="button"
+              data-nav-id="settings"
+              onClick={() => onSelectNav("settings")}
+              aria-current={activeNav === "settings" ? "page" : undefined}
+              className={`group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 text-[13px] leading-[1.4] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${
+                activeNav === "settings"
+                  ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                  : "border-transparent bg-transparent font-normal text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06]"
+              }`}
+            >
+              <Settings
+                strokeWidth={1.5}
+                className={`h-4 w-4 shrink-0 transition-colors ${
+                  activeNav === "settings"
+                    ? "text-[var(--accent)]"
+                    : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]"
+                }`}
+              />
+              <span className="truncate">{getUiLabel(language, "settings")}</span>
+            </button>
+
             <button
               type="button"
               onClick={onToggleTheme}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)]"
+              className="group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl border border-transparent bg-transparent px-2.5 text-[13px] font-normal leading-[1.4] text-[var(--text-secondary)] transition-colors duration-150 hover:bg-black/[0.04] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 dark:hover:bg-white/[0.06]"
             >
               {theme === "dark" ? (
-                <Sun strokeWidth={1.5} className="h-3.5 w-3.5" />
+                <Sun strokeWidth={1.5} className="h-4 w-4 shrink-0 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
               ) : (
-                <Moon strokeWidth={1.5} className="h-3.5 w-3.5" />
+                <Moon strokeWidth={1.5} className="h-4 w-4 shrink-0 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
               )}
-              <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
+              <span className="truncate">
+                {theme === "dark"
+                  ? language === "vi"
+                    ? "Giao diện sáng"
+                    : "Light mode"
+                  : language === "vi"
+                    ? "Giao diện tối"
+                    : "Dark mode"}
+              </span>
             </button>
-            <div className="flex items-center gap-0.5">
-              <button
-                type="button"
-                onClick={() => onSelectNav("settings")}
-                aria-label={getUiLabel(language, "settings")}
-                title={getUiLabel(language, "settings")}
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)]"
-              >
-                <Settings strokeWidth={1.5} className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={onShowShortcuts}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)]"
-              >
-                <HelpCircle strokeWidth={1.5} className="h-3.5 w-3.5" />
-                <span>Help</span>
-              </button>
-            </div>
+
+            <button
+              type="button"
+              onClick={onShowShortcuts}
+              className="group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl border border-transparent bg-transparent px-2.5 text-[13px] font-normal leading-[1.4] text-[var(--text-secondary)] transition-colors duration-150 hover:bg-black/[0.04] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 dark:hover:bg-white/[0.06]"
+            >
+              <HelpCircle strokeWidth={1.5} className="h-4 w-4 shrink-0 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
+              <span className="truncate">
+                {language === "vi" ? "Trợ giúp & phím tắt" : "Help & shortcuts"}
+              </span>
+            </button>
           </div>
-        )}
+        </div>
+      </div>
+
+      {/* Merged SidebarFooter */}
+      <div className="relative z-10 mt-3 shrink-0">
+        {renderUsageAndAccountCard()}
       </div>
     </aside>
   );

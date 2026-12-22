@@ -93,11 +93,11 @@ export function StopInspectorCard() {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             {isDepot ? (
-              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] bg-[#1B1717] text-[11px] font-bold text-white">
+              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] bg-[#1B1717] text-xs font-bold text-white">
                 D
               </span>
             ) : (
-              <span className="tabular-nums inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--info-soft-bg)] px-1.5 text-[11px] font-semibold text-[var(--info-soft-text)]">
+              <span className="tabular-nums inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--info-soft-bg)] px-1.5 text-xs font-semibold text-[var(--info-soft-text)]">
                 #{selectedCustomerId}
               </span>
             )}
@@ -107,7 +107,7 @@ export function StopInspectorCard() {
           </div>
 
           {coord && (
-            <div className="mt-1 flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
+            <div className="mt-1 flex items-center gap-1 text-xs text-[var(--text-secondary)]">
               <MapPin strokeWidth={1.5} className="h-3 w-3 shrink-0" />
               <span className="tabular-nums truncate font-mono">
                 {isGeo
@@ -135,7 +135,7 @@ export function StopInspectorCard() {
       {!isDepot && customer && (
         <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 px-2.5 py-2 text-[12px]">
           <div className="flex flex-col">
-            <span className="text-[11px] text-[var(--text-secondary)]">Time window</span>
+            <span className="text-xs text-[var(--text-secondary)]">Time window</span>
             <span className="tabular-nums font-mono font-medium text-[var(--text-primary)]">
               {formatMetricValue(customer.e, isGeo, startTimeSec)} –{" "}
               {customer.l >= 9_000_000 ? "∞" : formatMetricValue(customer.l, isGeo, startTimeSec)}
@@ -143,7 +143,7 @@ export function StopInspectorCard() {
           </div>
 
           <div className="flex flex-col">
-            <span className="text-[11px] text-[var(--text-secondary)]">Service</span>
+            <span className="text-xs text-[var(--text-secondary)]">Service</span>
             <span className="tabular-nums font-mono font-medium text-[var(--text-primary)]">
               {formatDurationValue(customer.s, isGeo)}
             </span>
@@ -152,7 +152,7 @@ export function StopInspectorCard() {
           {activeSnapshot && stopMetric && (
             <>
               <div className="flex flex-col">
-                <span className="text-[11px] text-[var(--text-secondary)]">Arrival / Start</span>
+                <span className="text-xs text-[var(--text-secondary)]">Arrival / Start</span>
                 <span className="tabular-nums font-mono font-medium text-[var(--text-primary)]">
                   {formatMetricValue(stopMetric.arrivalTime, isGeo, startTimeSec)} /{" "}
                   {formatMetricValue(stopMetric.serviceStart, isGeo, startTimeSec)}
@@ -160,14 +160,14 @@ export function StopInspectorCard() {
               </div>
 
               <div className="flex flex-col">
-                <span className="text-[11px] text-[var(--text-secondary)]">Route order</span>
+                <span className="text-xs text-[var(--text-secondary)]">Route order</span>
                 <span className="tabular-nums font-mono font-medium text-[var(--text-primary)]">
                   #{stopMetric.order} of {instance.customers.length}
                 </span>
               </div>
 
               <div className="flex flex-col">
-                <span className="text-[11px] text-[var(--text-secondary)]">Waiting</span>
+                <span className="text-xs text-[var(--text-secondary)]">Waiting</span>
                 <span
                   className={`tabular-nums font-mono font-medium ${
                     stopMetric.waitingTime > 0
@@ -180,7 +180,7 @@ export function StopInspectorCard() {
               </div>
 
               <div className="flex flex-col">
-                <span className="text-[11px] text-[var(--text-secondary)]">Slack</span>
+                <span className="text-xs text-[var(--text-secondary)]">Slack</span>
                 <span
                   className={`tabular-nums font-mono font-medium ${
                     stopMetric.slackToLatest < 0
@@ -197,7 +197,7 @@ export function StopInspectorCard() {
           )}
 
           {activeSnapshot && !stopMetric && (
-            <div className="col-span-2 pt-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+            <div className="col-span-2 pt-0.5 text-xs font-medium text-[var(--text-secondary)]">
               Unvisited in current solution
             </div>
           )}

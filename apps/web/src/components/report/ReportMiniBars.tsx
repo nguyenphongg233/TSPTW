@@ -26,7 +26,7 @@ export function OperatorAttributionMiniBar({
     >
       <span
         aria-label={operator.kind === "destroy" ? "Destroy operator" : "Repair operator"}
-        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-[10px] font-semibold leading-none"
+        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-xs font-semibold leading-none"
         style={{
           backgroundColor: "var(--rpt-subtle)",
           border: "1px solid var(--rpt-border-strong)",
@@ -37,7 +37,7 @@ export function OperatorAttributionMiniBar({
       </span>
 
       <span
-        className="min-w-0 flex-1 truncate text-[11px] font-medium leading-tight"
+        className="min-w-0 flex-1 truncate text-xs font-medium leading-tight"
         style={{ color: "var(--rpt-ink-body)" }}
       >
         {operator.name}
@@ -71,7 +71,7 @@ export function OperatorAttributionMiniBar({
       </svg>
 
       <span
-        className="shrink-0 whitespace-nowrap text-right text-[11px] font-semibold leading-tight"
+        className="shrink-0 whitespace-nowrap text-right text-xs font-semibold leading-tight"
         style={{ color: "var(--rpt-ink)" }}
       >
         {`−${fmtInt(safeSaved)} (${fmtInt(operator.hitCount)}×)`}
@@ -147,7 +147,7 @@ export function WaitShareMiniBar({ pct }: WaitShareMiniBarProps) {
       </svg>
 
       <span
-        className="min-w-[40px] text-right text-[11px] font-medium leading-none"
+        className="min-w-[40px] text-right text-xs font-medium leading-none"
         style={{ color: "var(--rpt-ink-body)" }}
       >
         {fmtPct(pct, 1)}

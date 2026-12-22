@@ -57,7 +57,7 @@ const STATUS_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "running", label: "Running" },
 ];
 
-const SERIES_COLORS = ["#047857", "#0891B2", "#D97706", "#DB2777"];
+const SERIES_COLORS = ["#C8102E", "#0891B2", "#D97706", "#DB2777"];
 const RUN_LABELS = ["Run A", "Run B", "Run C", "Run D"];
 
 interface ConfigDiffParam {

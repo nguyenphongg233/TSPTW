@@ -376,7 +376,7 @@ export function ApiCurlDrawer({ open, onClose }: { open: boolean; onClose: () =>
             className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-workbench)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-brand)] hover:text-[var(--accent-brand)]"
           >
             <span>Open Swagger UI</span>
-            <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
+            <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
               (/api/docs)
             </span>
             <ExternalLink className="h-3.5 w-3.5" />
@@ -464,7 +464,7 @@ export function ApiCurlDrawer({ open, onClose }: { open: boolean; onClose: () =>
               <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
                 <Code2 className="h-3.5 w-3.5 text-[var(--accent-brand)]" />
                 <span>1. Submit Solve Job</span>
-                <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
+                <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
                   POST /api/v1/solve
                 </span>
               </div>
@@ -498,7 +498,7 @@ export function ApiCurlDrawer({ open, onClose }: { open: boolean; onClose: () =>
               <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
                 <Terminal className="h-3.5 w-3.5 text-[var(--accent-brand)]" />
                 <span>2. Follow Live SSE Stream</span>
-                <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
+                <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
                   GET /api/v1/jobs/{streamJobId}/stream
                 </span>
               </div>
@@ -527,7 +527,7 @@ export function ApiCurlDrawer({ open, onClose }: { open: boolean; onClose: () =>
             </pre>
 
             {activeTab !== "curl" && (
-              <p className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
+              <p className="font-mono-tabular text-xs text-[var(--text-muted)]">
                 Shell equivalent:{" "}
                 <span className="text-[var(--text-secondary)]">
                   curl -N &quot;{baseUrl}/api/v1/jobs/{streamJobId}/stream&quot;

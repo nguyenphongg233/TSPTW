@@ -254,7 +254,7 @@ function NumericStepper({
               className="tabular-nums h-full w-0 min-w-0 flex-1 bg-transparent pl-1.5 text-right text-[12px] leading-[1.4] text-[var(--text-primary)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             />
             {displayUnit && (
-              <span className="shrink-0 select-none text-[11px] font-medium leading-[1.4] text-[var(--text-secondary)]">
+              <span className="shrink-0 select-none text-xs font-medium leading-[1.4] text-[var(--text-secondary)]">
                 {displayUnit}
               </span>
             )}
@@ -292,7 +292,7 @@ function NumericStepper({
         )}
       </div>
       {shownError && (
-        <p role="alert" className="mt-1 text-right text-[11px] font-medium leading-[1.4] text-[var(--danger-soft-text)]">
+        <p role="alert" className="mt-1 text-right text-xs font-medium leading-[1.4] text-[var(--danger-soft-text)]">
           {shownError}
         </p>
       )}
@@ -648,7 +648,7 @@ export function SolverConfigPanel() {
             {isUnavailableForEngine && (
               <span
                 data-testid={`unavailable-tag-${entry.key}`}
-                className="shrink-0 rounded-md bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium leading-[1.2] text-[var(--text-secondary)]"
+                className="shrink-0 rounded-md bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs font-medium leading-[1.2] text-[var(--text-secondary)]"
               >
                 ALNS only
               </span>
@@ -853,12 +853,12 @@ export function SolverConfigPanel() {
 
         <span className="flex shrink-0 items-center gap-1.5">
           {badgeText && (
-            <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium leading-[1.4] text-[var(--text-secondary-on-subtle)]">
+            <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium leading-[1.4] text-[var(--text-secondary-on-subtle)]">
               {badgeText}
             </span>
           )}
           {modifiedCount > 0 && (
-            <span className="tabular-nums rounded-full bg-[var(--info-soft-bg)] px-2 py-0.5 text-[11px] font-medium leading-[1.4] text-[var(--info-soft-text)]">
+            <span className="tabular-nums rounded-full bg-[var(--info-soft-bg)] px-2 py-0.5 text-xs font-medium leading-[1.4] text-[var(--info-soft-text)]">
               {modifiedCount} modified
             </span>
           )}
@@ -934,7 +934,7 @@ export function SolverConfigPanel() {
             {/* Presets Segmented Row */}
             <div className="space-y-1.5 px-3.5 py-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                <span className="text-xs font-medium uppercase tracking-[0.06em] text-[var(--text-secondary)]">
                   Presets
                 </span>
 
@@ -969,7 +969,7 @@ export function SolverConfigPanel() {
                   {activePresetId === null && (
                     <span
                       data-testid="preset-custom-chip"
-                      className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium leading-[1.4] text-[var(--text-secondary-on-subtle)]"
+                      className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium leading-[1.4] text-[var(--text-secondary-on-subtle)]"
                     >
                       Custom
                     </span>
@@ -980,7 +980,7 @@ export function SolverConfigPanel() {
               {(activePresetId === null || unsavedCount > 0) && (
                 <div
                   data-testid="config-state-summary"
-                  className="flex flex-wrap items-center justify-between gap-2 text-[11px] leading-[1.4] text-[var(--text-secondary)]"
+                  className="flex flex-wrap items-center justify-between gap-2 text-xs leading-[1.4] text-[var(--text-secondary)]"
                 >
                   <span>
                     {activePresetId === null
@@ -1015,7 +1015,7 @@ export function SolverConfigPanel() {
                     <button
                       type="button"
                       onClick={() => setPendingPresetConfirm(null)}
-                      className="cursor-pointer rounded px-2 py-0.5 text-[11px] font-medium hover:bg-black/[0.06]"
+                      className="cursor-pointer rounded px-2 py-0.5 text-xs font-medium hover:bg-black/[0.06]"
                     >
                       Cancel
                     </button>
@@ -1023,7 +1023,7 @@ export function SolverConfigPanel() {
                       type="button"
                       data-testid="confirm-preset-switch-btn"
                       onClick={() => commitPresetToDraft(pendingPresetConfirm)}
-                      className="cursor-pointer rounded bg-[var(--warning)] px-2 py-0.5 text-[11px] font-semibold text-white hover:opacity-90"
+                      className="cursor-pointer rounded bg-[var(--warning)] px-2 py-0.5 text-xs font-semibold text-white hover:opacity-90"
                     >
                       Switch preset
                     </button>
@@ -1309,7 +1309,7 @@ export function SolverConfigPanel() {
                                 }}
                                 className="tabular-nums h-full w-0 min-w-0 flex-1 bg-transparent pl-1.5 text-right text-[12px] leading-[1.4] text-[var(--text-primary)] focus:outline-none disabled:cursor-not-allowed"
                               />
-                              <span className="shrink-0 select-none text-[11px] font-medium leading-[1.4] text-[var(--text-secondary)]">
+                              <span className="shrink-0 select-none text-xs font-medium leading-[1.4] text-[var(--text-secondary)]">
                                 km/h
                               </span>
                             </div>
@@ -1332,7 +1332,7 @@ export function SolverConfigPanel() {
                         {speedReason && (
                           <p
                             id="param-help-speedKmh"
-                            className="mt-0.5 text-[11px] font-normal leading-[1.4] text-[var(--text-secondary)]"
+                            className="mt-0.5 text-xs font-normal leading-[1.4] text-[var(--text-secondary)]"
                           >
                             {speedReason}
                           </p>
@@ -1477,7 +1477,7 @@ export function SolverConfigPanel() {
                     </span>
                   </span>
 
-                  <span className="shrink-0 rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium leading-[1.4] text-[var(--text-secondary)]">
+                  <span className="shrink-0 rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium leading-[1.4] text-[var(--text-secondary)]">
                     Read-only
                   </span>
                 </button>
@@ -1507,7 +1507,7 @@ export function SolverConfigPanel() {
                             </button>
                           </Tooltip>
                         </div>
-                        <span className="tabular-nums shrink-0 rounded bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
+                        <span className="tabular-nums shrink-0 rounded bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-xs font-medium text-[var(--text-secondary)]">
                           {formatParamValue(entry, entry.defaultValue)}
                         </span>
                       </div>
@@ -1567,7 +1567,7 @@ export function SolverConfigPanel() {
             disabled={modifiedList.length === 0 || (isLocked && config.ignoreTimeWindows)}
             onClick={resetConfig}
             title="Stage factory default parameter values in draft"
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <RotateCcw strokeWidth={1.5} className="h-3 w-3" />
             <span>Reset defaults</span>

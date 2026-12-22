@@ -112,7 +112,7 @@ function readCssTokens(): ResolvedMapTokens {
     pinRingWarn: v("--pin-ring-warn", "#D97706"),
     pinRingBad: v("--pin-ring-bad", "#E11D48"),
     pinShadow: v("--pin-shadow", "0 1px 2px rgba(15, 23, 42, 0.25)"),
-    accent: v("--accent", "#059669"),
+    accent: v("--accent", "#C8102E"),
     geoDepotFill: v("--geo-depot-fill", "#0F172A"),
     geoDepotText: v("--geo-depot-text", "#F8FAFC"),
     depotRing: v("--depot-ring", "#FFFFFF"),
@@ -1781,7 +1781,7 @@ export function GeoRouteMap({
                         <GitCompareArrows className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
                         <span>Edge Diff</span>
                       </span>
-                      <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                      <span className="text-xs font-medium text-[var(--text-secondary)]">
                         {showEdgeDiff ? "On" : "Off"}
                       </span>
                     </button>

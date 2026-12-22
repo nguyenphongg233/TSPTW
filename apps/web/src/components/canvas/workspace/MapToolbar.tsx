@@ -116,7 +116,7 @@ export function MapToolbar({
                 <Tag strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
                 <span>Show Stop Numbers</span>
               </span>
-              <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+              <span className="text-xs font-medium text-[var(--text-secondary)]">
                 {showLabels ? "On" : "Off"}
               </span>
             </button>
@@ -229,7 +229,7 @@ export function MapToolbar({
         </Tooltip>
 
         {showZoomPercent && (
-          <span className="tabular-nums min-w-[38px] text-center text-[11px] font-medium text-[var(--text-secondary)]">
+          <span className="tabular-nums min-w-[38px] text-center text-xs font-medium text-[var(--text-secondary)]">
             {zoomPercent}%
           </span>
         )}
@@ -285,7 +285,7 @@ export function MdsInfoPill({
         onClick={() => setOpen((p) => !p)}
         aria-label="About 2D layout projection"
         title={label}
-        className="flex h-7 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+        className="flex h-7 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
       >
         <Info className="h-3.5 w-3.5 shrink-0" />
         {!compact && <span>{label}</span>}

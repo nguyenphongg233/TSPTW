@@ -250,7 +250,7 @@ export function StatPill({
           title={isGeoMode ? "Total travel time (excludes waiting and service)" : "Objective travel cost"}
         >
           <Clock strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-          <span className="hidden text-[11px] font-medium text-[var(--text-secondary)] xl:inline">
+          <span className="hidden text-xs font-medium text-[var(--text-secondary)] xl:inline">
             Travel
           </span>
           {travelDisplay === null ? (
@@ -271,7 +271,7 @@ export function StatPill({
               ·
             </span>
             <span className="hidden items-center gap-1 sm:inline-flex" title={`Total distance (${distanceSourceLabel})`}>
-              <span className="text-[11px] font-medium text-[var(--text-secondary)] hidden xl:inline">
+              <span className="text-xs font-medium text-[var(--text-secondary)] hidden xl:inline">
                 Dist
               </span>
               {distanceDisplay === null ? (

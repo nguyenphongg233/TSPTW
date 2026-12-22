@@ -196,7 +196,7 @@ export function StepLogPopover({
           <span className="text-[var(--text-secondary)]">Source</span>
           {sourceStyle ? (
             <span
-              className={`tabular-nums inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${sourceStyle.pillClass}`}
+              className={`tabular-nums inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ${sourceStyle.pillClass}`}
             >
               <span
                 className="h-1.5 w-1.5 rounded-full"
@@ -211,7 +211,7 @@ export function StepLogPopover({
         {edgeDiff && (
           <div className="flex items-center justify-between">
             <span className="text-[var(--text-secondary)]">Edge Delta</span>
-            <span className="tabular-nums font-mono text-[11px] text-[var(--text-primary)]">
+            <span className="tabular-nums font-mono text-xs text-[var(--text-primary)]">
               <span className="text-[#3478F6]">+{edgeDiff.addedCount}</span>
               {" / "}
               <span className="text-[#DC2626]">−{edgeDiff.removedCount}</span>
@@ -245,7 +245,7 @@ export function StepLogPopover({
                   key={mode}
                   type="button"
                   onClick={() => onChangeScaleMode(mode)}
-                  className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  className={`cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
                     selected
                       ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
                       : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"

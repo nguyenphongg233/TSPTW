@@ -2603,7 +2603,7 @@ export function RouteCanvas({ edgeOverlay = null, fitTrigger }: RouteCanvasProps
                         <GitCompareArrows className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
                         <span>Edge Diff</span>
                       </span>
-                      <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                      <span className="text-xs font-medium text-[var(--text-secondary)]">
                         {showEdgeDiff ? "On" : "Off"}
                       </span>
                     </button>

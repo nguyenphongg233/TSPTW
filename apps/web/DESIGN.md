@@ -6,16 +6,16 @@ This document is the single source of truth for visual design, layout containmen
 
 ## 1. Color System & Eye-Comfort Palette
 
-- **Light Mode (Default — Low-Glare Paper Gray + Deep Forest):**
-  - Canvas surface: `#F1F2F4` (`--bg-canvas`) — soft neutral paper gray to prevent white-screen glare and avoid beige/cream AI defaults.
-  - Primary panels / sheets: `#FFFFFF` (`--bg-workbench`).
-  - Recessed chrome / sidebar: `#ECEEF0` (`--bg-elevated`), hover `#E3E6EA` (`--bg-hover`).
-  - Hairline borders: `#E2E5E9` (`--border-subtle`), strong `#CBD0D7` (`--border-strong`).
-  - Ink: `#1C1917` primary, `#44403C` secondary, `#57534E` muted.
-  - Brand & primary CTA: Deep Forest Emerald `#047857` (hover `#065F46`, text `#FFFFFF`).
-- **Dark Mode (Warm Charcoal + Luminous Emerald):**
+- **Light Mode (Default — Neutral Canvas + HUST Crimson):**
+  - Canvas surface: `#FAFAFA` (`--bg-app`) — soft neutral light gray to prevent harsh glare.
+  - Primary panels / sheets: `#FFFFFF` (`--bg-surface`).
+  - Subtle surfaces / chrome: `#F7F7F7` (`--bg-subtle`).
+  - Hairline borders: `#EAEAEA` (`--border-subtle`), strong `#DCDCDC` (`--border-strong`).
+  - Ink: `#181818` primary, `#737373` secondary, `#5C5C5C` secondary on subtle.
+  - Brand & primary CTA: HUST Crimson `#C8102E` (hover `#A20D25`, soft bg `#FCE8EC`, soft text `#A20D25`, CTA text `#FFFFFF`).
+- **Dark Mode (Warm Charcoal + Luminous Crimson):**
   - Canvas `#141413`, sheets `#1B1A19`, elevated `#222120`, borders `#2E2D2B` / `#44403C`.
-  - Ink `#FAFAF9` / `#D6D3D1` / `#A8A29E`, brand `#34D399`, primary CTA `#10B981` with `#052E24` text.
+  - Ink `#FAFAF9` / `#D6D3D1` / `#A8A29E`, soft brand accent `#FDA4AF`, primary CTA `#C8102E` with `#FFFFFF` text.
 - **Semantic WCAG AA Token Pairs (`>= 4.5:1` contrast required):**
   - Always use solid semantic background/text pairs (`--status-feasible-bg`/`--status-feasible`, `--status-tight-bg`/`--status-tight`, `--status-violated-bg`/`--status-violated`, `--accent-soft-bg`/`--accent-soft-text`).
   - **Never** use raw `/10` or `/15` pastel-on-pastel opacity tints for badges or status text.

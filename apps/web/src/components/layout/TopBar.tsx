@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   Cpu,
@@ -9,6 +9,7 @@ import {
   MapPin,
   PanelLeft,
   Play,
+  Plus,
   Save,
   Search,
   Sparkles,
@@ -91,6 +92,27 @@ export function TopBar({
 }: TopBarProps) {
   const language = usePreferencesStore((s) => s.prefs.language);
   const t = (key: Parameters<typeof getUiLabel>[1]) => getUiLabel(language, key);
+  const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const newMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!newMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (newMenuRef.current && !newMenuRef.current.contains(e.target as Node)) {
+        setNewMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setNewMenuOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [newMenuOpen]);
+
   return (
     <header className="relative z-30 flex h-[56px] shrink-0 items-center border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
       <PageContainer className="flex items-center justify-between gap-3">
@@ -116,45 +138,68 @@ export function TopBar({
                 className="hidden h-5 w-px shrink-0 bg-[var(--border-subtle)] sm:inline-block"
               />
 
-              <Tooltip content="Create blank 2D canvas" placement="bottom" wrapTrigger={isSolving}>
+              <div ref={newMenuRef} className="relative shrink-0">
                 <Button
                   variant="secondary"
                   size="md"
                   disabled={isSolving}
-                  onClick={onCreateCustom2D}
-                  aria-label="New 2D canvas"
+                  aria-haspopup="menu"
+                  aria-expanded={newMenuOpen}
+                  data-testid="topbar-new-menu-btn"
+                  onClick={() => setNewMenuOpen((v) => !v)}
                 >
-                  <FilePlus2 strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                  <span className="hidden xl:inline">{t("new2d")}</span>
+                  <Plus strokeWidth={1.75} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                  <span>{language === "vi" ? "Tạo mới" : "New"}</span>
+                  <ChevronDown strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
                 </Button>
-              </Tooltip>
 
-              <Tooltip content="Create blank street map" placement="bottom" wrapTrigger={isSolving}>
-                <Button
-                  variant="secondary"
-                  size="md"
-                  disabled={isSolving}
-                  onClick={onCreateCustomGeo}
-                  aria-label="New street map"
-                >
-                  <MapPin strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                  <span className="hidden xl:inline">{t("newMap")}</span>
-                </Button>
-              </Tooltip>
-
-              <Tooltip content={t("quickGenerate")} placement="bottom" wrapTrigger={isSolving}>
-                <Button
-                  variant="secondary"
-                  size="md"
-                  disabled={isSolving}
-                  onClick={onOpenGenerator}
-                  aria-label="Quick generator"
-                  data-testid="topbar-generate-btn"
-                >
-                  <Sparkles strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--accent-soft-text)]" />
-                  <span className="hidden 2xl:inline">{t("generate")}</span>
-                </Button>
-              </Tooltip>
+                {newMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Create new workspace"
+                    className="absolute left-0 top-full z-50 mt-1.5 w-52 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-xs shadow-[var(--shadow-float)]"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setNewMenuOpen(false);
+                        onCreateCustomGeo();
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                    >
+                      <MapPin strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                      <span>{t("newMap")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setNewMenuOpen(false);
+                        onCreateCustom2D();
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                    >
+                      <FilePlus2 strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                      <span>{t("new2d")}</span>
+                    </button>
+                    <div className="my-1 h-px bg-[var(--border-subtle)]" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="topbar-generate-btn"
+                      onClick={() => {
+                        setNewMenuOpen(false);
+                        onOpenGenerator();
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-[var(--accent-soft-text)] hover:bg-[var(--accent-soft-bg)]"
+                    >
+                      <Sparkles strokeWidth={1.5} className="h-3.5 w-3.5" />
+                      <span>{t("quickGenerate")}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
 
               {showSearchInput ? (
                 <>

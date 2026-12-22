@@ -267,7 +267,7 @@ export function DockSnapshotChips({
                 <span className="text-[var(--text-secondary)]">Source</span>
                 {sourceStyle ? (
                   <span
-                    className={`tabular-nums inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${sourceStyle.pillClass}`}
+                    className={`tabular-nums inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ${sourceStyle.pillClass}`}
                   >
                     <span
                       className="h-1.5 w-1.5 rounded-full"
@@ -578,7 +578,7 @@ export function InlineDockPlayback({ scaleMode = "uniform" }: InlineDockPlayback
 
       {/* Speed Segmented Control (>= 1100px) */}
       <div
-        className="hidden shrink-0 items-center rounded-lg bg-[var(--bg-subtle)] p-0.5 text-[11px] min-[1100px]:inline-flex"
+        className="hidden shrink-0 items-center rounded-lg bg-[var(--bg-subtle)] p-0.5 text-xs min-[1100px]:inline-flex"
         role="group"
         aria-label="Replay speed"
       >
@@ -590,7 +590,7 @@ export function InlineDockPlayback({ scaleMode = "uniform" }: InlineDockPlayback
               type="button"
               title={`Playback speed ${opt}x`}
               onClick={() => setSpeed(opt)}
-              className={`tabular-nums cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] leading-[1.4] transition-colors ${
+              className={`tabular-nums cursor-pointer rounded-md px-1.5 py-0.5 text-xs leading-[1.4] transition-colors ${
                 selected
                   ? "bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
                   : "font-normal text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
@@ -658,7 +658,7 @@ export function InlineDockPlayback({ scaleMode = "uniform" }: InlineDockPlayback
       {/* Snapshot Counter (>= 1100px) */}
       <span
         title={activeSnap ? `Solved in ${formatSolvedDuration(activeSnap.elapsedMs)}` : undefined}
-        className="tabular-nums hidden shrink-0 items-center gap-1 text-[11px] font-medium leading-[1.4] text-[var(--text-secondary)] min-[1100px]:inline-flex"
+        className="tabular-nums hidden shrink-0 items-center gap-1 text-xs font-medium leading-[1.4] text-[var(--text-secondary)] min-[1100px]:inline-flex"
       >
         {isLive && (
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--accent-solid)]" />

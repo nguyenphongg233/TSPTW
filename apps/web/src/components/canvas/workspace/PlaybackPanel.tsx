@@ -296,7 +296,7 @@ export function PlaybackPanel({
         </span>
 
         {showEdgeDiff && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--info-soft-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--info-soft-text)]">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--info-soft-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--info-soft-text)]">
             Diff
           </span>
         )}
@@ -370,7 +370,7 @@ export function PlaybackPanel({
                 type="button"
                 title={`Playback speed ${opt}x`}
                 onClick={() => setSpeed(opt)}
-                className={`tabular-nums cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] leading-[1.4] transition-colors ${
+                className={`tabular-nums cursor-pointer rounded-md px-1.5 py-0.5 text-xs leading-[1.4] transition-colors ${
                   selected
                     ? "bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
                     : "font-normal text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
@@ -389,7 +389,7 @@ export function PlaybackPanel({
             setSpeed(SPEED_OPTIONS[nextIdx] ?? 1);
           }}
           title="Cycle playback speed"
-          className="tabular-nums inline-flex h-6 shrink-0 cursor-pointer items-center rounded-md bg-[var(--bg-subtle)] px-1.5 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--border-subtle)]"
+          className="tabular-nums inline-flex h-6 shrink-0 cursor-pointer items-center rounded-md bg-[var(--bg-subtle)] px-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--border-subtle)]"
         >
           {speed}x
         </button>
@@ -451,7 +451,7 @@ export function PlaybackPanel({
       {/* Snapshot Counter */}
       <span
         title={activeSnap ? `Solved in ${formatSolvedDuration(activeSnap.elapsedMs)}` : undefined}
-        className="tabular-nums inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--text-secondary)]"
+        className="tabular-nums inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--text-secondary)]"
       >
         {isLive && (
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--accent-solid)]" />
@@ -470,7 +470,7 @@ export function PlaybackPanel({
         onClick={() => setShowEdgeDiff(!showEdgeDiff)}
         aria-pressed={showEdgeDiff}
         title="Compare added & removed edges vs previous snapshot (D)"
-        className={`inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] font-medium transition-colors ${
+        className={`inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs font-medium transition-colors ${
           showEdgeDiff
             ? "bg-[var(--info-soft-bg)] text-[var(--info-soft-text)]"
             : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
@@ -491,7 +491,7 @@ export function PlaybackPanel({
           aria-label="Toggle snapshot step log"
           title="Snapshot metadata & step log"
           onClick={onToggleStepLog}
-          className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] font-medium transition-colors ${
+          className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs font-medium transition-colors ${
             stepLogOpen
               ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
               : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"

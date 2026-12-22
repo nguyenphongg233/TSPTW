@@ -47,7 +47,7 @@ export function MiniMapCard({
       className={`pointer-events-auto absolute right-3 z-20 overflow-hidden transition-all ${MAP_FLOATING_PANEL_CLASS} ${bottomOffsetClass}`}
       title="Overview minimap — click to pan"
     >
-      <div className="flex h-6 items-center justify-between border-b border-[var(--border-subtle)] px-2 text-[11px] font-medium text-[var(--text-secondary)]">
+      <div className="flex h-6 items-center justify-between border-b border-[var(--border-subtle)] px-2 text-xs font-medium text-[var(--text-secondary)]">
         <span>Overview</span>
         <button
           type="button"

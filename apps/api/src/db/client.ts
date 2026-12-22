@@ -24,7 +24,24 @@ export function openSqliteDatabase(sqlitePath: string): DatabaseSync {
   if (!hasUserId) {
     db.exec("ALTER TABLE jobs ADD COLUMN user_id TEXT NULL REFERENCES users(id) ON DELETE SET NULL;");
   }
+  const hasGuestIpHash = jobColumns.some((col) => col.name === "guest_ip_hash");
+  if (!hasGuestIpHash) {
+    db.exec("ALTER TABLE jobs ADD COLUMN guest_ip_hash TEXT NULL;");
+  }
   db.exec("CREATE INDEX IF NOT EXISTS idx_jobs_user_created ON jobs(user_id, created_at DESC);");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_jobs_guest_ip_created ON jobs(guest_ip_hash, created_at DESC);");
+
+  const userColumns = db.prepare("PRAGMA table_info(users)").all() as Array<{ name?: unknown }>;
+  if (!userColumns.some((col) => col.name === "email_verified_at")) {
+    db.exec("ALTER TABLE users ADD COLUMN email_verified_at TEXT NULL;");
+  }
+
+  const guestUsageColumns = db
+    .prepare("PRAGMA table_info(guest_usage_daily)")
+    .all() as Array<{ name?: unknown }>;
+  if (!guestUsageColumns.some((col) => col.name === "geo_routes_count")) {
+    db.exec("ALTER TABLE guest_usage_daily ADD COLUMN geo_routes_count INTEGER NOT NULL DEFAULT 0;");
+  }
 
   return db;
 }

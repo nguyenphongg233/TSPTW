@@ -223,6 +223,11 @@ export const CancelJobResponseSchema = z.object({
   status: JobStatusSchema,
 });
 
+export const DeleteJobResponseSchema = z.object({
+  ok: z.boolean(),
+  jobId: z.string(),
+});
+
 export const PresetSummarySchema = z.object({
   suite: z.string(),
   name: z.string(),
@@ -322,6 +327,20 @@ export const GeoRouteResponseSchema = z.object({
   }),
 });
 
+export const GeoSearchResultSchema = z.object({
+  displayName: z.string(),
+  shortName: z.string(),
+  lng: z.number().finite(),
+  lat: z.number().finite(),
+  type: z.string().optional(),
+});
+
+export const GeoSearchResponseSchema = z.object({
+  query: z.string(),
+  provider: z.enum(["nominatim", "fallback"]),
+  results: z.array(GeoSearchResultSchema),
+});
+
 export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
 export type Coordinate2D = z.infer<typeof Coordinate2DSchema>;
 export type CoordinateSource = z.infer<typeof CoordinateSourceSchema>;
@@ -337,6 +356,7 @@ export type JobListItem = z.infer<typeof JobListItemSchema>;
 export type JobDetail = z.infer<typeof JobDetailSchema>;
 export type JobListResponse = z.infer<typeof JobListResponseSchema>;
 export type CancelJobResponse = z.infer<typeof CancelJobResponseSchema>;
+export type DeleteJobResponse = z.infer<typeof DeleteJobResponseSchema>;
 export type PresetSummary = z.infer<typeof PresetSummarySchema>;
 export type PresetCatalogResponse = z.infer<typeof PresetCatalogResponseSchema>;
 export type PresetDetailResponse = z.infer<typeof PresetDetailResponseSchema>;
@@ -348,3 +368,5 @@ export type GeoPresetDetail = z.infer<typeof GeoPresetDetailSchema>;
 export type GeoPresetListResponse = z.infer<typeof GeoPresetListResponseSchema>;
 export type GeoRouteRequest = z.infer<typeof GeoRouteRequestSchema>;
 export type GeoRouteResponse = z.infer<typeof GeoRouteResponseSchema>;
+export type GeoSearchResult = z.infer<typeof GeoSearchResultSchema>;
+export type GeoSearchResponse = z.infer<typeof GeoSearchResponseSchema>;

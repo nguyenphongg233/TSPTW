@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Code2,
   Compass,
+  CreditCard,
   Database,
   HelpCircle,
   History,
@@ -13,6 +14,7 @@ import {
   MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
+  Shield,
   Sun,
   User,
 } from "lucide-react";
@@ -55,6 +57,12 @@ function getNavIcon(id: AppNavView) {
       return History;
     case "api":
       return Code2;
+    case "pricing":
+      return CreditCard;
+    case "account":
+      return User;
+    case "admin":
+      return Shield;
     default:
       return Compass;
   }
@@ -136,13 +144,13 @@ export function SideNav({
           <span className="font-medium text-[var(--text-primary)]">{authPlan.name}</span>
           {authPlan.id !== "pro" && authPlan.id !== "enterprise" ? (
             <Link
-              href={authenticated ? "/#upgrade" : "/register"}
+              href={authenticated ? "/#pricing" : "/register"}
               onClick={(e) => {
                 e.preventDefault();
                 if (!authenticated) {
                   onOpenAuthModal("register");
                 } else {
-                  onSelectNav("api");
+                  onSelectNav("pricing");
                 }
               }}
               className="font-medium text-[var(--accent-soft-text)] hover:underline"
@@ -192,20 +200,46 @@ export function SideNav({
             <div
               role="menu"
               aria-label="Account actions"
-              className="absolute bottom-full right-0 z-30 mb-2 w-48 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-xs shadow-[var(--shadow-float)]"
+              className="absolute bottom-full right-0 z-30 mb-2 w-52 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-xs shadow-[var(--shadow-float)]"
             >
               <button
                 type="button"
                 role="menuitem"
                 onClick={() => {
                   setMenuOpen(false);
-                  onSelectNav("api");
+                  onSelectNav("account");
                 }}
                 className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               >
                 <User strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                <span>Profile &amp; API Keys</span>
+                <span>Account &amp; Security</span>
               </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onSelectNav("pricing");
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                <CreditCard strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                <span>Plans &amp; Billing</span>
+              </button>
+              {authUser?.role === "admin" && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onSelectNav("admin");
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                >
+                  <Shield strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                  <span>Admin Dashboard</span>
+                </button>
+              )}
               <button
                 type="button"
                 role="menuitem"
@@ -427,7 +461,7 @@ export function SideNav({
           </button>
         </div>
 
-        <div className="mt-3 pb-1.5 text-[11px] font-medium uppercase tracking-[0.06em] leading-[1.4] text-[var(--text-secondary)]">
+        <div className="mt-3 pb-1.5 text-xs font-medium uppercase tracking-[0.06em] leading-[1.4] text-[var(--text-secondary)]">
           Platform
         </div>
 

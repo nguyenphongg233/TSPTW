@@ -2,6 +2,7 @@
 
 import React from "react";
 import { GeoRouteMap } from "./GeoRouteMap";
+import { GeoSearchBox } from "./GeoSearchBox";
 import { RouteCanvas, type EdgeOverlayData } from "./RouteCanvas";
 
 export interface MapCardProps {
@@ -42,6 +43,7 @@ export function MapCard({
           {bannerOverlay}
         </div>
       )}
+      {isGeoMode && <GeoSearchBox />}
       <div className="h-full w-full">
         {isGeoMode ? (
           <GeoRouteMap edgeOverlay={edgeOverlay} fitTrigger={fitTrigger} />

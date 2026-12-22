@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Sliders,
   Table2,
+  Trophy,
   Upload,
   X,
 } from "lucide-react";
@@ -27,9 +28,13 @@ import { SolverStatusBar } from "@/components/layout/SolverStatusBar";
 import { TabRow } from "@/components/layout/TabRow";
 import { TopBar } from "@/components/layout/TopBar";
 import { ExportDrawer } from "@/components/modals/ExportDrawer";
+import { MultiSolverRaceModal } from "@/components/modals/MultiSolverRaceModal";
 import { UnderlineTabs, type UnderlineTabItem } from "@/components/ui/UnderlineTabs";
+import { AccountSettingsView } from "@/components/views/AccountSettingsView";
+import { AdminDashboardView } from "@/components/views/AdminDashboardView";
 import { BenchmarksView } from "@/components/views/BenchmarksView";
 import { DeveloperApiView } from "@/components/views/DeveloperApiView";
+import { PricingView } from "@/components/views/PricingView";
 import { getObjectiveUnit } from "@/lib/chart-format";
 import { computeEdgeDiff } from "@/lib/edge-diff";
 import { deriveGanttStops } from "@/lib/gantt-schedule";
@@ -167,6 +172,7 @@ export function AppShell({
   const [fitTrigger, setFitTrigger] = useState(0);
   const [ganttFilterRequest, setGanttFilterRequest] = useState<GanttFilterRequest | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [raceModalOpen, setRaceModalOpen] = useState(false);
 
   const authLoaded = useAuthStore((s) => s.loaded);
   const authLoading = useAuthStore((s) => s.loading);
@@ -614,14 +620,19 @@ export function AppShell({
       { id: "benchmarks", label: term.benchmarksNav },
       { id: "history", label: term.historyNav },
       { id: "api", label: "Developer API" },
+      { id: "pricing", label: "Plans" },
+      ...(authUser?.role === "admin" ? [{ id: "admin" as const, label: "Admin" }] : []),
     ],
-    [term.benchmarksNav, term.historyNav],
+    [term.benchmarksNav, term.historyNav, authUser?.role],
   );
 
   const currentPageTitle = useMemo(() => {
     if (activeNav === "studio") return "Route Optimizer";
     if (activeNav === "benchmarks") return term.benchmarksNav;
     if (activeNav === "history") return term.historyNav;
+    if (activeNav === "pricing") return "Plans & Pricing";
+    if (activeNav === "account") return "Account & Security";
+    if (activeNav === "admin") return "Admin Dashboard";
     return "Developer API";
   }, [activeNav, term.benchmarksNav, term.historyNav]);
 
@@ -833,14 +844,34 @@ export function AppShell({
           heightClassName="h-full"
         />
 
-        <button
-          type="button"
-          onClick={() => setInspectorOpen(false)}
-          aria-label="Close inspector drawer"
-          className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] lg:hidden"
-        >
-          <X strokeWidth={1.5} className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="open-race-modal-btn"
+            disabled={!hasProblem || isSolving}
+            onClick={() => setRaceModalOpen(true)}
+            title={
+              !hasProblem
+                ? "Load a preset or add stops first"
+                : isSolving
+                  ? "Wait for current solve to finish"
+                  : "Compare multiple solvers side by side"
+            }
+            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Trophy strokeWidth={1.75} className="h-3.5 w-3.5 text-[var(--accent-soft-text)]" />
+            <span>Race</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setInspectorOpen(false)}
+            aria-label="Close inspector drawer"
+            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] lg:hidden"
+          >
+            <X strokeWidth={1.5} className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       <div
@@ -1135,6 +1166,24 @@ export function AppShell({
               <DeveloperApiView />
             </div>
           )}
+
+          {activeNav === "pricing" && (
+            <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-surface)]">
+              <PricingView />
+            </div>
+          )}
+
+          {activeNav === "account" && (
+            <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-surface)]">
+              <AccountSettingsView />
+            </div>
+          )}
+
+          {activeNav === "admin" && (
+            <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-surface)]">
+              <AdminDashboardView />
+            </div>
+          )}
         </main>
       </div>
 
@@ -1193,6 +1242,7 @@ export function AppShell({
       )}
 
       <ExportDrawer open={exportOpen} onClose={() => setExportOpen(false)} />
+      <MultiSolverRaceModal open={raceModalOpen} onClose={() => setRaceModalOpen(false)} />
       <AuthModal />
     </div>
   );

@@ -5,16 +5,27 @@ import {
   AlertTriangle,
   Check,
   Download,
+  ExternalLink,
   FileCode2,
   FileJson,
   FileSpreadsheet,
   FileText,
   Image as ImageIcon,
+  Lock,
+  MapPin,
+  Navigation,
+  Route,
   X,
 } from "lucide-react";
 import { deriveGanttStops } from "../../lib/gantt-schedule";
 import { formatObjective, getObjectiveUnit } from "../../lib/chart-format";
+import {
+  buildGeoJsonFeatureCollection,
+  buildGoogleMapsDirectionsUrl,
+  buildGpxXml,
+} from "../../lib/route-export";
 import { buildConfigApiPayload } from "../../lib/solver-params";
+import { useAuthStore } from "../../store/auth-store";
 import { selectActiveSnapshot, useWorkbenchStore } from "../../store/workbench-store";
 import { ExportReportModal } from "./ExportReportModal";
 
@@ -51,7 +62,12 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
   const instance = useWorkbenchStore((s) => s.instance);
   const config = useWorkbenchStore((s) => s.config);
   const centerView = useWorkbenchStore((s) => s.centerView);
+  const setActiveNav = useWorkbenchStore((s) => s.setActiveNav);
+  const geoRouteGeometry = useWorkbenchStore((s) => s.geoRouteGeometry);
   const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
+  const plan = useAuthStore((s) => s.plan);
+  const authenticated = useAuthStore((s) => s.authenticated);
+  const openAuthModal = useAuthStore((s) => s.openAuthModal);
 
   const [confirmInfeasibleOut, setConfirmInfeasibleOut] = useState(false);
   const [pngNotice, setPngNotice] = useState<string | null>(null);
@@ -103,6 +119,15 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
     if (!open || !activeSnapshot || !instance) return [];
     return deriveGanttStops(activeSnapshot, instance.customers);
   }, [open, activeSnapshot, instance]);
+
+  const isGeoInstance = instance?.coordinateSource === "geo";
+
+  const googleMapsDirections = useMemo(() => {
+    if (!open || !isGeoInstance || !activeSnapshot || !instance) {
+      return { url: null, truncatedCount: 0 };
+    }
+    return buildGoogleMapsDirectionsUrl({ instance, snapshot: activeSnapshot });
+  }, [open, isGeoInstance, activeSnapshot, instance]);
 
   if (!open) return null;
 
@@ -201,6 +226,36 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
     } catch {
       setPngNotice("Unable to export canvas image due to browser canvas restrictions.");
     }
+  };
+
+  const handleDownloadGeoJson = () => {
+    if (!activeSnapshot || !instance) return;
+    const filename = `${baseName}.geojson`;
+    const collection = buildGeoJsonFeatureCollection({
+      instance,
+      snapshot: activeSnapshot,
+      stops: ganttStops,
+      geoRouteGeometry,
+    });
+    triggerBlobDownload(
+      filename,
+      JSON.stringify(collection, null, 2),
+      "application/geo+json;charset=utf-8",
+    );
+    setLastExported(filename);
+  };
+
+  const handleDownloadGpx = () => {
+    if (!activeSnapshot || !instance) return;
+    const filename = `${baseName}.gpx`;
+    const xml = buildGpxXml({
+      instance,
+      snapshot: activeSnapshot,
+      stops: ganttStops,
+      geoRouteGeometry,
+    });
+    triggerBlobDownload(filename, xml, "application/gpx+xml;charset=utf-8");
+    setLastExported(filename);
   };
 
   const outlineButtonClass =
@@ -439,38 +494,183 @@ export function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => 
             </div>
 
             {/* 5. PDF solution report */}
-            <div className="flex items-start justify-between gap-3 p-3.5">
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <FileText className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-                  <h3 className="text-xs font-semibold text-[var(--text-primary)]">
-                    PDF solution report
-                  </h3>
+            <div className="space-y-2.5 p-3.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <FileText className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                    <h3 className="text-xs font-semibold text-[var(--text-primary)]">
+                      PDF solution report
+                    </h3>
+                    {!plan.allowPdfExport && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--warning-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--warning-soft-text)]">
+                        <Lock className="h-3 w-3" />
+                        <span>Locked</span>
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Print-ready A4 report with route map, convergence, bottlenecks, and audit.
+                  </p>
+                  <p className="font-mono-tabular truncate text-xs text-[var(--text-muted)]">
+                    TSPTW-Report-{sanitizeFilenameSegment(instance?.label ?? "tsptw")}.pdf
+                  </p>
                 </div>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Print-ready A4 report with route map, convergence, bottlenecks, and audit.
-                </p>
-                <p className="font-mono-tabular truncate text-xs text-[var(--text-muted)]">
-                  TSPTW-Report-{sanitizeFilenameSegment(instance?.label ?? "tsptw")}.pdf
-                </p>
+                {plan.allowPdfExport ? (
+                  <button
+                    type="button"
+                    data-testid="open-pdf-report-btn"
+                    disabled={!hasSnapshot}
+                    title={
+                      hasSnapshot
+                        ? "Preview and print PDF solution report"
+                        : "Run the solver first to generate a PDF solution report"
+                    }
+                    onClick={() => setReportModalOpen(true)}
+                    className={outlineButtonClass}
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>PDF</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="pdf-plan-gate-btn"
+                    onClick={() => {
+                      onClose();
+                      if (!authenticated) {
+                        openAuthModal("login");
+                      } else {
+                        setActiveNav("pricing");
+                      }
+                    }}
+                    className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[var(--border-accent)] bg-[var(--accent-soft-bg)] px-3 py-1.5 text-xs font-medium text-[var(--accent-soft-text)] transition-colors hover:opacity-90"
+                  >
+                    <Lock className="h-3.5 w-3.5" />
+                    <span>{authenticated ? "Upgrade plan" : "Sign in to export"}</span>
+                  </button>
+                )}
               </div>
-              <button
-                type="button"
-                data-testid="open-pdf-report-btn"
-                disabled={!hasSnapshot}
-                title={
-                  hasSnapshot
-                    ? "Preview and print PDF solution report"
-                    : "Run the solver first to generate a PDF solution report"
-                }
-                onClick={() => setReportModalOpen(true)}
-                className={outlineButtonClass}
-              >
-                <FileText className="h-3.5 w-3.5" />
-                <span>PDF</span>
-              </button>
+              {!plan.allowPdfExport && (
+                <p className="rounded-md bg-[var(--warning-soft-bg)] px-2.5 py-1.5 text-xs text-[var(--warning-soft-text)]">
+                  {authenticated
+                    ? `PDF report export is not included in your current ${plan.name} plan.`
+                    : "Sign in to unlock PDF solution report exports on eligible plans."}
+                </p>
+              )}
             </div>
           </div>
+
+          {/* Driver Navigation Exports (Geo mode only) */}
+          {isGeoInstance && (
+            <section className="space-y-2" aria-label="Driver Navigation Exports">
+              <div className="flex items-center gap-1.5 px-0.5">
+                <Navigation className="h-3.5 w-3.5 text-[var(--accent-solid)]" />
+                <h3 className="text-xs font-semibold text-[var(--text-primary)]">
+                  Driver Navigation Exports
+                </h3>
+              </div>
+              <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+                <div className="flex items-start justify-between gap-3 p-3.5">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <MapPin className="h-4 w-4 shrink-0 text-[var(--accent-solid)]" />
+                      <h4 className="text-xs font-semibold text-[var(--text-primary)]">
+                        GeoJSON Route
+                      </h4>
+                    </div>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      Route LineString plus depot and stop features with time windows.
+                    </p>
+                    <p className="font-mono-tabular truncate text-xs text-[var(--text-secondary)]">
+                      {baseName}.geojson
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="export-geojson-btn"
+                    disabled={!hasSnapshot}
+                    onClick={handleDownloadGeoJson}
+                    className={outlineButtonClass}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>GeoJSON</span>
+                  </button>
+                </div>
+
+                <div className="flex items-start justify-between gap-3 p-3.5">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <Route className="h-4 w-4 shrink-0 text-[var(--status-feasible)]" />
+                      <h4 className="text-xs font-semibold text-[var(--text-primary)]">
+                        GPX GPS Track
+                      </h4>
+                    </div>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      Standard GPX 1.1 waypoints and track for mobile GPS apps.
+                    </p>
+                    <p className="font-mono-tabular truncate text-xs text-[var(--text-secondary)]">
+                      {baseName}.gpx
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="export-gpx-btn"
+                    disabled={!hasSnapshot}
+                    onClick={handleDownloadGpx}
+                    className={outlineButtonClass}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>GPX</span>
+                  </button>
+                </div>
+
+                <div className="space-y-2 p-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <ExternalLink className="h-4 w-4 shrink-0 text-[var(--info-soft-text)]" />
+                        <h4 className="text-xs font-semibold text-[var(--text-primary)]">
+                          Google Maps Directions
+                        </h4>
+                      </div>
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        Open turn-by-turn driving directions in a new browser tab.
+                      </p>
+                    </div>
+                    {googleMapsDirections.url ? (
+                      <a
+                        href={googleMapsDirections.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="export-google-maps-link"
+                        className={outlineButtonClass}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Open</span>
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        className={outlineButtonClass}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Open</span>
+                      </button>
+                    )}
+                  </div>
+                  {googleMapsDirections.truncatedCount > 0 && (
+                    <p className="rounded-md bg-[var(--status-tight-bg)] px-2.5 py-1.5 text-xs text-[var(--status-tight)]">
+                      Google Maps supports up to 9 intermediate waypoints. Showing the first 9 stops (
+                      {googleMapsDirections.truncatedCount} omitted). Export GeoJSON or GPX for the
+                      full route.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
         </div>
 
         <footer className="flex shrink-0 flex-col gap-2 border-t border-[var(--border-subtle)] px-5 py-3">

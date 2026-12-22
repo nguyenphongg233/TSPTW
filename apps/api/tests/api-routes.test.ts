@@ -330,7 +330,10 @@ describe("Fastify v5 REST & SSE API routes", () => {
       const sseJobId = firstOk.json().jobId as string;
       const guardedUrl = await guarded.app.listen({ port: 0, host: "127.0.0.1" });
       const sseAllowed = await fetch(`${guardedUrl}/api/v1/jobs/${sseJobId}/stream`, {
-        headers: { origin: "https://tsptw-git-main.vercel.app" },
+        headers: {
+          origin: "https://tsptw-git-main.vercel.app",
+          "x-forwarded-for": "198.51.100.10",
+        },
       });
       expect(sseAllowed.headers.get("access-control-allow-origin")).toBe(
         "https://tsptw-git-main.vercel.app",
@@ -339,7 +342,10 @@ describe("Fastify v5 REST & SSE API routes", () => {
       await sseAllowed.text();
 
       const sseBlocked = await fetch(`${guardedUrl}/api/v1/jobs/${sseJobId}/stream`, {
-        headers: { origin: "https://attacker.example.com" },
+        headers: {
+          origin: "https://attacker.example.com",
+          "x-forwarded-for": "198.51.100.10",
+        },
       });
       expect(sseBlocked.headers.get("access-control-allow-origin")).toBeNull();
       expect(sseBlocked.headers.get("access-control-allow-credentials")).toBeNull();

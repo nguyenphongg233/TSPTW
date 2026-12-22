@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { AlertCircle, Compass, Eye, EyeOff, Loader2, Lock, Mail, User, X } from "lucide-react";
 import { getGoogleOAuthUrl } from "@/lib/api-client";
 import { useAuthStore, type AuthModalMode } from "@/store/auth-store";
@@ -234,12 +235,22 @@ export function AuthCard({
         </div>
 
         <div>
-          <label
-            htmlFor="auth-password"
-            className="mb-1 block text-xs font-medium text-[var(--text-primary)]"
-          >
-            Password
-          </label>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <label
+              htmlFor="auth-password"
+              className="block text-xs font-medium text-[var(--text-primary)]"
+            >
+              Password
+            </label>
+            {mode === "login" && (
+              <Link
+                href="/forgot-password"
+                className="text-xs font-medium text-[var(--accent-soft-text)] hover:underline"
+              >
+                Forgot password?
+              </Link>
+            )}
+          </div>
           <div className="relative">
             <Lock className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
             <input

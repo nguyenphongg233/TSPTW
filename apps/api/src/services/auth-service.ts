@@ -1,17 +1,34 @@
 import crypto from "node:crypto";
 import type { FastifyRequest } from "fastify";
 import type {
+  AdminAuditLogsResponse,
+  AdminStatsResponse,
+  AdminUpdateUserRequest,
+  AdminUsersListResponse,
+  ApiKeyItem,
   AuthMeResponse,
   AuthUser,
+  BillingOrderItem,
+  BillingWebhookPayload,
   ChangePasswordRequest,
+  CreateApiKeyRequest,
+  CreateApiKeyResponse,
+  CreateCheckoutResponse,
+  ListBillingOrdersResponse,
   LoginRequest,
+  OkMessageResponse,
+  PlanId,
   PlanInfo,
   RegisterRequest,
+  SessionItem,
+  SubscriptionMeResponse,
   UsageSummary,
+  UserStatus,
 } from "@tsptw/shared";
 import type { ApiConfig } from "../config.js";
 import type { ApiKeyRecord, AuthRepository, UserRecord } from "../db/auth-repository.js";
 import { ValidationError } from "./inp-validator.js";
+import type { Mailer } from "./mailer.js";
 
 export const SESSION_COOKIE_NAME = "tsptw_sid";
 export const OAUTH_STATE_COOKIE_NAME = "tsptw_oauth_state";
@@ -102,6 +119,10 @@ const DEFAULT_GOOGLE_FETCHER: GoogleOAuthFetcher = {
 
 export function sha256Hex(raw: string): string {
   return crypto.createHash("sha256").update(raw, "utf8").digest("hex");
+}
+
+export function hashIp(ip: string): string {
+  return sha256Hex(ip || "127.0.0.1");
 }
 
 const SCRYPT_N = 16384;
@@ -222,10 +243,30 @@ export function sanitizeNextPath(raw: string | undefined | null): string {
   return trimmed;
 }
 
-function toPublicUser(record: UserRecord): AuthUser {
+export function toPublicUser(record: UserRecord): AuthUser {
   const { passwordHash: _ignored, ...rest } = record;
-  return rest;
+  return {
+    ...rest,
+    emailVerifiedAt: rest.emailVerifiedAt ?? null,
+  };
 }
+
+function toApiKeyItem(record: ApiKeyRecord): ApiKeyItem {
+  return {
+    id: record.id,
+    name: record.name,
+    keyPrefix: record.keyPrefix,
+    scopes: record.scopes,
+    lastUsedAt: record.lastUsedAt,
+    expiresAt: record.expiresAt,
+    revokedAt: record.revokedAt,
+    createdAt: record.createdAt,
+  };
+}
+
+const PLAN_DISPLAY_ORDER: readonly PlanId[] = ["free", "starter", "pro", "enterprise"];
+const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
+const EMAIL_VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
 
 function currentYearMonth(date = new Date()): string {
   return date.toISOString().slice(0, 7);
@@ -307,13 +348,24 @@ function isLegacyAdminHeaderValid(req: FastifyRequest, adminApiKey: string | nul
 
 export class AuthService {
   private readonly googleFetcher: GoogleOAuthFetcher;
+  private readonly mailer?: Mailer;
 
   constructor(
     private readonly authRepo: AuthRepository,
     private readonly config: ApiConfig,
-    options: { googleFetcher?: GoogleOAuthFetcher } = {},
+    options: { googleFetcher?: GoogleOAuthFetcher; mailer?: Mailer } = {},
   ) {
     this.googleFetcher = options.googleFetcher ?? DEFAULT_GOOGLE_FETCHER;
+    this.mailer = options.mailer;
+  }
+
+  private dispatchMail(msg: { to: string; subject: string; text: string; html?: string }): void {
+    if (!this.mailer) return;
+    try {
+      void this.mailer.sendMail(msg).catch(() => {});
+    } catch {
+      // Mailer failures must not block auth flows.
+    }
   }
 
   isGoogleOAuthEnabled(): boolean {
@@ -627,7 +679,7 @@ export class AuthService {
       };
     } else {
       const dayKey = currentDayKey();
-      const ipHash = sha256Hex(ip || "127.0.0.1");
+      const ipHash = hashIp(ip);
       const dailyCount = this.authRepo.getGuestDailyUsage(ipHash, dayKey);
       usage = {
         period: dayKey,
@@ -859,6 +911,462 @@ export class AuthService {
     return {
       sessionToken,
       nextPath: sanitizeNextPath(payload.next),
+    };
+  }
+
+  listApiKeys(userId: string): ApiKeyItem[] {
+    return this.authRepo.listApiKeysByUser(userId).map(toApiKeyItem);
+  }
+
+  createApiKey(user: AuthUser, input: CreateApiKeyRequest, ip: string | null): CreateApiKeyResponse {
+    const plan = this.authRepo.getPlanById(user.planId);
+    const activeCount = this.authRepo.countActiveApiKeysByUser(user.id);
+    if (plan.maxApiKeys === 0 || activeCount >= plan.maxApiKeys) {
+      throw new ValidationError(
+        403,
+        "API_KEY_LIMIT_EXCEEDED",
+        `Your ${plan.name} plan allows at most ${plan.maxApiKeys} active API keys`,
+      );
+    }
+
+    const rawKey = `sk_live_${crypto.randomBytes(24).toString("hex")}`;
+    const keyPrefix = rawKey.slice(0, 14);
+    const keyHash = sha256Hex(rawKey);
+    const expiresAt =
+      input.expiresInDays !== undefined && input.expiresInDays !== null
+        ? new Date(Date.now() + input.expiresInDays * 24 * 60 * 60 * 1000).toISOString()
+        : null;
+    const scopes =
+      input.scopes && input.scopes.length > 0 ? input.scopes : ["solve:write", "jobs:read"];
+
+    const record = this.authRepo.createApiKey({
+      id: crypto.randomUUID(),
+      userId: user.id,
+      name: input.name,
+      keyPrefix,
+      keyHash,
+      scopes,
+      expiresAt,
+    });
+    this.authRepo.appendAuditLog({
+      actorUserId: user.id,
+      action: "api_key.create",
+      targetType: "api_key",
+      targetId: record.id,
+      meta: { name: record.name, keyPrefix: record.keyPrefix, scopes: record.scopes },
+      ip,
+    });
+    return { apiKey: toApiKeyItem(record), rawKey };
+  }
+
+  revokeApiKey(user: AuthUser, keyId: string, ip: string | null): void {
+    const revoked = this.authRepo.revokeApiKey(keyId, user.id);
+    if (!revoked) {
+      throw new ValidationError(404, "API_KEY_NOT_FOUND", "API key not found or already revoked");
+    }
+    this.authRepo.appendAuditLog({
+      actorUserId: user.id,
+      action: "api_key.revoke",
+      targetType: "api_key",
+      targetId: keyId,
+      ip,
+    });
+  }
+
+  rotateApiKey(user: AuthUser, keyId: string, ip: string | null): CreateApiKeyResponse {
+    const existing = this.authRepo.findApiKeyByIdAndUser(keyId, user.id);
+    if (!existing || existing.revokedAt !== null) {
+      throw new ValidationError(404, "API_KEY_NOT_FOUND", "API key not found or already revoked");
+    }
+
+    const isExpired = existing.expiresAt !== null && Date.parse(existing.expiresAt) <= Date.now();
+    const plan = this.authRepo.getPlanById(user.planId);
+    const activeAfterRevoke = this.authRepo.countActiveApiKeysByUser(user.id) - (isExpired ? 0 : 1);
+    if (plan.maxApiKeys === 0 || activeAfterRevoke >= plan.maxApiKeys) {
+      throw new ValidationError(
+        403,
+        "API_KEY_LIMIT_EXCEEDED",
+        `Your ${plan.name} plan allows at most ${plan.maxApiKeys} active API keys`,
+      );
+    }
+
+    this.authRepo.revokeApiKey(keyId, user.id);
+
+    const rawKey = `sk_live_${crypto.randomBytes(24).toString("hex")}`;
+    const keyPrefix = rawKey.slice(0, 14);
+    const keyHash = sha256Hex(rawKey);
+    const record = this.authRepo.createApiKey({
+      id: crypto.randomUUID(),
+      userId: user.id,
+      name: existing.name,
+      keyPrefix,
+      keyHash,
+      scopes: existing.scopes,
+      expiresAt: isExpired ? null : existing.expiresAt,
+    });
+    this.authRepo.appendAuditLog({
+      actorUserId: user.id,
+      action: "api_key.rotate",
+      targetType: "api_key",
+      targetId: record.id,
+      meta: { previousKeyId: keyId, name: record.name, keyPrefix: record.keyPrefix },
+      ip,
+    });
+    return { apiKey: toApiKeyItem(record), rawKey };
+  }
+
+  listSessions(userId: string, currentSessionTokenHash: string | null): SessionItem[] {
+    return this.authRepo.listActiveSessionsByUser(userId).map((session) => ({
+      id: session.tokenHash.slice(0, 16),
+      ipAddress: session.ip,
+      userAgent: session.userAgent,
+      createdAt: session.createdAt,
+      lastSeenAt: session.lastSeenAt,
+      expiresAt: session.expiresAt,
+      isCurrent: Boolean(currentSessionTokenHash && session.tokenHash === currentSessionTokenHash),
+    }));
+  }
+
+  revokeSession(userId: string, sessionIdPrefix: string, ip: string | null): void {
+    const revoked = this.authRepo.deleteSessionByPrefix(userId, sessionIdPrefix);
+    if (!revoked) {
+      throw new ValidationError(404, "SESSION_NOT_FOUND", "Session was not found");
+    }
+    this.authRepo.appendAuditLog({
+      actorUserId: userId,
+      action: "session.revoke",
+      targetType: "session",
+      targetId: sessionIdPrefix,
+      ip,
+    });
+  }
+
+  listPlans(): PlanInfo[] {
+    const plans = this.authRepo.listPlans().filter((p) => p.id !== "guest");
+    return plans.sort((a, b) => {
+      const idxA = PLAN_DISPLAY_ORDER.indexOf(a.id);
+      const idxB = PLAN_DISPLAY_ORDER.indexOf(b.id);
+      return (idxA === -1 ? 999 : idxA) - (idxB === -1 ? 999 : idxB);
+    });
+  }
+
+  getSubscriptionMe(user: AuthUser): SubscriptionMeResponse {
+    return {
+      plan: this.authRepo.getPlanById(user.planId),
+      subscription: this.authRepo.getActiveSubscriptionByUser(user.id),
+    };
+  }
+
+  changePlan(
+    user: AuthUser,
+    planId: "free" | "starter" | "pro" | "enterprise",
+    ip: string | null,
+  ): SubscriptionMeResponse {
+    if (!this.config.allowSelfServePlanSwitch && planId !== "free" && user.role !== "admin") {
+      throw new ValidationError(
+        403,
+        "USE_CHECKOUT_FLOW",
+        "Direct self-serve switching to paid plans is disabled. Please use checkout.",
+      );
+    }
+    const subscription = this.authRepo.upsertSubscriptionAndPlan(user.id, planId, "self_serve");
+    this.authRepo.appendAuditLog({
+      actorUserId: user.id,
+      action: "subscription.change",
+      targetType: "user",
+      targetId: user.id,
+      meta: { previousPlanId: user.planId, nextPlanId: planId },
+      ip,
+    });
+    return {
+      plan: this.authRepo.getPlanById(planId),
+      subscription,
+    };
+  }
+
+  createCheckoutOrder(
+    user: AuthUser,
+    planId: "starter" | "pro" | "enterprise",
+    ip: string | null,
+  ): CreateCheckoutResponse {
+    const plan = this.authRepo.getPlanById(planId);
+    const paymentCode = `TSPTW${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+    const hasVietQr = Boolean(
+      this.config.vietqrBankId && this.config.vietqrAccountNo && plan.priceVndMonth > 0,
+    );
+    const provider = hasVietQr ? "vietqr" : "sandbox";
+    const qrUrl = hasVietQr
+      ? `https://img.vietqr.io/image/${encodeURIComponent(this.config.vietqrBankId!)}-${encodeURIComponent(this.config.vietqrAccountNo!)}-compact2.png?amount=${plan.priceVndMonth}&addInfo=${encodeURIComponent(paymentCode)}${
+          this.config.vietqrAccountName
+            ? `&accountName=${encodeURIComponent(this.config.vietqrAccountName)}`
+            : ""
+        }`
+      : null;
+
+    const order = this.authRepo.createBillingOrder({
+      id: crypto.randomUUID(),
+      userId: user.id,
+      planId,
+      amountVnd: plan.priceVndMonth,
+      currency: "VND",
+      provider,
+      paymentCode,
+      qrUrl,
+    });
+
+    this.authRepo.appendAuditLog({
+      actorUserId: user.id,
+      action: "billing.checkout_created",
+      targetType: "billing_order",
+      targetId: order.id,
+      meta: { planId, amountVnd: plan.priceVndMonth, provider, paymentCode },
+      ip,
+    });
+
+    return { order, sandboxMode: provider === "sandbox" };
+  }
+
+  listBillingOrders(userId: string): ListBillingOrdersResponse {
+    return { items: this.authRepo.listBillingOrdersByUser(userId) };
+  }
+
+  confirmBillingWebhook(
+    payload: BillingWebhookPayload,
+    providedSecret: string | undefined,
+    ip: string | null,
+  ): { ok: boolean; order: BillingOrderItem; alreadyPaid: boolean } {
+    if (this.config.billingWebhookSecret) {
+      if (
+        !providedSecret ||
+        !timingSafeStringEqual(this.config.billingWebhookSecret, providedSecret)
+      ) {
+        throw new ValidationError(
+          401,
+          "INVALID_WEBHOOK_SECRET",
+          "Invalid billing webhook secret",
+        );
+      }
+    } else if (!this.config.devReturnAuthTokens) {
+      throw new ValidationError(
+        403,
+        "WEBHOOK_NOT_CONFIGURED",
+        "Billing webhook secret is not configured",
+      );
+    }
+
+    const result = this.authRepo.markBillingOrderPaidAndActivatePlan(
+      payload.paymentCode,
+      payload.providerRef ?? null,
+    );
+    if (!result) {
+      throw new ValidationError(404, "ORDER_NOT_FOUND", "Billing order not found");
+    }
+
+    if (!result.alreadyPaid) {
+      this.authRepo.appendAuditLog({
+        actorUserId: result.order.userId,
+        action: "billing.payment_confirmed",
+        targetType: "billing_order",
+        targetId: result.order.id,
+        meta: {
+          planId: result.order.planId,
+          paymentCode: result.order.paymentCode,
+          providerRef: payload.providerRef ?? null,
+        },
+        ip,
+      });
+    }
+
+    return { ok: true, order: result.order, alreadyPaid: result.alreadyPaid };
+  }
+
+  listUsersAdmin(query: {
+    limit: number;
+    offset: number;
+    search?: string;
+    planId?: PlanId;
+    status?: UserStatus;
+  }): AdminUsersListResponse {
+    return this.authRepo.listUsersAdmin({
+      ...query,
+      yearMonth: currentYearMonth(),
+    });
+  }
+
+  updateUserAdmin(
+    actorUser: AuthUser,
+    targetUserId: string,
+    patch: AdminUpdateUserRequest,
+    ip: string | null,
+  ): AuthUser {
+    if (
+      actorUser.id === targetUserId &&
+      (patch.status === "suspended" || (patch.role !== undefined && patch.role !== "admin"))
+    ) {
+      throw new ValidationError(
+        400,
+        "CANNOT_MODIFY_SELF",
+        "You cannot suspend yourself or remove your own admin role",
+      );
+    }
+
+    const updated = this.authRepo.updateUserAdmin(targetUserId, patch);
+    if (!updated) {
+      throw new ValidationError(404, "USER_NOT_FOUND", "User was not found");
+    }
+
+    this.authRepo.appendAuditLog({
+      actorUserId: actorUser.id,
+      action: "admin.user_update",
+      targetType: "user",
+      targetId: targetUserId,
+      meta: patch,
+      ip,
+    });
+    return toPublicUser(updated);
+  }
+
+  listAuditLogsAdmin(query: {
+    limit: number;
+    offset: number;
+    action?: string;
+  }): AdminAuditLogsResponse {
+    return this.authRepo.listAuditLogsAdmin(query);
+  }
+
+  getAdminStats(): AdminStatsResponse {
+    return this.authRepo.getAdminStats(currentYearMonth());
+  }
+
+  requestPasswordReset(email: string, ip: string | null): OkMessageResponse {
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = this.authRepo.findUserByEmail(normalizedEmail);
+    let devToken: string | undefined;
+
+    if (user && user.status === "active") {
+      const rawToken = crypto.randomBytes(32).toString("hex");
+      const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS).toISOString();
+      this.authRepo.createAuthToken({
+        tokenHash: sha256Hex(rawToken),
+        userId: user.id,
+        purpose: "password_reset",
+        expiresAt,
+      });
+      this.authRepo.appendAuditLog({
+        actorUserId: user.id,
+        action: "auth.password_reset_request",
+        targetType: "user",
+        targetId: user.id,
+        ip,
+      });
+      const resetBaseUrl = this.config.webBaseUrl || "http://localhost:3000";
+      const resetUrl = `${resetBaseUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
+      this.dispatchMail({
+        to: user.email,
+        subject: "Reset your TSPTW Studio password",
+        text: `Use the following link to reset your password (valid for 30 minutes):\n${resetUrl}`,
+        html: `<p>Use the following link to reset your password (valid for 30 minutes):</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
+      });
+      devToken = rawToken;
+    }
+
+    return {
+      ok: true,
+      message: "If an account exists for that email, a password reset link has been generated.",
+      ...(this.config.devReturnAuthTokens && devToken ? { devToken } : {}),
+    };
+  }
+
+  async resetPassword(
+    token: string,
+    newPassword: string,
+    ip: string | null,
+  ): Promise<OkMessageResponse> {
+    const consumed = this.authRepo.consumeAuthToken(sha256Hex(token), "password_reset");
+    if (!consumed) {
+      throw new ValidationError(
+        400,
+        "INVALID_OR_EXPIRED_TOKEN",
+        "Reset token is invalid or has expired.",
+      );
+    }
+
+    const nextHash = await hashPassword(newPassword);
+    this.authRepo.updateUserPassword(consumed.userId, nextHash);
+    this.authRepo.revokeOtherSessions(consumed.userId, null);
+    this.authRepo.appendAuditLog({
+      actorUserId: consumed.userId,
+      action: "auth.password_reset_complete",
+      targetType: "user",
+      targetId: consumed.userId,
+      ip,
+    });
+    return {
+      ok: true,
+      message: "Password has been reset successfully.",
+    };
+  }
+
+  requestEmailVerification(user: AuthUser, ip: string | null): OkMessageResponse {
+    const fresh = this.authRepo.findUserById(user.id);
+    if (fresh?.emailVerifiedAt || user.emailVerifiedAt) {
+      return {
+        ok: true,
+        message: "Email is already verified.",
+      };
+    }
+
+    const rawToken = crypto.randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + EMAIL_VERIFY_TTL_MS).toISOString();
+    this.authRepo.createAuthToken({
+      tokenHash: sha256Hex(rawToken),
+      userId: user.id,
+      purpose: "email_verify",
+      expiresAt,
+    });
+    this.authRepo.appendAuditLog({
+      actorUserId: user.id,
+      action: "auth.email_verify_request",
+      targetType: "user",
+      targetId: user.id,
+      ip,
+    });
+    const verifyBaseUrl = this.config.webBaseUrl || "http://localhost:3000";
+    const verifyUrl = `${verifyBaseUrl}/verify-email?token=${encodeURIComponent(rawToken)}`;
+    this.dispatchMail({
+      to: fresh?.email ?? user.email,
+      subject: "Verify your TSPTW Studio email",
+      text: `Confirm your email address using this link (valid for 24 hours):\n${verifyUrl}`,
+      html: `<p>Confirm your email address using this link (valid for 24 hours):</p><p><a href="${verifyUrl}">${verifyUrl}</a></p>`,
+    });
+    return {
+      ok: true,
+      message: "A verification token has been generated.",
+      ...(this.config.devReturnAuthTokens ? { devToken: rawToken } : {}),
+    };
+  }
+
+  confirmEmailVerification(token: string, ip: string | null): OkMessageResponse {
+    const consumed = this.authRepo.consumeAuthToken(sha256Hex(token), "email_verify");
+    if (!consumed) {
+      throw new ValidationError(
+        400,
+        "INVALID_OR_EXPIRED_TOKEN",
+        "Verification token is invalid or has expired.",
+      );
+    }
+
+    this.authRepo.markEmailVerified(consumed.userId);
+    this.authRepo.appendAuditLog({
+      actorUserId: consumed.userId,
+      action: "auth.email_verified",
+      targetType: "user",
+      targetId: consumed.userId,
+      ip,
+    });
+    return {
+      ok: true,
+      message: "Email verified successfully.",
     };
   }
 }

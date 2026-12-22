@@ -44,6 +44,16 @@ export interface ApiConfig {
   adminSeedEmail: string | null;
   adminSeedPassword: string | null;
   authRateLimitMax: number;
+  devReturnAuthTokens: boolean;
+  resendApiKey: string | null;
+  mailFrom: string;
+  billingWebhookSecret: string | null;
+  vietqrBankId: string | null;
+  vietqrAccountNo: string | null;
+  vietqrAccountName: string | null;
+  allowSelfServePlanSwitch: boolean;
+  nominatimBaseUrl: string;
+  nominatimTimeoutMs: number;
 }
 
 function parseIntEnv(key: string, fallback: number): number {
@@ -86,6 +96,12 @@ export function loadApiConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
   const rawCookieSecret = process.env.COOKIE_SECRET?.trim();
   const defaultWebBaseUrl = process.env.NODE_ENV === "production" ? "" : "http://localhost:3000";
   const rawWebBaseUrl = (process.env.WEB_BASE_URL ?? defaultWebBaseUrl).trim().replace(/\/+$/, "");
+  const rawResendApiKey = process.env.RESEND_API_KEY?.trim();
+  const rawMailFrom = process.env.MAIL_FROM?.trim();
+  const rawBillingWebhookSecret = process.env.BILLING_WEBHOOK_SECRET?.trim();
+  const rawVietqrBankId = process.env.VIETQR_BANK_ID?.trim();
+  const rawVietqrAccountNo = process.env.VIETQR_ACCOUNT_NO?.trim();
+  const rawVietqrAccountName = process.env.VIETQR_ACCOUNT_NAME?.trim();
 
   return {
     port: parseIntEnv("PORT", 4000),
@@ -132,6 +148,29 @@ export function loadApiConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
     adminSeedPassword:
       rawAdminSeedPassword && rawAdminSeedPassword.length > 0 ? rawAdminSeedPassword : null,
     authRateLimitMax: parseIntEnv("AUTH_RATE_LIMIT_MAX", 10),
+    devReturnAuthTokens: parseBoolEnv(
+      "DEV_RETURN_AUTH_TOKENS",
+      process.env.NODE_ENV !== "production",
+    ),
+    resendApiKey: rawResendApiKey && rawResendApiKey.length > 0 ? rawResendApiKey : null,
+    mailFrom:
+      rawMailFrom && rawMailFrom.length > 0
+        ? rawMailFrom
+        : "TSPTW Studio <no-reply@tsptw.studio>",
+    billingWebhookSecret:
+      rawBillingWebhookSecret && rawBillingWebhookSecret.length > 0
+        ? rawBillingWebhookSecret
+        : null,
+    vietqrBankId: rawVietqrBankId && rawVietqrBankId.length > 0 ? rawVietqrBankId : null,
+    vietqrAccountNo:
+      rawVietqrAccountNo && rawVietqrAccountNo.length > 0 ? rawVietqrAccountNo : null,
+    vietqrAccountName:
+      rawVietqrAccountName && rawVietqrAccountName.length > 0 ? rawVietqrAccountName : null,
+    allowSelfServePlanSwitch: parseBoolEnv("ALLOW_SELF_SERVE_PLAN_SWITCH", true),
+    nominatimBaseUrl: (
+      process.env.NOMINATIM_BASE_URL ?? "https://nominatim.openstreetmap.org"
+    ).replace(/\/+$/, ""),
+    nominatimTimeoutMs: parseIntEnv("NOMINATIM_TIMEOUT_MS", 6000),
     ...overrides,
   };
 }

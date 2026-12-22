@@ -1,23 +1,33 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
+  AlertCircle,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
   Download,
   ExternalLink,
-  Eye,
-  EyeOff,
   KeyRound,
+  Loader2,
+  Lock,
+  Plus,
   RefreshCw,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
-import type { SolveRequest, SolverConfig, StructuredNode } from "@tsptw/shared";
+import type { ApiKeyItem, SolveRequest, SolverConfig, StructuredNode } from "@tsptw/shared";
 import { PageHeader, PageShell, ToggleSwitch } from "@/components/ui/primitives";
-import { getDisplayApiBaseUrl } from "../../lib/api-client";
+import {
+  createApiKey,
+  getDisplayApiBaseUrl,
+  listApiKeys,
+  revokeApiKey,
+  rotateApiKey,
+} from "../../lib/api-client";
 import { buildConfigApiPayload } from "../../lib/solver-params";
+import { useAuthStore } from "../../store/auth-store";
 import {
   useWorkbenchStore,
   type LoadedInstance,
@@ -187,13 +197,15 @@ function triggerBlobDownload(filename: string, content: BlobPart, mimeType: stri
   URL.revokeObjectURL(url);
 }
 
-function generateMockKeySuffix(): string {
-  const chars = "0123456789abcdef";
-  let out = "";
-  for (let i = 0; i < 4; i++) {
-    out += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return out;
+function formatShortDate(iso: string | null): string {
+  if (!iso) return "Never";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+  });
 }
 
 const CODE_TOKEN_RE =
@@ -307,6 +319,11 @@ export function DeveloperApiView() {
   const config = useWorkbenchStore((s) => s.config);
   const activeJobId = useWorkbenchStore((s) => s.activeJobId);
   const setToast = useWorkbenchStore((s) => s.setToast);
+  const setActiveNav = useWorkbenchStore((s) => s.setActiveNav);
+
+  const authenticated = useAuthStore((s) => s.authenticated);
+  const plan = useAuthStore((s) => s.plan);
+  const openAuthModal = useAuthStore((s) => s.openAuthModal);
 
   const [env, setEnv] = useState<ApiEnvironment>("production");
   const [language, setLanguage] = useState<SnippetLanguage>("curl");
@@ -316,15 +333,46 @@ export function DeveloperApiView() {
   const [copiedMain, setCopiedMain] = useState(false);
   const [copiedStream, setCopiedStream] = useState(false);
 
-  // TODO: wire API key CRUD & rotation to backend auth service
-  const [keySuffix, setKeySuffix] = useState("a3f9");
-  const [keyRevealed, setKeyRevealed] = useState(false);
+  const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>([]);
+  const [maxApiKeys, setMaxApiKeys] = useState<number>(plan.maxApiKeys);
+  const [keysLoading, setKeysLoading] = useState(false);
+  const [keysError, setKeysError] = useState<string | null>(null);
+  const [newKeyName, setNewKeyName] = useState("");
+  const [expiresInDays, setExpiresInDays] = useState<string>("");
+  const [creatingKey, setCreatingKey] = useState(false);
+  const [busyKeyId, setBusyKeyId] = useState<string | null>(null);
+  const [revealedSecret, setRevealedSecret] = useState<{ label: string; rawKey: string } | null>(
+    null,
+  );
   const [copiedKey, setCopiedKey] = useState(false);
 
   const [browserOrigin, setBrowserOrigin] = useState("");
   useEffect(() => {
     setBrowserOrigin(window.location.origin);
   }, []);
+
+  const fetchApiKeys = useCallback(async () => {
+    if (!authenticated || plan.maxApiKeys <= 0) {
+      setApiKeys([]);
+      setMaxApiKeys(plan.maxApiKeys);
+      return;
+    }
+    setKeysLoading(true);
+    setKeysError(null);
+    try {
+      const res = await listApiKeys();
+      setApiKeys(res.items);
+      setMaxApiKeys(res.maxApiKeys);
+    } catch (err) {
+      setKeysError(err instanceof Error ? err.message : "Failed to load API keys");
+    } finally {
+      setKeysLoading(false);
+    }
+  }, [authenticated, plan.maxApiKeys]);
+
+  useEffect(() => {
+    void fetchApiKeys();
+  }, [fetchApiKeys]);
 
   const localBaseUrl = getDisplayApiBaseUrl(browserOrigin);
   const isProd = env === "production";
@@ -337,8 +385,10 @@ export function DeveloperApiView() {
     : `${localBaseUrl}/api/v1/jobs/${streamJobId}/stream`;
   const displayBaseUrl = isProd ? PRODUCTION_API_BASE : localBaseUrl;
 
-  const maskedKey = `sk_live_••••••••••••${keySuffix}`;
-  const revealedKey = `sk_live_9f4b8c1d2e5a7b3c${keySuffix}`;
+  const activeKeyCount = useMemo(
+    () => apiKeys.filter((k) => !k.revokedAt).length,
+    [apiKeys],
+  );
 
   const isLargeNonPreset = Boolean(
     instance && instance.n > 100 && !(instance.presetRef && !instance.dirty),
@@ -533,14 +583,90 @@ export function DeveloperApiView() {
     }
   };
 
-  const handleRotateKey = () => {
-    // TODO: wire API key CRUD & rotation to backend auth service
-    const nextSuffix = generateMockKeySuffix();
-    setKeySuffix(nextSuffix);
-    setToast({
-      kind: "info",
-      text: `Production API key rotated (…${nextSuffix}). Update your client environment.`,
-    });
+  const handleCreateKey = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmedName = newKeyName.trim();
+    if (!trimmedName) {
+      setKeysError("Please provide a name for the API key.");
+      return;
+    }
+    let parsedExpiry: number | null = null;
+    if (expiresInDays.trim() !== "") {
+      const n = Number(expiresInDays.trim());
+      if (!Number.isInteger(n) || n < 1 || n > 3650) {
+        setKeysError("Expiry days must be a whole number between 1 and 3650.");
+        return;
+      }
+      parsedExpiry = n;
+    }
+
+    setCreatingKey(true);
+    setKeysError(null);
+    try {
+      const res = await createApiKey({
+        name: trimmedName,
+        scopes: ["solve:write", "jobs:read"],
+        expiresInDays: parsedExpiry,
+      });
+      setApiKeys((prev) => [res.apiKey, ...prev]);
+      setRevealedSecret({ label: res.apiKey.name, rawKey: res.rawKey });
+      setCopiedKey(false);
+      setNewKeyName("");
+      setExpiresInDays("");
+      setToast({
+        kind: "info",
+        text: `API key "${res.apiKey.name}" created. Copy it now before leaving this page.`,
+      });
+    } catch (err) {
+      setKeysError(err instanceof Error ? err.message : "Failed to create API key");
+    } finally {
+      setCreatingKey(false);
+    }
+  };
+
+  const handleRotateKey = async (item: ApiKeyItem) => {
+    setBusyKeyId(item.id);
+    setKeysError(null);
+    try {
+      const res = await rotateApiKey(item.id);
+      setApiKeys((prev) => [
+        res.apiKey,
+        ...prev.map((k) =>
+          k.id === item.id ? { ...k, revokedAt: k.revokedAt ?? new Date().toISOString() } : k,
+        ),
+      ]);
+      setRevealedSecret({ label: `${res.apiKey.name} (rotated)`, rawKey: res.rawKey });
+      setCopiedKey(false);
+      setToast({
+        kind: "info",
+        text: `API key "${item.name}" rotated. Copy the new key now.`,
+      });
+    } catch (err) {
+      setKeysError(err instanceof Error ? err.message : "Failed to rotate API key");
+    } finally {
+      setBusyKeyId(null);
+    }
+  };
+
+  const handleRevokeKey = async (item: ApiKeyItem) => {
+    setBusyKeyId(item.id);
+    setKeysError(null);
+    try {
+      await revokeApiKey(item.id);
+      setApiKeys((prev) =>
+        prev.map((k) =>
+          k.id === item.id ? { ...k, revokedAt: k.revokedAt ?? new Date().toISOString() } : k,
+        ),
+      );
+      setToast({
+        kind: "info",
+        text: `API key "${item.name}" revoked.`,
+      });
+    } catch (err) {
+      setKeysError(err instanceof Error ? err.message : "Failed to revoke API key");
+    } finally {
+      setBusyKeyId(null);
+    }
   };
 
   const solveLineCount = useMemo(() => solveSnippet.split("\n").length, [solveSnippet]);
@@ -908,8 +1034,8 @@ export function DeveloperApiView() {
         </section>
 
         {/* Right Column: Sticky API Key Management Rail */}
-        <section className="flex min-w-0 flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-xs)] lg:sticky lg:top-6">
-          <div className="flex items-start justify-between gap-3 pb-5">
+        <section className="flex min-w-0 flex-col gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-xs)] lg:sticky lg:top-6">
+          <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">
                 API Keys
@@ -923,85 +1049,234 @@ export function DeveloperApiView() {
             </div>
           </div>
 
-          {/* Production Key Row */}
-          <div className="group rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4 transition-colors hover:border-[var(--border-strong)]">
-            <div className="flex items-center justify-between gap-2 pb-2.5">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-[var(--text-primary)]">
-                  Production Key
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--success-soft-text)]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
-                  Active
+          {!authenticated ? (
+            <div className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4">
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                Sign in to manage personal API keys and authenticate programmatic solve jobs.
+              </p>
+              <button
+                type="button"
+                onClick={() => openAuthModal("login")}
+                className="inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-solid)] px-3 text-xs font-medium text-[var(--cta-primary-text)] transition-opacity hover:opacity-95"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                <span>Sign in to manage API keys</span>
+              </button>
+            </div>
+          ) : plan.maxApiKeys === 0 ? (
+            <div className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+                <Lock className="h-4 w-4 text-[var(--warning)]" />
+                <span>API Keys require a paid plan</span>
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                Upgrade to Starter or Pro to create API keys for automated route optimization pipelines.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveNav("pricing")}
+                className="inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-solid)] px-3 text-xs font-medium text-[var(--cta-primary-text)] transition-opacity hover:opacity-95"
+              >
+                <span>View Plans &amp; Upgrade</span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* Quota Summary */}
+              <div className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-2.5 text-xs">
+                <span className="text-[var(--text-secondary)]">Active keys</span>
+                <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
+                  {activeKeyCount} / {maxApiKeys}
                 </span>
               </div>
-              <span className="text-xs text-[var(--text-secondary)]">Bearer token</span>
-            </div>
 
-            <div className="flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
-              <code className="font-code min-w-0 flex-1 truncate text-xs text-[var(--text-primary)]">
-                {keyRevealed ? revealedKey : maskedKey}
-              </code>
+              {keysError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-[var(--border-accent)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs text-[var(--danger-soft-text)]"
+                >
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{keysError}</span>
+                </div>
+              )}
 
-              <button
-                type="button"
-                onClick={() => setKeyRevealed((v) => !v)}
-                aria-label={keyRevealed ? "Hide API key" : "Reveal API key"}
-                title={keyRevealed ? "Hide API key" : "Reveal API key"}
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              {/* One-Time Secret Reveal Banner */}
+              {revealedSecret && (
+                <div
+                  role="status"
+                  data-testid="api-key-reveal-banner"
+                  className="space-y-2 rounded-lg border border-[var(--border-accent)] bg-[var(--warning-soft-bg)] p-3 text-xs text-[var(--warning-soft-text)]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">
+                      Save key: {revealedSecret.label}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setRevealedSecret(null)}
+                      className="cursor-pointer font-medium underline hover:opacity-80"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                  <p className="leading-relaxed">
+                    This secret key is shown once and will not be displayed again.
+                  </p>
+                  <div className="flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5">
+                    <code className="font-code min-w-0 flex-1 truncate text-xs text-[var(--text-primary)]">
+                      {revealedSecret.rawKey}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => void copyText(revealedSecret.rawKey, "key")}
+                      className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-accent)]"
+                    >
+                      {copiedKey ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-[var(--success)]" />
+                          <span className="text-[var(--success-soft-text)]">Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Create Key Form */}
+              <form
+                onSubmit={(e) => void handleCreateKey(e)}
+                className="space-y-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] p-3.5"
               >
-                {keyRevealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-              </button>
+                <div className="text-xs font-semibold text-[var(--text-primary)]">
+                  Create API Key
+                </div>
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={newKeyName}
+                    onChange={(e) => setNewKeyName(e.target.value)}
+                    placeholder="Key name (e.g. Production Worker)"
+                    aria-label="New API key name"
+                    className="h-8 w-full rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={3650}
+                      value={expiresInDays}
+                      onChange={(e) => setExpiresInDays(e.target.value)}
+                      placeholder="Expiry days (optional)"
+                      aria-label="API key expiry in days"
+                      className="h-8 min-w-0 flex-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={creatingKey || activeKeyCount >= maxApiKeys}
+                      className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-[var(--accent-solid)] px-3 text-xs font-medium text-[var(--cta-primary-text)] transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {creatingKey ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Plus className="h-3.5 w-3.5" />
+                      )}
+                      <span>Create</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
 
-              <button
-                type="button"
-                onClick={() => void copyText(revealedKey, "key")}
-                aria-label="Copy API key"
-                title="Copy API key"
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)]"
-              >
-                {copiedKey ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-[var(--success)]" />
-                    <span className="text-[var(--success-soft-text)]">Copied</span>
-                  </>
+              {/* Key List */}
+              <div className="space-y-2.5">
+                {keysLoading ? (
+                  <div className="flex items-center justify-center gap-2 py-6 text-xs text-[var(--text-secondary)]">
+                    <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
+                    <span>Loading API keys...</span>
+                  </div>
+                ) : apiKeys.length === 0 ? (
+                  <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4 text-center text-xs text-[var(--text-secondary)]">
+                    No API keys yet. Create one above to get started.
+                  </div>
                 ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>Copy</span>
-                  </>
+                  apiKeys.map((item) => {
+                    const isRevoked = Boolean(item.revokedAt);
+                    const isBusy = busyKeyId === item.id;
+                    return (
+                      <div
+                        key={item.id}
+                        className="space-y-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] p-3.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                            {item.name}
+                          </span>
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
+                              isRevoked
+                                ? "bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
+                                : "bg-[var(--success-soft-bg)] text-[var(--success-soft-text)]"
+                            }`}
+                          >
+                            {isRevoked ? "Revoked" : "Active"}
+                          </span>
+                        </div>
+                        <div className="font-code text-xs text-[var(--text-primary)]">
+                          {item.keyPrefix}••••••••
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-secondary)]">
+                          <span>Last used: {formatShortDate(item.lastUsedAt)}</span>
+                          {item.expiresAt && (
+                            <span>Expires: {formatShortDate(item.expiresAt)}</span>
+                          )}
+                        </div>
+                        {!isRevoked && (
+                          <div className="flex items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleRotateKey(item)}
+                              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)] disabled:opacity-50"
+                            >
+                              {isBusy ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <RefreshCw className="h-3.5 w-3.5" />
+                              )}
+                              <span>Rotate</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleRevokeKey(item)}
+                              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--danger-soft-text)] transition-colors hover:border-[var(--border-accent)] hover:bg-[var(--danger-soft-bg)] disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Revoke</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
                 )}
-              </button>
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs text-[var(--text-secondary)]">
-                Scope: <code className="font-code text-[var(--text-primary)]">solve:write, jobs:read</code>
-                <span className="mx-1.5 text-[var(--text-tertiary)]">&middot;</span>
-                Rate limit:{" "}
-                <span className="font-mono-tabular text-[var(--text-primary)]">120 req/min</span>
               </div>
-
-              <button
-                type="button"
-                onClick={handleRotateKey}
-                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)]"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>Rotate Key</span>
-              </button>
             </div>
-          </div>
+          )}
 
-          {/* Security / Preview Notice */}
-          <div className="mt-4 flex items-start gap-2.5 rounded-lg bg-[var(--info-soft-bg)] p-3 text-xs text-[var(--info-soft-text)]">
+          {/* Security Notice */}
+          <div className="flex items-start gap-2.5 rounded-lg bg-[var(--info-soft-bg)] p-3 text-xs text-[var(--info-soft-text)]">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--info-soft-text)]" />
             <div className="space-y-1">
-              <p className="font-medium">Workspace Preview Credential</p>
-              <p className="leading-relaxed opacity-90">
-                Keys shown here are local workspace placeholders for prototyping request headers.
-                Local development requests (<code className="font-code">{localBaseUrl}</code>) do
-                not require an Authorization header.
+              <p className="font-medium">Bearer Authentication</p>
+              <p className="leading-relaxed">
+                Pass keys via <code className="font-code">Authorization: Bearer &lt;API_KEY&gt;</code>.
+                Local browser sessions (<code className="font-code">{localBaseUrl}</code>) authenticate via cookie automatically.
               </p>
             </div>
           </div>

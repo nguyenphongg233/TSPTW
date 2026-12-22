@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Trash2,
   X,
   XCircle,
 } from "lucide-react";
@@ -36,7 +37,7 @@ import {
   SelectListbox,
   ToggleSwitch,
 } from "@/components/ui/primitives";
-import { ApiError, getJob, listJobs } from "../../lib/api-client";
+import { ApiError, deleteJob, getJob, listJobs } from "../../lib/api-client";
 import { formatObjective, getObjectiveUnit } from "../../lib/chart-format";
 import { getModifiedParams } from "../../lib/solver-params";
 import { formatReferenceGap, getReferenceTooltip } from "../../lib/ui-labels";
@@ -751,6 +752,8 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [busyJobId, setBusyJobId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingJobId, setDeletingJobId] = useState<string | null>(null);
   const [comparingLoading, setComparingLoading] = useState<boolean>(false);
   const [comparedJobs, setComparedJobs] = useState<JobDetail[] | null>(null);
 
@@ -972,6 +975,31 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
     }
   };
 
+  const handleDeleteJob = async (item: JobListItem) => {
+    if (confirmDeleteId !== item.id) {
+      setConfirmDeleteId(item.id);
+      return;
+    }
+    setDeletingJobId(item.id);
+    setError(null);
+    try {
+      await deleteJob(item.id);
+      setItems((prev) => prev.filter((row) => row.id !== item.id));
+      setTotal((prev) => Math.max(0, prev - 1));
+      setSelectedIds((prev) => prev.filter((id) => id !== item.id));
+      setConfirmDeleteId(null);
+      setToast({
+        kind: "info",
+        text: `Deleted run ${item.instanceLabel}`,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to delete run";
+      setError(msg);
+    } finally {
+      setDeletingJobId(null);
+    }
+  };
+
   const handleCompareSelected = async () => {
     if (selectedIds.length < 2 || selectedIds.length > 4) return;
     setComparingLoading(true);
@@ -1130,9 +1158,39 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
               onClick={() => void handleRerunConfig(item.id)}
               aria-label="Re-run with this config"
               title="Re-run with this config"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-transparent text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
             >
               <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={isBusy || deletingJobId === item.id}
+              onClick={() => void handleDeleteJob(item)}
+              onBlur={() => {
+                if (confirmDeleteId === item.id) setConfirmDeleteId(null);
+              }}
+              aria-label={
+                confirmDeleteId === item.id
+                  ? `Confirm delete ${shortName}`
+                  : `Delete ${shortName}`
+              }
+              title={
+                confirmDeleteId === item.id
+                  ? "Click again to permanently delete"
+                  : "Delete run"
+              }
+              className={`inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-md px-2 text-xs font-medium transition-colors disabled:opacity-50 ${
+                confirmDeleteId === item.id
+                  ? "border border-[var(--border-accent)] bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
+                  : "border border-transparent text-[var(--text-secondary)] hover:bg-[var(--danger-soft-bg)] hover:text-[var(--danger-soft-text)]"
+              }`}
+            >
+              {deletingJobId === item.id ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+              {confirmDeleteId === item.id && <span>Confirm</span>}
             </button>
           </div>
         </td>
@@ -1620,9 +1678,39 @@ export function RunHistoryPanel({ fullPage = false, onOpenedInStudio }: RunHisto
                       onClick={() => void handleRerunConfig(item.id)}
                       aria-label="Re-run with this config"
                       title="Re-run with this config"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-strong)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)] disabled:opacity-50"
+                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-strong)] bg-transparent text-[var(--text-secondary)] transition-colors hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-text)] disabled:opacity-50"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy || deletingJobId === item.id}
+                      onClick={() => void handleDeleteJob(item)}
+                      onBlur={() => {
+                        if (confirmDeleteId === item.id) setConfirmDeleteId(null);
+                      }}
+                      aria-label={
+                        confirmDeleteId === item.id
+                          ? `Confirm delete ${shortName}`
+                          : `Delete ${shortName}`
+                      }
+                      title={
+                        confirmDeleteId === item.id
+                          ? "Click again to permanently delete"
+                          : "Delete run"
+                      }
+                      className={`inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors disabled:opacity-50 ${
+                        confirmDeleteId === item.id
+                          ? "border-[var(--border-accent)] bg-[var(--danger-soft-bg)] text-[var(--danger-soft-text)]"
+                          : "border-[var(--border-strong)] bg-transparent text-[var(--text-secondary)] hover:border-[var(--border-accent)] hover:bg-[var(--danger-soft-bg)] hover:text-[var(--danger-soft-text)]"
+                      }`}
+                    >
+                      {deletingJobId === item.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                      {confirmDeleteId === item.id && <span>Confirm</span>}
                     </button>
                   </div>
                 </div>

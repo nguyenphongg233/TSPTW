@@ -46,6 +46,7 @@ export interface JobManagerOptions {
   watchdogGraceMs?: number;
   killGraceMs?: number;
   logger?: { warn: (obj: unknown, msg?: string) => void; info?: (obj: unknown, msg?: string) => void };
+  onJobFinished?: (info: { jobId: string; status: JobStatus; cpuSeconds: number }) => void;
 }
 
 interface QueuedJobSpec {
@@ -61,6 +62,8 @@ interface ActiveJobRuntime {
   cancelRequested: boolean;
   timedOut: boolean;
   receivedSummary: boolean;
+  startedAtMs: number;
+  finishedNotified: boolean;
   stderrTail: string;
   telemetryRing: TelemetryEvent[];
   pendingTelemetryDb: TelemetryEvent[];
@@ -328,6 +331,8 @@ export class JobManager {
       cancelRequested: false,
       timedOut: false,
       receivedSummary: false,
+      startedAtMs: Date.now(),
+      finishedNotified: false,
       stderrTail: "",
       telemetryRing: [],
       pendingTelemetryDb: [],
@@ -451,6 +456,7 @@ export class JobManager {
             ? "completed"
             : "infeasible";
       this.repo.completeWithSummary(jobId, finalStatus, ev);
+      this.notifyFinished(runtime, finalStatus, ev.totalMs / 1000);
       this.broadcast(jobId, { event: "summary", data: ev });
     }
   }
@@ -475,14 +481,17 @@ export class JobManager {
       }
 
       if (!runtime.receivedSummary) {
+        const elapsedSec = (Date.now() - runtime.startedAtMs) / 1000;
         if (runtime.timedOut) {
           this.repo.markTerminal(jobId, "timed_out", "Solver exceeded server watchdog timeout");
+          this.notifyFinished(runtime, "timed_out", elapsedSec);
           this.broadcast(jobId, {
             event: "error",
             data: { jobId, status: "timed_out", message: "Solver exceeded server watchdog timeout" },
           });
         } else if (runtime.cancelRequested) {
           this.repo.markTerminal(jobId, "cancelled", null);
+          this.notifyFinished(runtime, "cancelled", elapsedSec);
           this.broadcast(jobId, {
             event: "cancelled",
             data: { jobId, status: "cancelled" },
@@ -492,6 +501,7 @@ export class JobManager {
             spawnErr ??
             `Solver exited unexpectedly (code=${String(exitCode)}, signal=${String(signal)}): ${runtime.stderrTail.trim()}`;
           this.repo.markTerminal(jobId, "failed", errMsg);
+          this.notifyFinished(runtime, "failed", elapsedSec);
           this.broadcast(jobId, {
             event: "error",
             data: { jobId, status: "failed", message: errMsg },
@@ -501,6 +511,20 @@ export class JobManager {
     } finally {
       this.cleanupTempFile(runtime.spec);
       this.drainQueue();
+    }
+  }
+
+  private notifyFinished(runtime: ActiveJobRuntime, status: JobStatus, cpuSeconds: number): void {
+    if (runtime.finishedNotified || !this.opts.onJobFinished) return;
+    runtime.finishedNotified = true;
+    try {
+      this.opts.onJobFinished({
+        jobId: runtime.spec.jobId,
+        status,
+        cpuSeconds: Math.max(0, Number.isFinite(cpuSeconds) ? cpuSeconds : 0),
+      });
+    } catch (err) {
+      this.opts.logger?.warn({ jobId: runtime.spec.jobId, err }, "onJobFinished callback threw");
     }
   }
 

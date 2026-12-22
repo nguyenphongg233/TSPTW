@@ -26,7 +26,16 @@ export type LeftTabMode = "stops" | "import" | "config";
 export type RightTabMode = "convergence" | "ops" | "runs";
 export type WorkspaceTab = "map" | "schedule" | "analytics";
 export type StopsFilterMode = "all" | "tight" | "violated";
-export type AppNavView = "studio" | "schedule" | "analytics" | "benchmarks" | "history" | "api";
+export type AppNavView =
+  | "studio"
+  | "schedule"
+  | "analytics"
+  | "benchmarks"
+  | "history"
+  | "api"
+  | "pricing"
+  | "account"
+  | "admin";
 
 export interface GeoInstanceMeta {
   startTimeSec: number;

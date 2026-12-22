@@ -1,4 +1,9 @@
-import type { GeoRouteResponse, RoutingMeta } from "@tsptw/shared";
+import type {
+  GeoRouteResponse,
+  GeoSearchResponse,
+  GeoSearchResult,
+  RoutingMeta,
+} from "@tsptw/shared";
 
 const EARTH_RADIUS_M = 6_371_000;
 const DEG_TO_RAD = Math.PI / 180;
@@ -24,6 +29,9 @@ export interface GeoRoutingOptions {
   osrmBaseUrl: string;
   osrmTimeoutMs: number;
   maxCacheEntries?: number;
+  nominatimBaseUrl?: string;
+  nominatimTimeoutMs?: number;
+  fetchImpl?: typeof fetch;
 }
 
 export function haversineDistanceMeters(
@@ -106,14 +114,98 @@ export class JobMatrixCache {
 export class GeoRoutingService {
   private readonly tableCache = new Map<string, number[][]>();
   private readonly routeCache = new Map<string, GeoRouteResponse>();
+  private readonly searchCache = new Map<string, GeoSearchResponse>();
   private readonly osrmBaseUrl: string;
   private readonly osrmTimeoutMs: number;
+  private readonly nominatimBaseUrl: string;
+  private readonly nominatimTimeoutMs: number;
+  private readonly fetchImpl?: typeof fetch;
   private readonly maxCacheEntries: number;
 
   constructor(options: GeoRoutingOptions) {
     this.osrmBaseUrl = options.osrmBaseUrl.replace(/\/+$/, "");
     this.osrmTimeoutMs = Math.max(500, options.osrmTimeoutMs);
+    this.nominatimBaseUrl = (
+      options.nominatimBaseUrl ?? "https://nominatim.openstreetmap.org"
+    ).replace(/\/+$/, "");
+    this.nominatimTimeoutMs = Math.max(500, options.nominatimTimeoutMs ?? 6000);
+    this.fetchImpl = options.fetchImpl;
     this.maxCacheEntries = options.maxCacheEntries ?? 64;
+  }
+
+  private getFetch(): typeof fetch {
+    return this.fetchImpl ?? fetch;
+  }
+
+  async searchPlaces(query: string, limit = 5): Promise<GeoSearchResponse> {
+    const q = query.trim();
+    const clampedLimit = Math.min(10, Math.max(1, Math.trunc(limit) || 5));
+    if (q.length < 2) {
+      return { query: q, provider: "fallback", results: [] };
+    }
+
+    const cacheKey = `${this.nominatimBaseUrl}|${clampedLimit}|${q.toLowerCase()}`;
+    const cached = this.searchCache.get(cacheKey);
+    if (cached) {
+      this.searchCache.delete(cacheKey);
+      this.searchCache.set(cacheKey, cached);
+      return cached;
+    }
+
+    const url = `${this.nominatimBaseUrl}/search?format=jsonv2&limit=${clampedLimit}&q=${encodeURIComponent(q)}`;
+    try {
+      const response = await this.getFetch()(url, {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "TSPTW-Studio/1.0",
+        },
+        signal: AbortSignal.timeout(this.nominatimTimeoutMs),
+      });
+      if (!response.ok) {
+        return { query: q, provider: "fallback", results: [] };
+      }
+      const raw = (await response.json()) as unknown;
+      if (!Array.isArray(raw)) {
+        return { query: q, provider: "fallback", results: [] };
+      }
+
+      const results: GeoSearchResult[] = [];
+      for (const item of raw) {
+        if (!item || typeof item !== "object") continue;
+        const record = item as {
+          display_name?: unknown;
+          name?: unknown;
+          lon?: unknown;
+          lat?: unknown;
+          type?: unknown;
+        };
+        const displayName = typeof record.display_name === "string" ? record.display_name.trim() : "";
+        const rawName = typeof record.name === "string" ? record.name.trim() : "";
+        const lng = Number(record.lon);
+        const lat = Number(record.lat);
+        if (!displayName || !Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+        const shortName = rawName || displayName.split(",")[0]?.trim() || q;
+        results.push({
+          displayName,
+          shortName,
+          lng,
+          lat,
+          ...(typeof record.type === "string" && record.type.length > 0
+            ? { type: record.type }
+            : {}),
+        });
+      }
+
+      const payload: GeoSearchResponse = {
+        query: q,
+        provider: "nominatim",
+        results,
+      };
+      setLru(this.searchCache, cacheKey, payload, this.maxCacheEntries);
+      return payload;
+    } catch {
+      return { query: q, provider: "fallback", results: [] };
+    }
   }
 
   async computeTravelMatrix(
@@ -149,7 +241,7 @@ export class GeoRoutingService {
     const timer = setTimeout(() => controller.abort(), this.osrmTimeoutMs);
 
     try {
-      const response = await fetch(url, {
+      const response = await this.getFetch()(url, {
         signal: controller.signal,
         headers: { Accept: "application/json" },
       });
@@ -263,7 +355,7 @@ export class GeoRoutingService {
     const timer = setTimeout(() => controller.abort(), this.osrmTimeoutMs);
 
     try {
-      const response = await fetch(url, {
+      const response = await this.getFetch()(url, {
         signal: controller.signal,
         headers: { Accept: "application/json" },
       });

@@ -1,8 +1,9 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { JobStatusSchema } from "@tsptw/shared";
+import { DeleteJobResponseSchema, JobStatusSchema } from "@tsptw/shared";
 import type { JobRepository } from "../db/repository.js";
+import { sha256Hex, type AuthService } from "../services/auth-service.js";
 import type { JobMatrixCache } from "../services/geo-routing.js";
 import { ValidationError } from "../services/inp-validator.js";
 import type { JobManager, StreamEvent } from "../services/job-manager.js";
@@ -13,6 +14,7 @@ export interface JobsRouteDeps {
   jobManager: JobManager;
   presetLoader?: PresetLoader;
   jobMatrixCache?: JobMatrixCache;
+  authService?: AuthService;
 }
 
 const ListJobsQuerySchema = z.object({
@@ -43,6 +45,56 @@ function formatSseMessage(event: string, data: unknown, id?: string): string {
 export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): void {
   const typed = app.withTypeProvider<ZodTypeProvider>();
 
+  const assertCanAccessJob = (
+    req: FastifyRequest,
+    reply: FastifyReply,
+    jobId: string,
+  ): boolean => {
+    const owner = deps.repo.getJobOwner(jobId);
+    if (!owner) {
+      void reply.code(404).send({
+        error: {
+          code: "JOB_NOT_FOUND",
+          message: `Job '${jobId}' was not found`,
+        },
+      });
+      return false;
+    }
+
+    if (req.auth?.isLegacyAdminKey || req.auth?.user?.role === "admin") {
+      return true;
+    }
+
+    if (req.auth?.user) {
+      if (owner.userId === req.auth.user.id) {
+        return true;
+      }
+      void reply.code(403).send({
+        error: {
+          code: "FORBIDDEN",
+          message: "You do not have permission to access this job",
+        },
+      });
+      return false;
+    }
+
+    const guestIpHash = sha256Hex(req.ip || "127.0.0.1");
+    if (
+      owner.userId === null &&
+      (owner.guestIpHash === null || !guestIpHash || owner.guestIpHash === guestIpHash)
+    ) {
+      return true;
+    }
+
+    void reply.code(403).send({
+      error: {
+        code: "FORBIDDEN",
+        message: "You do not have permission to access this job",
+      },
+    });
+    return false;
+  };
+
   typed.get(
     "/api/v1/jobs",
     {
@@ -51,11 +103,21 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
       },
     },
     async (req) => {
+      const isPrivilegedAdmin = Boolean(
+        req.auth?.isLegacyAdminKey || req.auth?.user?.role === "admin",
+      );
+      const listFilter = isPrivilegedAdmin
+        ? { includeAll: true }
+        : req.auth?.user
+          ? { userId: req.auth.user.id }
+          : { guestIpHash: sha256Hex(req.ip || "127.0.0.1") };
+
       const { items, total } = deps.repo.listJobs({
         limit: req.query.limit,
         offset: req.query.offset,
         status: req.query.status,
         suite: req.query.suite,
+        ...listFilter,
       });
       return {
         items,
@@ -73,7 +135,8 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
         params: JobIdParamsSchema,
       },
     },
-    async (req) => {
+    async (req, reply) => {
+      if (!assertCanAccessJob(req, reply, req.params.id)) return reply;
       const job = deps.repo.getJobById(req.params.id);
       if (!job) {
         throw new ValidationError(404, "JOB_NOT_FOUND", `Job '${req.params.id}' was not found`);
@@ -90,7 +153,8 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
         querystring: JobScheduleQuerySchema,
       },
     },
-    async (req) => {
+    async (req, reply) => {
+      if (!assertCanAccessJob(req, reply, req.params.id)) return reply;
       const job = deps.repo.getJobById(req.params.id);
       if (!job) {
         throw new ValidationError(404, "JOB_NOT_FOUND", `Job '${req.params.id}' was not found`);
@@ -198,7 +262,8 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
         params: JobIdParamsSchema,
       },
     },
-    async (req) => {
+    async (req, reply) => {
+      if (!assertCanAccessJob(req, reply, req.params.id)) return reply;
       const status = deps.jobManager.cancelJob(req.params.id);
       if (!status) {
         throw new ValidationError(404, "JOB_NOT_FOUND", `Job '${req.params.id}' was not found`);
@@ -207,6 +272,27 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
         jobId: req.params.id,
         status,
       };
+    },
+  );
+
+  typed.delete(
+    "/api/v1/jobs/:id",
+    {
+      schema: {
+        params: JobIdParamsSchema,
+        response: {
+          200: DeleteJobResponseSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      const jobId = req.params.id;
+      if (!assertCanAccessJob(req, reply, jobId)) return reply;
+      if (deps.jobManager.isJobActiveOrQueued(jobId)) {
+        deps.jobManager.cancelJob(jobId);
+      }
+      deps.repo.deleteJob(jobId);
+      return { ok: true, jobId };
     },
   );
 
@@ -219,6 +305,7 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
     },
     async (req, reply) => {
       const jobId = req.params.id;
+      if (!assertCanAccessJob(req, reply, jobId)) return reply;
       const job = deps.repo.getJobById(jobId);
       if (!job) {
         throw new ValidationError(404, "JOB_NOT_FOUND", `Job '${jobId}' was not found`);

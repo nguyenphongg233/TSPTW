@@ -28,6 +28,13 @@ export interface CreateJobInput {
   coordinateSource: CoordinateSource;
   customers: CustomerWindow[];
   coords: Coordinate2D[];
+  userId?: string | null;
+  guestIpHash?: string | null;
+}
+
+export interface JobOwner {
+  userId: string | null;
+  guestIpHash: string | null;
 }
 
 export interface ListJobsQuery {
@@ -35,6 +42,9 @@ export interface ListJobsQuery {
   offset: number;
   status?: JobStatus;
   suite?: string;
+  userId?: string | null;
+  guestIpHash?: string | null;
+  includeAll?: boolean;
 }
 
 type DbRow = Record<string, unknown>;
@@ -90,8 +100,9 @@ export class JobRepository {
           `INSERT INTO jobs (
             id, status, solver, input_kind, suite, instance_label, instance_hash,
             n, seed, time_limit_sec, coordinate_source,
-            config_json, customers_json, coords_json, created_at
-          ) VALUES (?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            config_json, customers_json, coords_json, created_at,
+            user_id, guest_ip_hash
+          ) VALUES (?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           input.id,
@@ -108,6 +119,8 @@ export class JobRepository {
           JSON.stringify(input.customers),
           JSON.stringify(input.coords),
           now,
+          input.userId ?? null,
+          input.guestIpHash ?? null,
         );
       this.pruneOldJobsInternal();
     });
@@ -294,10 +307,57 @@ export class JobRepository {
     return row ? (row.status as JobStatus) : null;
   }
 
+  getJobOwner(jobId: string): JobOwner | null {
+    const row = this.db
+      .prepare("SELECT user_id, guest_ip_hash FROM jobs WHERE id = ?")
+      .get(jobId) as DbRow | undefined;
+    if (!row) return null;
+    return {
+      userId: row.user_id === null || row.user_id === undefined ? null : String(row.user_id),
+      guestIpHash:
+        row.guest_ip_hash === null || row.guest_ip_hash === undefined
+          ? null
+          : String(row.guest_ip_hash),
+    };
+  }
+
+  deleteJob(jobId: string): boolean {
+    const res = this.db.prepare("DELETE FROM jobs WHERE id = ?").run(jobId);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  pruneExpiredJobsByRetention(): number {
+    const res = this.db
+      .prepare(
+        `DELETE FROM jobs
+         WHERE status NOT IN ('queued', 'running')
+           AND id IN (
+             SELECT j.id
+             FROM jobs j
+             LEFT JOIN users u ON u.id = j.user_id
+             LEFT JOIN plans p ON p.id = COALESCE(u.plan_id, 'guest')
+             WHERE j.status NOT IN ('queued', 'running')
+               AND p.history_retention_days IS NOT NULL
+               AND datetime(j.created_at) < datetime('now', '-' || p.history_retention_days || ' days')
+           )`,
+      )
+      .run();
+    return Number(res.changes ?? 0);
+  }
+
   listJobs(query: ListJobsQuery): { items: JobListItem[]; total: number } {
     const conditions: string[] = [];
     const params: (string | number)[] = [];
 
+    if (!query.includeAll) {
+      if (query.userId) {
+        conditions.push("user_id = ?");
+        params.push(query.userId);
+      } else if (query.guestIpHash) {
+        conditions.push("user_id IS NULL AND (guest_ip_hash = ? OR guest_ip_hash IS NULL)");
+        params.push(query.guestIpHash);
+      }
+    }
     if (query.status) {
       conditions.push("status = ?");
       params.push(query.status);

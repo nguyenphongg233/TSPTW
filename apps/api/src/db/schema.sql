@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   created_at TEXT NOT NULL,
   started_at TEXT,
   finished_at TEXT,
-  user_id TEXT NULL REFERENCES users(id) ON DELETE SET NULL
+  user_id TEXT NULL REFERENCES users(id) ON DELETE SET NULL,
+  guest_ip_hash TEXT NULL
 );
 
 CREATE TABLE IF NOT EXISTS best_solutions (
@@ -84,6 +85,7 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL DEFAULT 'user',
   plan_id TEXT NOT NULL DEFAULT 'free' REFERENCES plans(id),
   status TEXT NOT NULL DEFAULT 'active',
+  email_verified_at TEXT NULL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -136,6 +138,7 @@ CREATE TABLE IF NOT EXISTS guest_usage_daily (
   ip_hash TEXT NOT NULL,
   day_key TEXT NOT NULL,
   solves_count INTEGER NOT NULL DEFAULT 0,
+  geo_routes_count INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL,
   PRIMARY KEY(ip_hash, day_key)
 );
@@ -163,9 +166,35 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS auth_tokens (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  purpose TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS billing_orders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  plan_id TEXT NOT NULL REFERENCES plans(id),
+  amount_vnd INTEGER NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'VND',
+  provider TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  payment_code TEXT NOT NULL UNIQUE,
+  qr_url TEXT NULL,
+  provider_ref TEXT NULL,
+  paid_at TEXT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_user ON oauth_accounts(user_id);
 CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON subscriptions(user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_auth_tokens_user_purpose ON auth_tokens(user_id, purpose);
+CREATE INDEX IF NOT EXISTS idx_billing_orders_user ON billing_orders(user_id, created_at DESC);

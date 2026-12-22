@@ -3,10 +3,16 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   PlanIdSchema,
   SolverEngineSchema,
+  type AdminAuditLogItem,
+  type AdminStatsResponse,
+  type AdminUserItem,
   type AuthUser,
+  type BillingOrderItem,
+  type BillingOrderStatus,
   type PlanId,
   type PlanInfo,
   type SolverEngine,
+  type SubscriptionInfo,
   type UserRole,
   type UserStatus,
 } from "@tsptw/shared";
@@ -260,6 +266,10 @@ export class AuthRepository {
       status: String(row.status) === "active" ? "active" : "suspended",
       hasPassword: passwordHash !== null && passwordHash.length > 0,
       providers,
+      emailVerifiedAt:
+        row.email_verified_at === null || row.email_verified_at === undefined
+          ? null
+          : String(row.email_verified_at),
       createdAt: String(row.created_at),
     };
   }
@@ -481,6 +491,561 @@ export class AuthRepository {
       .prepare("SELECT solves_count FROM guest_usage_daily WHERE ip_hash = ? AND day_key = ?")
       .get(ipHash, dayKey) as DbRow | undefined;
     return row ? Number(row.solves_count ?? 0) : 0;
+  }
+
+  incrementMonthlyUsage(
+    userId: string,
+    yearMonth: string,
+    delta: { solves?: number; cpuSeconds?: number; geoRoutes?: number },
+  ): void {
+    const now = new Date().toISOString();
+    const solves = delta.solves ?? 0;
+    const cpuSeconds = delta.cpuSeconds ?? 0;
+    const geoRoutes = delta.geoRoutes ?? 0;
+    this.db
+      .prepare(
+        `INSERT INTO usage_monthly (user_id, year_month, solves_count, cpu_seconds_used, geo_routes_count, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, year_month) DO UPDATE SET
+           solves_count = solves_count + excluded.solves_count,
+           cpu_seconds_used = cpu_seconds_used + excluded.cpu_seconds_used,
+           geo_routes_count = geo_routes_count + excluded.geo_routes_count,
+           updated_at = excluded.updated_at`,
+      )
+      .run(userId, yearMonth, solves, cpuSeconds, geoRoutes, now);
+  }
+
+  incrementGuestDailyUsage(
+    ipHash: string,
+    dayKey: string,
+    delta: { solves?: number; geoRoutes?: number },
+  ): void {
+    const now = new Date().toISOString();
+    const solves = delta.solves ?? 0;
+    const geoRoutes = delta.geoRoutes ?? 0;
+    this.db
+      .prepare(
+        `INSERT INTO guest_usage_daily (ip_hash, day_key, solves_count, geo_routes_count, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(ip_hash, day_key) DO UPDATE SET
+           solves_count = solves_count + excluded.solves_count,
+           geo_routes_count = geo_routes_count + excluded.geo_routes_count,
+           updated_at = excluded.updated_at`,
+      )
+      .run(ipHash, dayKey, solves, geoRoutes, now);
+  }
+
+  private mapApiKeyRow(row: DbRow): ApiKeyRecord {
+    let scopes: string[] = [];
+    try {
+      const parsed = JSON.parse(String(row.scopes_json));
+      if (Array.isArray(parsed)) {
+        scopes = parsed.map((v) => String(v));
+      }
+    } catch {}
+    return {
+      id: String(row.id),
+      userId: String(row.user_id),
+      name: String(row.name),
+      keyPrefix: String(row.key_prefix),
+      scopes,
+      lastUsedAt: row.last_used_at === null ? null : String(row.last_used_at),
+      expiresAt: row.expires_at === null ? null : String(row.expires_at),
+      revokedAt: row.revoked_at === null ? null : String(row.revoked_at),
+      createdAt: String(row.created_at),
+    };
+  }
+
+  listApiKeysByUser(userId: string): ApiKeyRecord[] {
+    const rows = this.db
+      .prepare("SELECT * FROM api_keys WHERE user_id = ? ORDER BY created_at DESC")
+      .all(userId) as DbRow[];
+    return rows.map((r) => this.mapApiKeyRow(r));
+  }
+
+  countActiveApiKeysByUser(userId: string): number {
+    const now = new Date().toISOString();
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(*) AS cnt FROM api_keys
+         WHERE user_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`,
+      )
+      .get(userId, now) as DbRow;
+    return Number(row.cnt ?? 0);
+  }
+
+  findApiKeyByIdAndUser(id: string, userId: string): ApiKeyRecord | null {
+    const row = this.db
+      .prepare("SELECT * FROM api_keys WHERE id = ? AND user_id = ?")
+      .get(id, userId) as DbRow | undefined;
+    return row ? this.mapApiKeyRow(row) : null;
+  }
+
+  createApiKey(input: {
+    id: string;
+    userId: string;
+    name: string;
+    keyPrefix: string;
+    keyHash: string;
+    scopes: string[];
+    expiresAt: string | null;
+  }): ApiKeyRecord {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO api_keys (id, user_id, name, key_prefix, key_hash, scopes_json, expires_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.userId,
+        input.name.trim(),
+        input.keyPrefix,
+        input.keyHash,
+        JSON.stringify(input.scopes),
+        input.expiresAt,
+        now,
+      );
+    const created = this.findApiKeyByIdAndUser(input.id, input.userId);
+    if (!created) {
+      throw new Error("Failed to load newly created API key");
+    }
+    return created;
+  }
+
+  revokeApiKey(id: string, userId: string): boolean {
+    const now = new Date().toISOString();
+    const res = this.db
+      .prepare(
+        "UPDATE api_keys SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL",
+      )
+      .run(now, id, userId);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  listActiveSessionsByUser(userId: string): SessionRecord[] {
+    const now = new Date().toISOString();
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM sessions
+         WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
+         ORDER BY last_seen_at DESC`,
+      )
+      .all(userId, now) as DbRow[];
+    return rows.map((row) => ({
+      tokenHash: String(row.token_hash),
+      userId: String(row.user_id),
+      expiresAt: String(row.expires_at),
+      ip: row.ip === null ? null : String(row.ip),
+      userAgent: row.user_agent === null ? null : String(row.user_agent),
+      createdAt: String(row.created_at),
+      lastSeenAt: String(row.last_seen_at),
+      revokedAt: row.revoked_at === null ? null : String(row.revoked_at),
+    }));
+  }
+
+  deleteSessionByPrefix(userId: string, tokenHashPrefix: string): boolean {
+    if (!/^[a-f0-9]{12,64}$/i.test(tokenHashPrefix)) return false;
+    const now = new Date().toISOString();
+    const res = this.db
+      .prepare(
+        `UPDATE sessions SET revoked_at = ?
+         WHERE user_id = ? AND token_hash LIKE ? AND revoked_at IS NULL`,
+      )
+      .run(now, userId, `${tokenHashPrefix.toLowerCase()}%`);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  getActiveSubscriptionByUser(userId: string): SubscriptionInfo | null {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM subscriptions
+         WHERE user_id = ? AND status = 'active'
+         ORDER BY created_at DESC LIMIT 1`,
+      )
+      .get(userId) as DbRow | undefined;
+    if (!row) return null;
+    const parsedPlan = PlanIdSchema.safeParse(String(row.plan_id));
+    return {
+      id: String(row.id),
+      planId: parsedPlan.success ? parsedPlan.data : "free",
+      status: String(row.status),
+      provider: String(row.provider),
+      currentPeriodStart: row.started_at === null ? null : String(row.started_at),
+      currentPeriodEnd: row.expires_at === null ? null : String(row.expires_at),
+      createdAt: String(row.created_at),
+    };
+  }
+
+  upsertSubscriptionAndPlan(
+    userId: string,
+    planId: PlanId,
+    provider = "self_serve",
+  ): SubscriptionInfo {
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const expiresIso = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const id = crypto.randomUUID();
+    runInTransaction(this.db, () => {
+      this.db
+        .prepare("UPDATE users SET plan_id = ?, updated_at = ? WHERE id = ?")
+        .run(planId, nowIso, userId);
+      this.db
+        .prepare("UPDATE subscriptions SET status = 'cancelled' WHERE user_id = ? AND status = 'active'")
+        .run(userId);
+      this.db
+        .prepare(
+          `INSERT INTO subscriptions (id, user_id, plan_id, status, provider, started_at, expires_at, created_at)
+           VALUES (?, ?, ?, 'active', ?, ?, ?, ?)`,
+        )
+        .run(id, userId, planId, provider, nowIso, planId === "free" ? null : expiresIso, nowIso);
+    });
+    return {
+      id,
+      planId,
+      status: "active",
+      provider,
+      currentPeriodStart: nowIso,
+      currentPeriodEnd: planId === "free" ? null : expiresIso,
+      createdAt: nowIso,
+    };
+  }
+
+  listUsersAdmin(query: {
+    limit: number;
+    offset: number;
+    yearMonth: string;
+    search?: string;
+    planId?: PlanId;
+    status?: UserStatus;
+  }): { items: AdminUserItem[]; total: number } {
+    const conditions: string[] = [];
+    const params: (string | number)[] = [];
+    if (query.search && query.search.trim().length > 0) {
+      const like = `%${query.search.trim().toLowerCase()}%`;
+      conditions.push("(LOWER(u.email) LIKE ? OR LOWER(u.display_name) LIKE ?)");
+      params.push(like, like);
+    }
+    if (query.planId) {
+      conditions.push("u.plan_id = ?");
+      params.push(query.planId);
+    }
+    if (query.status) {
+      conditions.push("u.status = ?");
+      params.push(query.status);
+    }
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const countRow = this.db
+      .prepare(`SELECT COUNT(*) AS cnt FROM users u ${whereClause}`)
+      .get(...params) as DbRow;
+    const total = Number(countRow.cnt ?? 0);
+
+    const rows = this.db
+      .prepare(
+        `SELECT
+           u.id, u.email, u.display_name, u.role, u.plan_id, u.status, u.email_verified_at, u.created_at,
+           COALESCE(um.solves_count, 0) AS solves_this_month,
+           (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_login_at
+         FROM users u
+         LEFT JOIN usage_monthly um ON um.user_id = u.id AND um.year_month = ?
+         ${whereClause}
+         ORDER BY u.created_at DESC
+         LIMIT ? OFFSET ?`,
+      )
+      .all(query.yearMonth, ...params, query.limit, query.offset) as DbRow[];
+
+    const items: AdminUserItem[] = rows.map((row) => {
+      const parsedPlan = PlanIdSchema.safeParse(String(row.plan_id));
+      return {
+        id: String(row.id),
+        email: String(row.email),
+        displayName: String(row.display_name),
+        role: String(row.role) === "admin" ? "admin" : "user",
+        planId: parsedPlan.success ? parsedPlan.data : "free",
+        status: String(row.status) === "active" ? "active" : "suspended",
+        emailVerifiedAt: row.email_verified_at === null ? null : String(row.email_verified_at),
+        createdAt: String(row.created_at),
+        lastLoginAt: row.last_login_at === null ? null : String(row.last_login_at),
+        solvesThisMonth: Number(row.solves_this_month ?? 0),
+      };
+    });
+    return { items, total };
+  }
+
+  updateUserAdmin(
+    userId: string,
+    patch: { planId?: PlanId; status?: UserStatus; role?: UserRole },
+  ): UserRecord | null {
+    const existing = this.findUserById(userId);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    const nextPlanId = patch.planId ?? existing.planId;
+    const nextStatus = patch.status ?? existing.status;
+    const nextRole = patch.role ?? existing.role;
+    this.db
+      .prepare(
+        "UPDATE users SET plan_id = ?, status = ?, role = ?, updated_at = ? WHERE id = ?",
+      )
+      .run(nextPlanId, nextStatus, nextRole, now, userId);
+    if (nextStatus === "suspended") {
+      this.revokeOtherSessions(userId, null);
+    }
+    return this.findUserById(userId);
+  }
+
+  listAuditLogsAdmin(query: {
+    limit: number;
+    offset: number;
+    action?: string;
+  }): { items: AdminAuditLogItem[]; total: number } {
+    const conditions: string[] = [];
+    const params: (string | number)[] = [];
+    if (query.action && query.action.trim().length > 0) {
+      conditions.push("a.action LIKE ?");
+      params.push(`%${query.action.trim()}%`);
+    }
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const countRow = this.db
+      .prepare(`SELECT COUNT(*) AS cnt FROM audit_logs a ${whereClause}`)
+      .get(...params) as DbRow;
+    const total = Number(countRow.cnt ?? 0);
+
+    const rows = this.db
+      .prepare(
+        `SELECT a.id, a.actor_user_id, u.email AS actor_email, a.action, a.target_type, a.target_id, a.ip, a.meta_json, a.created_at
+         FROM audit_logs a
+         LEFT JOIN users u ON u.id = a.actor_user_id
+         ${whereClause}
+         ORDER BY a.id DESC
+         LIMIT ? OFFSET ?`,
+      )
+      .all(...params, query.limit, query.offset) as DbRow[];
+
+    const items: AdminAuditLogItem[] = rows.map((row) => ({
+      id: Number(row.id),
+      actorUserId: row.actor_user_id === null ? null : String(row.actor_user_id),
+      actorEmail: row.actor_email === null ? null : String(row.actor_email),
+      action: String(row.action),
+      targetType: row.target_type === null ? null : String(row.target_type),
+      targetId: row.target_id === null ? null : String(row.target_id),
+      ipAddress: row.ip === null ? null : String(row.ip),
+      metadataJson: row.meta_json === null ? null : String(row.meta_json),
+      createdAt: String(row.created_at),
+    }));
+    return { items, total };
+  }
+
+  getAdminStats(yearMonth: string): AdminStatsResponse {
+    const now = new Date().toISOString();
+    const totalUsers = Number(
+      (this.db.prepare("SELECT COUNT(*) AS cnt FROM users").get() as DbRow).cnt ?? 0,
+    );
+    const activeUsers = Number(
+      (
+        this.db
+          .prepare("SELECT COUNT(*) AS cnt FROM users WHERE status = 'active'")
+          .get() as DbRow
+      ).cnt ?? 0,
+    );
+    const totalJobs = Number(
+      (this.db.prepare("SELECT COUNT(*) AS cnt FROM jobs").get() as DbRow).cnt ?? 0,
+    );
+    const usageRow = this.db
+      .prepare(
+        `SELECT
+           COALESCE(SUM(solves_count), 0) AS solves,
+           COALESCE(SUM(cpu_seconds_used), 0) AS cpu,
+           COALESCE(SUM(geo_routes_count), 0) AS geo
+         FROM usage_monthly WHERE year_month = ?`,
+      )
+      .get(yearMonth) as DbRow;
+    const activeApiKeys = Number(
+      (
+        this.db
+          .prepare(
+            "SELECT COUNT(*) AS cnt FROM api_keys WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)",
+          )
+          .get(now) as DbRow
+      ).cnt ?? 0,
+    );
+    const planRows = this.db
+      .prepare("SELECT plan_id, COUNT(*) AS cnt FROM users GROUP BY plan_id")
+      .all() as DbRow[];
+    const usersByPlan: Record<string, number> = {};
+    for (const r of planRows) {
+      usersByPlan[String(r.plan_id)] = Number(r.cnt ?? 0);
+    }
+    return {
+      totalUsers,
+      activeUsers,
+      totalJobs,
+      solvesThisMonth: Number(usageRow.solves ?? 0),
+      cpuSecondsThisMonth: Number(usageRow.cpu ?? 0),
+      geoRoutesThisMonth: Number(usageRow.geo ?? 0),
+      activeApiKeys,
+      usersByPlan,
+    };
+  }
+
+  createAuthToken(input: {
+    tokenHash: string;
+    userId: string;
+    purpose: "password_reset" | "email_verify";
+    expiresAt: string;
+  }): void {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO auth_tokens (token_hash, user_id, purpose, expires_at, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(input.tokenHash, input.userId, input.purpose, input.expiresAt, now);
+  }
+
+  consumeAuthToken(
+    tokenHash: string,
+    purpose: "password_reset" | "email_verify",
+  ): { userId: string } | null {
+    const now = new Date().toISOString();
+    return runInTransaction(this.db, () => {
+      const row = this.db
+        .prepare(
+          `SELECT user_id FROM auth_tokens
+           WHERE token_hash = ? AND purpose = ? AND used_at IS NULL AND expires_at > ?`,
+        )
+        .get(tokenHash, purpose, now) as DbRow | undefined;
+      if (!row) return null;
+      this.db
+        .prepare("UPDATE auth_tokens SET used_at = ? WHERE token_hash = ?")
+        .run(now, tokenHash);
+      return { userId: String(row.user_id) };
+    });
+  }
+
+  markEmailVerified(userId: string): void {
+    const now = new Date().toISOString();
+    this.db
+      .prepare("UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?")
+      .run(now, now, userId);
+  }
+
+  private mapBillingOrderRow(row: DbRow): BillingOrderItem {
+    const parsedPlan = PlanIdSchema.safeParse(String(row.plan_id));
+    const rawStatus = String(row.status);
+    const status: BillingOrderStatus =
+      rawStatus === "paid" || rawStatus === "failed" || rawStatus === "expired"
+        ? rawStatus
+        : "pending";
+    return {
+      id: String(row.id),
+      userId: String(row.user_id),
+      planId: parsedPlan.success ? parsedPlan.data : "starter",
+      amountVnd: Number(row.amount_vnd ?? 0),
+      currency: String(row.currency ?? "VND"),
+      provider: String(row.provider),
+      status,
+      paymentCode: String(row.payment_code),
+      qrUrl: row.qr_url === null ? null : String(row.qr_url),
+      paidAt: row.paid_at === null ? null : String(row.paid_at),
+      createdAt: String(row.created_at),
+    };
+  }
+
+  createBillingOrder(input: {
+    id: string;
+    userId: string;
+    planId: PlanId;
+    amountVnd: number;
+    currency?: string;
+    provider: string;
+    paymentCode: string;
+    qrUrl: string | null;
+  }): BillingOrderItem {
+    const now = new Date().toISOString();
+    const currency = input.currency ?? "VND";
+    this.db
+      .prepare(
+        `INSERT INTO billing_orders (
+           id, user_id, plan_id, amount_vnd, currency, provider, status, payment_code, qr_url, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.userId,
+        input.planId,
+        input.amountVnd,
+        currency,
+        input.provider,
+        input.paymentCode,
+        input.qrUrl,
+        now,
+      );
+    const created = this.findBillingOrderByPaymentCode(input.paymentCode);
+    if (!created) {
+      throw new Error("Failed to load newly created billing order");
+    }
+    return created;
+  }
+
+  listBillingOrdersByUser(userId: string): BillingOrderItem[] {
+    const rows = this.db
+      .prepare("SELECT * FROM billing_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 50")
+      .all(userId) as DbRow[];
+    return rows.map((r) => this.mapBillingOrderRow(r));
+  }
+
+  findBillingOrderByPaymentCode(paymentCode: string): BillingOrderItem | null {
+    const row = this.db
+      .prepare("SELECT * FROM billing_orders WHERE payment_code = ?")
+      .get(paymentCode) as DbRow | undefined;
+    return row ? this.mapBillingOrderRow(row) : null;
+  }
+
+  markBillingOrderPaidAndActivatePlan(
+    paymentCode: string,
+    providerRef?: string | null,
+  ): { order: BillingOrderItem; alreadyPaid: boolean } | null {
+    const now = new Date().toISOString();
+    return runInTransaction(this.db, () => {
+      const existing = this.findBillingOrderByPaymentCode(paymentCode);
+      if (!existing) return null;
+      if (existing.status === "paid") {
+        return { order: existing, alreadyPaid: true };
+      }
+      this.db
+        .prepare(
+          `UPDATE billing_orders
+           SET status = 'paid', paid_at = ?, provider_ref = COALESCE(?, provider_ref)
+           WHERE payment_code = ?`,
+        )
+        .run(now, providerRef ?? null, paymentCode);
+
+      const expiresIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+      this.db
+        .prepare("UPDATE users SET plan_id = ?, updated_at = ? WHERE id = ?")
+        .run(existing.planId, now, existing.userId);
+      this.db
+        .prepare("UPDATE subscriptions SET status = 'cancelled' WHERE user_id = ? AND status = 'active'")
+        .run(existing.userId);
+      this.db
+        .prepare(
+          `INSERT INTO subscriptions (id, user_id, plan_id, status, provider, external_ref, started_at, expires_at, created_at)
+           VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          crypto.randomUUID(),
+          existing.userId,
+          existing.planId,
+          existing.provider,
+          providerRef ?? existing.paymentCode,
+          now,
+          expiresIso,
+          now,
+        );
+
+      const updated = this.findBillingOrderByPaymentCode(paymentCode)!;
+      return { order: updated, alreadyPaid: false };
+    });
   }
 
   appendAuditLog(input: AppendAuditLogInput): void {

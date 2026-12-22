@@ -56,6 +56,7 @@ const USER_ME: AuthMeResponse = {
     status: "active",
     hasPassword: true,
     providers: [],
+    emailVerifiedAt: null,
     createdAt: "2026-12-06T00:00:00.000Z",
   },
   plan: {

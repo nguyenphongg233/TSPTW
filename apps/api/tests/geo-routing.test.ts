@@ -159,6 +159,7 @@ describe("Geo API Routes & Solving Hanoi/HCMC Presets with Real Binary", () => {
         maxQueueDepth: 8,
         rateLimitMax: 200,
         solveRateLimitMax: 50,
+        trustProxy: true,
         osrmBaseUrl: "http://127.0.0.1:9",
       },
     });
@@ -205,10 +206,14 @@ describe("Geo API Routes & Solving Hanoi/HCMC Presets with Real Binary", () => {
       { presetName: "vn_64_ca_mau", expectedN: 20, timeLimitSec: 0.3 },
     ] as const;
 
-    for (const tc of cases) {
+    for (let idx = 0; idx < cases.length; idx++) {
+      const tc = cases[idx]!;
+      const clientIp = `198.51.100.${10 + idx}`;
+      const ipHeaders = { "x-forwarded-for": clientIp };
       const detailRes = await server.app.inject({
         method: "GET",
         url: `/api/v1/geo/presets/${tc.presetName}`,
+        headers: ipHeaders,
       });
       expect(detailRes.statusCode).toBe(200);
       const preset = detailRes.json();
@@ -218,6 +223,7 @@ describe("Geo API Routes & Solving Hanoi/HCMC Presets with Real Binary", () => {
       const solveRes = await server.app.inject({
         method: "POST",
         url: "/api/v1/solve",
+        headers: ipHeaders,
         payload: {
           input: {
             kind: "structured",
@@ -240,11 +246,15 @@ describe("Geo API Routes & Solving Hanoi/HCMC Presets with Real Binary", () => {
       expect(solved.routingMeta.provider).toBe("haversine");
       expect(solved.n).toBe(tc.expectedN + 1); // N stops + closed return sink
 
-      const sseResp = await fetch(`${baseUrl}${solved.streamUrl}`);
+      const sseResp = await fetch(`${baseUrl}${solved.streamUrl}`, { headers: ipHeaders });
       const sseText = await sseResp.text();
       expect(sseText).toContain("event: summary");
 
-      const jobRes = await server.app.inject({ method: "GET", url: `/api/v1/jobs/${solved.jobId}` });
+      const jobRes = await server.app.inject({
+        method: "GET",
+        url: `/api/v1/jobs/${solved.jobId}`,
+        headers: ipHeaders,
+      });
       expect(jobRes.statusCode).toBe(200);
       const job = jobRes.json();
       expect(job.status).toBe("completed");
@@ -254,6 +264,7 @@ describe("Geo API Routes & Solving Hanoi/HCMC Presets with Real Binary", () => {
       const schedRes = await server.app.inject({
         method: "GET",
         url: `/api/v1/jobs/${solved.jobId}/schedule`,
+        headers: ipHeaders,
       });
       expect(schedRes.statusCode).toBe(200);
       expect(schedRes.json().stops).toHaveLength(tc.expectedN + 1);
@@ -261,9 +272,11 @@ describe("Geo API Routes & Solving Hanoi/HCMC Presets with Real Binary", () => {
   });
 
   it("relaxes all vertices to s=0, e=0, l=INF when ignoreTimeWindows is enabled", async () => {
+    const ipHeaders = { "x-forwarded-for": "198.51.100.99" };
     const presetRes = await server.app.inject({
       method: "GET",
       url: "/api/v1/geo/presets/vn_02_ha_tay_son_tay",
+      headers: ipHeaders,
     });
     expect(presetRes.statusCode).toBe(200);
     const preset = presetRes.json();
@@ -271,6 +284,7 @@ describe("Geo API Routes & Solving Hanoi/HCMC Presets with Real Binary", () => {
     const solveRes = await server.app.inject({
       method: "POST",
       url: "/api/v1/solve",
+      headers: ipHeaders,
       payload: {
         input: {
           kind: "structured",
@@ -290,10 +304,14 @@ describe("Geo API Routes & Solving Hanoi/HCMC Presets with Real Binary", () => {
     expect(solveRes.statusCode).toBe(202);
     const solved = solveRes.json();
 
-    const sseResp = await fetch(`${baseUrl}${solved.streamUrl}`);
+    const sseResp = await fetch(`${baseUrl}${solved.streamUrl}`, { headers: ipHeaders });
     await sseResp.text();
 
-    const jobRes = await server.app.inject({ method: "GET", url: `/api/v1/jobs/${solved.jobId}` });
+    const jobRes = await server.app.inject({
+      method: "GET",
+      url: `/api/v1/jobs/${solved.jobId}`,
+      headers: ipHeaders,
+    });
     expect(jobRes.statusCode).toBe(200);
     const job = jobRes.json();
     expect(job.status).toBe("completed");

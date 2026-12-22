@@ -1,33 +1,70 @@
 import { z } from "zod";
 import {
+  AdminAuditLogsResponseSchema,
+  AdminStatsResponseSchema,
+  AdminUserItemSchema,
+  AdminUsersListResponseSchema,
   AuthMeResponseSchema,
+  AuthUserSchema,
+  BillingOrderItemSchema,
   CancelJobResponseSchema,
+  CreateApiKeyResponseSchema,
+  CreateCheckoutResponseSchema,
+  DeleteJobResponseSchema,
   ErrorResponseSchema,
   GeoPresetDetailSchema,
   GeoPresetListResponseSchema,
   GeoRouteResponseSchema,
+  GeoSearchResponseSchema,
   HealthResponseSchema,
   JobDetailSchema,
   JobListResponseSchema,
+  ListApiKeysResponseSchema,
+  ListBillingOrdersResponseSchema,
+  ListPlansResponseSchema,
+  ListSessionsResponseSchema,
+  OkMessageResponseSchema,
   PresetCatalogResponseSchema,
   PresetDetailResponseSchema,
   SolveResponseSchema,
+  SubscriptionMeResponseSchema,
+  type AdminAuditLogsResponse,
+  type AdminStatsResponse,
+  type AdminUpdateUserRequest,
+  type AdminUserItem,
+  type AdminUsersListResponse,
   type AuthMeResponse,
+  type AuthUser,
+  type BillingOrderItem,
   type CancelJobResponse,
   type ChangePasswordRequest,
+  type ChangePlanRequest,
   type Coordinate2D,
+  type CreateApiKeyRequest,
+  type CreateApiKeyResponse,
+  type CreateCheckoutRequest,
+  type CreateCheckoutResponse,
+  type DeleteJobResponse,
   type GeoPresetDetail,
   type GeoPresetListResponse,
   type GeoRouteResponse,
+  type GeoSearchResponse,
   type HealthResponse,
   type JobDetail,
   type JobListResponse,
+  type ListApiKeysResponse,
+  type ListBillingOrdersResponse,
+  type ListPlansResponse,
+  type ListSessionsResponse,
   type LoginRequest,
+  type OkMessageResponse,
   type PresetCatalogResponse,
   type PresetDetailResponse,
   type RegisterRequest,
+  type ResetPasswordRequest,
   type SolveRequest,
   type SolveResponse,
+  type SubscriptionMeResponse,
 } from "@tsptw/shared";
 
 export class ApiError extends Error {
@@ -211,6 +248,14 @@ export async function cancelJob(jobId: string): Promise<CancelJobResponse> {
   );
 }
 
+export async function deleteJob(jobId: string): Promise<DeleteJobResponse> {
+  return requestJson(
+    `/api/v1/jobs/${encodeURIComponent(jobId)}`,
+    { method: "DELETE" },
+    (d) => DeleteJobResponseSchema.parse(d),
+  );
+}
+
 export interface LeaderboardRow {
   suite: string;
   instance: string;
@@ -343,4 +388,249 @@ export function getGoogleOAuthUrl(nextPath = "/"): string {
   const safeNext = sanitizeClientNextPath(nextPath);
   const base = getApiBaseUrl();
   return `${base}/api/v1/auth/google/start?next=${encodeURIComponent(safeNext)}`;
+}
+
+const OkFlagResponseSchema = z.object({
+  ok: z.boolean(),
+});
+
+const AdminUpdateUserResponseSchema = z.object({
+  user: AdminUserItemSchema,
+});
+
+export async function listApiKeys(): Promise<ListApiKeysResponse> {
+  return requestJson("/api/v1/api-keys", undefined, (d) =>
+    ListApiKeysResponseSchema.parse(d),
+  );
+}
+
+export async function createApiKey(
+  payload: CreateApiKeyRequest,
+): Promise<CreateApiKeyResponse> {
+  return requestJson(
+    "/api/v1/api-keys",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    (d) => CreateApiKeyResponseSchema.parse(d),
+  );
+}
+
+export async function revokeApiKey(id: string): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/v1/api-keys/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+    (d) => OkFlagResponseSchema.parse(d),
+  );
+}
+
+export async function rotateApiKey(id: string): Promise<CreateApiKeyResponse> {
+  return requestJson(
+    `/api/v1/api-keys/${encodeURIComponent(id)}/rotate`,
+    { method: "POST" },
+    (d) => CreateApiKeyResponseSchema.parse(d),
+  );
+}
+
+export async function listSessions(): Promise<ListSessionsResponse> {
+  return requestJson("/api/v1/auth/sessions", undefined, (d) =>
+    ListSessionsResponseSchema.parse(d),
+  );
+}
+
+export async function revokeSession(id: string): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/v1/auth/sessions/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+    (d) => OkFlagResponseSchema.parse(d),
+  );
+}
+
+export async function listPlans(): Promise<ListPlansResponse> {
+  return requestJson("/api/v1/plans", undefined, (d) =>
+    ListPlansResponseSchema.parse(d),
+  );
+}
+
+export async function getSubscriptionMe(): Promise<SubscriptionMeResponse> {
+  return requestJson("/api/v1/subscriptions/me", undefined, (d) =>
+    SubscriptionMeResponseSchema.parse(d),
+  );
+}
+
+export async function changeSubscriptionPlan(
+  planId: ChangePlanRequest["planId"],
+): Promise<SubscriptionMeResponse> {
+  return requestJson(
+    "/api/v1/subscriptions/change",
+    {
+      method: "POST",
+      body: JSON.stringify({ planId }),
+    },
+    (d) => SubscriptionMeResponseSchema.parse(d),
+  );
+}
+
+export async function listAdminUsers(params: {
+  limit?: number;
+  offset?: number;
+  search?: string;
+  planId?: string;
+  status?: string;
+} = {}): Promise<AdminUsersListResponse> {
+  const qs = new URLSearchParams();
+  if (params.limit !== undefined) qs.set("limit", String(params.limit));
+  if (params.offset !== undefined) qs.set("offset", String(params.offset));
+  if (params.search) qs.set("search", params.search);
+  if (params.planId) qs.set("planId", params.planId);
+  if (params.status) qs.set("status", params.status);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson(`/api/v1/admin/users${suffix}`, undefined, (d) =>
+    AdminUsersListResponseSchema.parse(d),
+  );
+}
+
+export async function updateAdminUser(
+  id: string,
+  patch: AdminUpdateUserRequest,
+): Promise<{ user: Partial<AdminUserItem> & Pick<AuthUser, "id" | "email" | "displayName" | "role" | "planId" | "status" | "emailVerifiedAt" | "createdAt"> }> {
+  return requestJson(
+    `/api/v1/admin/users/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    },
+    (d) => {
+      const wrapped = AdminUpdateUserResponseSchema.safeParse(d);
+      if (wrapped.success) return wrapped.data;
+      const fullItem = AdminUserItemSchema.safeParse(d);
+      if (fullItem.success) return { user: fullItem.data };
+      const authUser = AuthUserSchema.parse(d);
+      return {
+        user: {
+          id: authUser.id,
+          email: authUser.email,
+          displayName: authUser.displayName,
+          role: authUser.role,
+          planId: authUser.planId,
+          status: authUser.status,
+          emailVerifiedAt: authUser.emailVerifiedAt,
+          createdAt: authUser.createdAt,
+        },
+      };
+    },
+  );
+}
+
+export async function listAdminAuditLogs(params: {
+  limit?: number;
+  offset?: number;
+  action?: string;
+} = {}): Promise<AdminAuditLogsResponse> {
+  const qs = new URLSearchParams();
+  if (params.limit !== undefined) qs.set("limit", String(params.limit));
+  if (params.offset !== undefined) qs.set("offset", String(params.offset));
+  if (params.action) qs.set("action", params.action);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson(`/api/v1/admin/audit-logs${suffix}`, undefined, (d) =>
+    AdminAuditLogsResponseSchema.parse(d),
+  );
+}
+
+export async function getAdminStats(): Promise<AdminStatsResponse> {
+  return requestJson("/api/v1/admin/stats", undefined, (d) =>
+    AdminStatsResponseSchema.parse(d),
+  );
+}
+
+export async function requestPasswordReset(email: string): Promise<OkMessageResponse> {
+  return requestJson(
+    "/api/v1/auth/forgot-password",
+    {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    },
+    (d) => OkMessageResponseSchema.parse(d),
+  );
+}
+
+export async function resetPassword(
+  payload: ResetPasswordRequest,
+): Promise<OkMessageResponse> {
+  return requestJson(
+    "/api/v1/auth/reset-password",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    (d) => OkMessageResponseSchema.parse(d),
+  );
+}
+
+export async function requestEmailVerification(): Promise<OkMessageResponse> {
+  return requestJson(
+    "/api/v1/auth/verify-email/request",
+    { method: "POST" },
+    (d) => OkMessageResponseSchema.parse(d),
+  );
+}
+
+export async function confirmEmailVerification(token: string): Promise<OkMessageResponse> {
+  return requestJson(
+    "/api/v1/auth/verify-email/confirm",
+    {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    },
+    (d) => OkMessageResponseSchema.parse(d),
+  );
+}
+
+const BillingWebhookResponseSchema = z.object({
+  ok: z.boolean(),
+  order: BillingOrderItemSchema,
+  alreadyPaid: z.boolean().optional(),
+});
+
+export async function searchGeoPlaces(
+  query: string,
+  limit = 5,
+): Promise<GeoSearchResponse> {
+  const qs = new URLSearchParams({ q: query, limit: String(limit) });
+  return requestJson(`/api/v1/geo/search?${qs.toString()}`, undefined, (d) =>
+    GeoSearchResponseSchema.parse(d),
+  );
+}
+
+export async function createBillingCheckout(
+  planId: CreateCheckoutRequest["planId"],
+): Promise<CreateCheckoutResponse> {
+  return requestJson(
+    "/api/v1/subscriptions/checkout",
+    {
+      method: "POST",
+      body: JSON.stringify({ planId }),
+    },
+    (d) => CreateCheckoutResponseSchema.parse(d),
+  );
+}
+
+export async function listBillingOrders(): Promise<ListBillingOrdersResponse> {
+  return requestJson("/api/v1/subscriptions/orders", undefined, (d) =>
+    ListBillingOrdersResponseSchema.parse(d),
+  );
+}
+
+export async function confirmSandboxBillingWebhook(
+  paymentCode: string,
+): Promise<{ ok: boolean; order: BillingOrderItem; alreadyPaid?: boolean }> {
+  return requestJson(
+    "/api/v1/subscriptions/webhook",
+    {
+      method: "POST",
+      body: JSON.stringify({ paymentCode }),
+    },
+    (d) => BillingWebhookResponseSchema.parse(d),
+  );
 }

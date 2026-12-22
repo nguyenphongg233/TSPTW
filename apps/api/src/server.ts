@@ -14,15 +14,19 @@ import { openSqliteDatabase } from "./db/client.js";
 import { AuthRepository } from "./db/auth-repository.js";
 import { JobRepository } from "./db/repository.js";
 import { registerAuthMiddleware, resolveAllowedOrigins } from "./middleware/auth.js";
+import { registerAdminRoutes } from "./routes/admin.js";
+import { registerApiKeysRoutes } from "./routes/api-keys.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerGeoRoutes } from "./routes/geo.js";
 import { registerJobsRoutes } from "./routes/jobs.js";
 import { registerPresetsRoutes } from "./routes/presets.js";
 import { registerSolveRoutes } from "./routes/solve.js";
+import { registerSubscriptionsRoutes } from "./routes/subscriptions.js";
 import { AuthService, type GoogleOAuthFetcher } from "./services/auth-service.js";
 import { GeoRoutingService, JobMatrixCache } from "./services/geo-routing.js";
 import { ValidationError } from "./services/inp-validator.js";
 import { JobManager, JobManagerError } from "./services/job-manager.js";
+import { createMailer } from "./services/mailer.js";
 import { MdsCache } from "./services/mds-projector.js";
 import { PresetLoader } from "./services/preset-loader.js";
 
@@ -100,8 +104,19 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
   repo.markOrphanedJobsFailed();
   const authRepo = new AuthRepository(db);
   authRepo.seedDefaultPlans();
+  repo.pruneExpiredJobsByRetention();
+  const retentionTimer = setInterval(() => {
+    try {
+      repo.pruneExpiredJobsByRetention();
+    } catch (err) {
+      app.log.warn({ err }, "Periodic job retention cleanup failed");
+    }
+  }, 6 * 60 * 60 * 1000);
+  retentionTimer.unref();
+  const mailer = createMailer(config, app.log);
   const authService = new AuthService(authRepo, config, {
     googleFetcher: options.googleFetcher,
+    mailer,
   });
   await authService.seedAdminIfConfigured();
   registerAuthMiddleware(app, authService, config);
@@ -110,6 +125,8 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
   const geoRouting = new GeoRoutingService({
     osrmBaseUrl: config.osrmBaseUrl,
     osrmTimeoutMs: config.osrmTimeoutMs,
+    nominatimBaseUrl: config.nominatimBaseUrl,
+    nominatimTimeoutMs: config.nominatimTimeoutMs,
   });
   const jobMatrixCache = new JobMatrixCache(128);
   const jobManager = new JobManager(repo, {
@@ -122,6 +139,13 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
     watchdogGraceMs: options.watchdogGraceMs,
     killGraceMs: options.killGraceMs,
     logger: app.log,
+    onJobFinished: ({ jobId, cpuSeconds }) => {
+      if (cpuSeconds <= 0) return;
+      const owner = repo.getJobOwner(jobId);
+      if (!owner?.userId) return;
+      const yearMonth = new Date().toISOString().slice(0, 7);
+      authRepo.incrementMonthlyUsage(owner.userId, yearMonth, { cpuSeconds });
+    },
   });
 
   app.setErrorHandler((err: FastifyError, _req, reply) => {
@@ -199,12 +223,26 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
   });
 
   registerAuthRoutes(app, { config, authService });
-  registerSolveRoutes(app, { config, repo, jobManager, presetLoader, mdsCache, geoRouting, jobMatrixCache });
-  registerJobsRoutes(app, { repo, jobManager, presetLoader, jobMatrixCache });
+  registerApiKeysRoutes(app, { authService });
+  registerSubscriptionsRoutes(app, { authService });
+  registerAdminRoutes(app, { authService });
+  registerSolveRoutes(app, {
+    config,
+    repo,
+    jobManager,
+    presetLoader,
+    mdsCache,
+    geoRouting,
+    jobMatrixCache,
+    authRepo,
+    authService,
+  });
+  registerJobsRoutes(app, { repo, jobManager, presetLoader, jobMatrixCache, authService });
   registerPresetsRoutes(app, { config, presetLoader, mdsCache });
-  registerGeoRoutes(app, { config, geoRouting });
+  registerGeoRoutes(app, { config, geoRouting, authRepo, authService });
 
   app.addHook("onClose", async () => {
+    clearInterval(retentionTimer);
     await jobManager.shutdown();
     db.close();
   });

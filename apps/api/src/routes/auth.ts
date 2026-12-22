@@ -3,8 +3,13 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import {
   ChangePasswordRequestSchema,
+  ForgotPasswordRequestSchema,
+  ListSessionsResponseSchema,
   LoginRequestSchema,
+  OkMessageResponseSchema,
   RegisterRequestSchema,
+  ResetPasswordRequestSchema,
+  VerifyEmailConfirmRequestSchema,
 } from "@tsptw/shared";
 import type { ApiConfig } from "../config.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -32,6 +37,10 @@ const GoogleCallbackQuerySchema = z.object({
   code: z.string().max(2048).optional(),
   state: z.string().max(256).optional(),
   error: z.string().max(128).optional(),
+});
+
+const SessionIdParamsSchema = z.object({
+  id: z.string().min(12).max(64),
 });
 
 function buildRequestMeta(req: FastifyRequest) {
@@ -291,6 +300,130 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
         );
         return reply.redirect(loginErrUrl);
       }
+    },
+  );
+
+  typed.get(
+    "/api/v1/auth/sessions",
+    {
+      preHandler: requireAuth,
+      schema: {
+        response: {
+          200: ListSessionsResponseSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      const items = deps.authService.listSessions(req.auth.user!.id, req.auth.sessionTokenHash);
+      return { items };
+    },
+  );
+
+  typed.delete(
+    "/api/v1/auth/sessions/:id",
+    {
+      preHandler: requireAuth,
+      schema: {
+        params: SessionIdParamsSchema,
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      deps.authService.revokeSession(req.auth.user!.id, req.params.id, req.ip || null);
+      return { ok: true };
+    },
+  );
+
+  typed.post(
+    "/api/v1/auth/forgot-password",
+    {
+      config: {
+        rateLimit: {
+          max: deps.config.authRateLimitMax,
+          timeWindow: 60_000,
+          keyGenerator: (req: FastifyRequest) => req.ip,
+        },
+      },
+      schema: {
+        body: ForgotPasswordRequestSchema,
+        response: {
+          200: OkMessageResponseSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      return deps.authService.requestPasswordReset(req.body.email, req.ip || null);
+    },
+  );
+
+  typed.post(
+    "/api/v1/auth/reset-password",
+    {
+      config: {
+        rateLimit: {
+          max: deps.config.authRateLimitMax,
+          timeWindow: 60_000,
+          keyGenerator: (req: FastifyRequest) => req.ip,
+        },
+      },
+      schema: {
+        body: ResetPasswordRequestSchema,
+        response: {
+          200: OkMessageResponseSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      return deps.authService.resetPassword(req.body.token, req.body.newPassword, req.ip || null);
+    },
+  );
+
+  typed.post(
+    "/api/v1/auth/verify-email/request",
+    {
+      preHandler: requireAuth,
+      config: {
+        rateLimit: {
+          max: deps.config.authRateLimitMax,
+          timeWindow: 60_000,
+          keyGenerator: (req: FastifyRequest) => req.auth.user?.id ?? req.ip,
+        },
+      },
+      schema: {
+        response: {
+          200: OkMessageResponseSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      return deps.authService.requestEmailVerification(req.auth.user!, req.ip || null);
+    },
+  );
+
+  typed.post(
+    "/api/v1/auth/verify-email/confirm",
+    {
+      config: {
+        rateLimit: {
+          max: deps.config.authRateLimitMax,
+          timeWindow: 60_000,
+          keyGenerator: (req: FastifyRequest) => req.ip,
+        },
+      },
+      schema: {
+        body: VerifyEmailConfirmRequestSchema,
+        response: {
+          200: OkMessageResponseSchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      return deps.authService.confirmEmailVerification(req.body.token, req.ip || null);
     },
   );
 }

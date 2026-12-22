@@ -178,8 +178,8 @@ export function AuthCard({
     >
       <div className="flex items-start justify-between gap-3">
         {embedded ? (
-          <div className="space-y-1.5">
-            <h1 className="text-[28px] font-semibold leading-[1.2] tracking-[-0.025em] text-[var(--text-primary)]">
+          <div className="space-y-1">
+            <h1 className="text-[24px] font-semibold leading-[1.25] tracking-[-0.02em] text-[var(--text-primary)]">
               {mode === "login" ? "Sign in" : "Create account"}
             </h1>
             <p className="text-[14px] font-normal text-[var(--text-secondary)]">
@@ -453,7 +453,7 @@ export function AuthCard({
       <div
         className={
           embedded
-            ? "mt-6 text-left text-[13px] text-[var(--text-secondary)]"
+            ? "mt-6 text-center text-[13px] text-[var(--text-secondary)]"
             : "mt-4 border-t border-[var(--border-subtle)] pt-3 text-center text-xs text-[var(--text-secondary)]"
         }
       >

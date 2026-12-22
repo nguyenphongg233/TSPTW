@@ -161,11 +161,11 @@ export function AuthCard({
   };
 
   const inputBaseClass = embedded
-    ? "h-[42px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-shadow focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15"
+    ? "h-[44px] w-full rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-shadow focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15"
     : "h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none";
 
   const passwordInputClass = embedded
-    ? "h-[42px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] pl-3 pr-10 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-shadow focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15"
+    ? "h-[44px] w-full rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] pl-4 pr-11 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-shadow focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15"
     : "h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] pl-8 pr-9 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none";
 
   return (
@@ -178,14 +178,14 @@ export function AuthCard({
     >
       <div className="flex items-start justify-between gap-3">
         {embedded ? (
-          <div className="space-y-1">
-            <h1 className="text-[24px] font-semibold leading-[1.25] tracking-[-0.02em] text-[var(--text-primary)]">
-              {mode === "login" ? "Sign in" : "Create account"}
+          <div className="space-y-1.5">
+            <h1 className="text-[32px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--text-primary)]">
+              {mode === "login" ? "Welcome back!" : "Create account"}
             </h1>
-            <p className="text-[14px] font-normal text-[var(--text-secondary)]">
+            <p className="text-[14px] font-medium text-[var(--text-primary)]">
               {mode === "login"
-                ? "Continue to your workspace."
-                : "Set up your route optimization workspace."}
+                ? "Sign in to TSPTW Studio"
+                : "Start optimizing routes in seconds"}
             </p>
           </div>
         ) : (
@@ -218,20 +218,18 @@ export function AuthCard({
       {displayedError && (
         <div
           role="alert"
-          className="mt-5 flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs text-[var(--danger-soft-text)]"
+          className="mt-5 flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3.5 py-2.5 text-xs text-[var(--danger-soft-text)]"
         >
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{displayedError}</span>
         </div>
       )}
 
-      {loaded && googleOAuthEnabled && (
+      {!embedded && loaded && googleOAuthEnabled && (
         <div className="mt-6">
           <a
             href={getGoogleOAuthUrl(nextPath)}
-            className={`flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] ${
-              embedded ? "h-[42px] text-[14px]" : "h-9 text-[13px]"
-            }`}
+            className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
           >
             <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -307,7 +305,7 @@ export function AuthCard({
               maxLength={160}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
+              placeholder="name@email.com"
               className={inputBaseClass}
             />
           </div>
@@ -321,7 +319,7 @@ export function AuthCard({
             >
               Password
             </label>
-            {mode === "login" && (
+            {!embedded && mode === "login" && (
               <Link
                 href={forgotPasswordHref}
                 className="text-xs font-medium text-[var(--accent-soft-text)] hover:underline"
@@ -349,7 +347,9 @@ export function AuthCard({
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute right-2.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className={`absolute top-1/2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] ${
+                embedded ? "right-3.5" : "right-2.5"
+              }`}
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" />
@@ -417,7 +417,9 @@ export function AuthCard({
                 type="button"
                 onClick={() => setShowConfirmPassword((prev) => !prev)}
                 aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
-                className="absolute right-2.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className={`absolute top-1/2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] ${
+                  embedded ? "right-3.5" : "right-2.5"
+                }`}
               >
                 {showConfirmPassword ? (
                   <EyeOff className="h-4 w-4" />
@@ -441,46 +443,112 @@ export function AuthCard({
         <button
           type="submit"
           disabled={loading}
-          className={`mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#C8102E] px-3 font-medium text-white transition-all hover:bg-[#A20D25] active:scale-[0.995] disabled:cursor-not-allowed disabled:opacity-60 ${
-            embedded ? "h-[42px] text-[14px]" : "h-9 text-[13px]"
+          className={`mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-2 bg-[#C8102E] px-4 font-semibold text-white transition-all hover:bg-[#A20D25] active:scale-[0.995] disabled:cursor-not-allowed disabled:opacity-60 ${
+            embedded ? "h-[44px] rounded-full text-[14px]" : "h-9 rounded-lg text-[13px]"
           }`}
         >
           {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-          <span>{mode === "login" ? "Sign in" : "Create account"}</span>
+          <span>{mode === "login" ? "Log in" : "Create account"}</span>
         </button>
       </form>
 
-      <div
-        className={
-          embedded
-            ? "mt-6 text-center text-[13px] text-[var(--text-secondary)]"
-            : "mt-4 border-t border-[var(--border-subtle)] pt-3 text-center text-xs text-[var(--text-secondary)]"
-        }
-      >
-        {mode === "login" ? (
-          <>
-            Need an account?{" "}
-            <button
-              type="button"
-              onClick={() => onModeChange("register")}
-              className="cursor-pointer font-medium text-[var(--accent-soft-text)] hover:underline"
-            >
-              Create one
-            </button>
-          </>
-        ) : (
-          <>
-            Already have an account?{" "}
-            <button
-              type="button"
-              onClick={() => onModeChange("login")}
-              className="cursor-pointer font-medium text-[var(--accent-soft-text)] hover:underline"
-            >
-              Sign in
-            </button>
-          </>
-        )}
-      </div>
+      {embedded && loaded && googleOAuthEnabled && (
+        <div className="mt-4">
+          <div className="my-3.5 text-center text-xs font-medium text-[var(--text-secondary)]">
+            OR
+          </div>
+          <a
+            href={getGoogleOAuthUrl(nextPath)}
+            className="flex h-[44px] w-full items-center justify-center gap-2.5 rounded-full border border-[var(--text-primary)] bg-[var(--bg-surface)] px-4 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+          >
+            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+              />
+            </svg>
+            <span>Log in with Google</span>
+          </a>
+        </div>
+      )}
+
+      {embedded ? (
+        <div className="mt-6 space-y-2.5 text-[13px]">
+          {mode === "login" && (
+            <div>
+              <Link
+                href={forgotPasswordHref}
+                className="font-medium text-[var(--text-primary)] underline underline-offset-4 transition-opacity hover:opacity-75"
+              >
+                Forgot my password
+              </Link>
+            </div>
+          )}
+          <div className="text-[var(--text-secondary)]">
+            {mode === "login" ? (
+              <>
+                Don&apos;t have an account?{" "}
+                <button
+                  type="button"
+                  onClick={() => onModeChange("register")}
+                  className="cursor-pointer font-semibold text-[var(--text-primary)] underline underline-offset-4 transition-opacity hover:opacity-75"
+                >
+                  Sign up
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{" "}
+                <button
+                  type="button"
+                  onClick={() => onModeChange("login")}
+                  className="cursor-pointer font-semibold text-[var(--text-primary)] underline underline-offset-4 transition-opacity hover:opacity-75"
+                >
+                  Log in
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="mt-4 border-t border-[var(--border-subtle)] pt-3 text-center text-xs text-[var(--text-secondary)]">
+          {mode === "login" ? (
+            <>
+              Need an account?{" "}
+              <button
+                type="button"
+                onClick={() => onModeChange("register")}
+                className="cursor-pointer font-medium text-[var(--accent-soft-text)] hover:underline"
+              >
+                Create one
+              </button>
+            </>
+          ) : (
+            <>
+              Already have an account?{" "}
+              <button
+                type="button"
+                onClick={() => onModeChange("login")}
+                className="cursor-pointer font-medium text-[var(--accent-soft-text)] hover:underline"
+              >
+                Sign in
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

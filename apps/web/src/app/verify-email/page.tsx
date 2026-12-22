@@ -41,11 +41,11 @@ function VerifyEmailContent() {
   return (
     <div className="w-full space-y-5">
       <div className="space-y-1.5">
-        <h1 className="text-[28px] font-semibold leading-[1.2] tracking-[-0.025em] text-[var(--text-primary)]">
+        <h1 className="text-[32px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--text-primary)]">
           Email verification
         </h1>
-        <p className="text-[14px] text-[var(--text-secondary)]">
-          Confirming your account email address.
+        <p className="text-[14px] font-medium text-[var(--text-primary)]">
+          Confirming your account email address
         </p>
       </div>
 
@@ -78,7 +78,7 @@ function VerifyEmailContent() {
 
       <Link
         href="/"
-        className="inline-flex h-[42px] w-full items-center justify-center rounded-lg bg-[#C8102E] px-3 text-[14px] font-medium text-white transition-all hover:bg-[#A20D25]"
+        className="inline-flex h-[44px] w-full items-center justify-center rounded-full bg-[#C8102E] px-4 text-[14px] font-semibold text-white transition-all hover:bg-[#A20D25]"
       >
         Back to Studio
       </Link>

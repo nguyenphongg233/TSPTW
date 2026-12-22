@@ -38,13 +38,18 @@ export function AuthPageShell({
         </footer>
       </main>
 
-      {/* Right column: full-bleed studio-lit 3D isometric artwork (60%) */}
-      <aside className="relative hidden overflow-hidden border-l border-[var(--border-subtle)] bg-[#F4F4F6] dark:bg-[#180E11] lg:block">
+      {/* Right column: seamless full-bleed studio-lit 3D isometric artwork (60%) */}
+      <aside className="relative hidden select-none overflow-hidden bg-[#F4F4F6] dark:bg-[#180E11] lg:block">
         <img
           src="/images/auth-hero-3d.jpg"
           alt=""
           aria-hidden="true"
-          className="h-full w-full object-cover object-center dark:brightness-90 dark:contrast-105"
+          draggable={false}
+          className="pointer-events-none h-full w-full select-none object-cover object-center dark:brightness-90 dark:contrast-105"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 w-40 bg-gradient-to-r from-[var(--bg-surface)] via-[var(--bg-surface)]/60 to-transparent"
         />
       </aside>
     </div>

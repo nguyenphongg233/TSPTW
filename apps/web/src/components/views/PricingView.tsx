@@ -37,6 +37,7 @@ import {
 import { useAuthStore } from "../../store/auth-store";
 import { usePreferencesStore } from "../../store/preferences-store";
 import { useWorkbenchStore } from "../../store/workbench-store";
+import { PaymentReceiptDocument } from "@/components/billing/PaymentReceiptDocument";
 
 type Language = "en" | "vi";
 
@@ -382,92 +383,6 @@ interface ActiveCheckout {
   order: BillingOrderItem;
   sandboxMode: boolean;
   planName: string;
-}
-
-function InvoiceContent({
-  order,
-  userLabel,
-  userEmail,
-  copy,
-}: {
-  order: BillingOrderItem;
-  userLabel: string;
-  userEmail: string;
-  copy: (typeof PRICING_COPY)[Language];
-}) {
-  const cycleText = order.billingCycle === "annual" ? copy.annualDetail : copy.monthlyDetail;
-  return (
-    <div className="space-y-5 bg-white p-6 text-[#20242C]">
-      <div className="flex items-start justify-between gap-4 border-b border-[#E5E7EB] pb-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#B4233A]">
-            TSPTW Studio · HUST Route Optimizer
-          </p>
-          <h3 className="mt-1 text-lg font-semibold text-[#20242C]">{copy.invoiceTitle}</h3>
-        </div>
-        <div className="text-right text-xs">
-          <div className="text-[#737B87]">{copy.invoiceNumber}</div>
-          <div className="font-mono-tabular mt-0.5 font-semibold text-[#20242C]">
-            {order.paymentCode}
-          </div>
-        </div>
-      </div>
-
-      <dl className="grid grid-cols-2 gap-4 text-xs">
-        <div>
-          <dt className="text-[#737B87]">{copy.invoiceBilledTo}</dt>
-          <dd className="mt-1 font-semibold text-[#20242C]">{userLabel}</dd>
-          {userEmail && <dd className="text-[#737B87]">{userEmail}</dd>}
-        </div>
-        <div className="text-right">
-          <dt className="text-[#737B87]">{copy.invoiceIssued}</dt>
-          <dd className="font-mono-tabular mt-1 text-[#20242C]">
-            {new Date(order.createdAt).toLocaleString()}
-          </dd>
-          {order.paidAt && (
-            <>
-              <dt className="mt-2 text-[#737B87]">{copy.invoicePaidAt}</dt>
-              <dd className="font-mono-tabular mt-0.5 font-medium text-[#16805D]">
-                {new Date(order.paidAt).toLocaleString()}
-              </dd>
-            </>
-          )}
-        </div>
-      </dl>
-
-      <table className="w-full border-collapse text-xs">
-        <thead>
-          <tr className="border-y border-[#E5E7EB] bg-[#F3F4F6] text-left text-[#737B87]">
-            <th className="px-3 py-2 font-medium">{copy.invoicePlan}</th>
-            <th className="px-3 py-2 font-medium">{copy.invoiceCycle}</th>
-            <th className="px-3 py-2 font-medium">{copy.provider}</th>
-            <th className="px-3 py-2 text-right font-medium">{copy.colAmount}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr className="border-b border-[#E5E7EB]">
-            <td className="px-3 py-3 font-semibold text-[#20242C]">
-              {formatPlanLabel(order.planId)}
-            </td>
-            <td className="px-3 py-3 text-[#20242C]">{cycleText}</td>
-            <td className="px-3 py-3 uppercase text-[#737B87]">{order.provider}</td>
-            <td className="font-mono-tabular px-3 py-3 text-right font-semibold text-[#20242C]">
-              {formatVnd(order.amountVnd)}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] bg-[#F8F9FB] px-4 py-3 text-xs">
-        <span className="font-medium text-[#737B87]">{copy.invoiceTotal}</span>
-        <span className="font-mono-tabular text-base font-bold text-[#16805D]">
-          {formatVnd(order.amountVnd)}
-        </span>
-      </div>
-
-      <p className="text-center text-xs text-[#737B87]">{copy.invoiceNote}</p>
-    </div>
-  );
 }
 
 export function PricingView() {
@@ -1161,16 +1076,23 @@ export function PricingView() {
           onClick={() => setActiveInvoice(null)}
         >
           <div
-            className="w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--pricing-border)] bg-white shadow-[var(--shadow-float)]"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--pricing-border)] bg-white shadow-[var(--shadow-float)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <InvoiceContent
-              order={activeInvoice}
-              userLabel={userDisplayLabel}
-              userEmail={userEmail}
-              copy={copy}
-            />
-            <div className="flex items-center justify-end gap-2 border-t border-[#E5E7EB] bg-[#F3F4F6] px-5 py-3">
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <PaymentReceiptDocument
+                order={activeInvoice}
+                plan={plans.find((p) => p.id === activeInvoice.planId) ?? null}
+                subscription={subscription}
+                customer={{
+                  id: authUser?.id ?? activeInvoice.userId,
+                  name: userDisplayLabel,
+                  email: userEmail || null,
+                }}
+                language={language}
+              />
+            </div>
+            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#E5E7EB] bg-[#F3F4F6] px-5 py-3">
               <button
                 type="button"
                 onClick={() => setActiveInvoice(null)}
@@ -1195,11 +1117,16 @@ export function PricingView() {
         activeInvoice &&
         createPortal(
           <div id="tsptw-dispatch-print-root" className="hidden print:block">
-            <InvoiceContent
+            <PaymentReceiptDocument
               order={activeInvoice}
-              userLabel={userDisplayLabel}
-              userEmail={userEmail}
-              copy={copy}
+              plan={plans.find((p) => p.id === activeInvoice.planId) ?? null}
+              subscription={subscription}
+              customer={{
+                id: authUser?.id ?? activeInvoice.userId,
+                name: userDisplayLabel,
+                email: userEmail || null,
+              }}
+              language={language}
             />
           </div>,
           document.body,

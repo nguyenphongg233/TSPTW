@@ -563,6 +563,20 @@ select:focus-visible {
     display: block !important;
     position: static !important;
   }
+
+  #tsptw-dispatch-print-root .tsptw-receipt-sheet {
+    min-height: 266mm !important;
+    max-height: 272mm !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    padding: 10mm 12mm !important;
+    box-sizing: border-box !important;
+    background: #FFFFFF !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    page-break-after: avoid !important;
+  }
 }
 
 input:-webkit-autofill,

@@ -575,3 +575,49 @@ input:-webkit-autofill:active {
   caret-color: var(--text-primary);
   transition: background-color 5000s ease-in-out 0s;
 }
+
+.pricing-surface {
+  --pricing-bg: #F8F9FB;
+  --pricing-card: #FFFFFF;
+  --pricing-text: #20242C;
+  --pricing-text-secondary: #737B87;
+  --pricing-border: #E5E7EB;
+  --pricing-border-strong: #D1D5DB;
+  --pricing-accent: #B4233A;
+  --pricing-accent-hover: #961C30;
+  --pricing-accent-soft: #FFF3F4;
+  --pricing-pro-bg: #FFF7F7;
+  --pricing-pro-border: #D894A0;
+  --pricing-muted: #F3F4F6;
+  --pricing-success: #16805D;
+  --pricing-success-bg: #ECFDF5;
+  --pricing-warning: #926619;
+  --pricing-warning-dot: #D6A04A;
+  --pricing-warning-bg: #FEF9EC;
+  --pricing-starter-icon-bg: #FEF9EC;
+  --pricing-starter-icon-text: #926619;
+  --pricing-starter-icon-border: #F3DFB2;
+}
+
+[data-theme="dark"] .pricing-surface {
+  --pricing-bg: var(--bg-app);
+  --pricing-card: var(--bg-surface);
+  --pricing-text: var(--text-primary);
+  --pricing-text-secondary: var(--text-secondary);
+  --pricing-border: var(--border-subtle);
+  --pricing-border-strong: var(--border-strong);
+  --pricing-accent: var(--accent);
+  --pricing-accent-hover: var(--accent-brand-hover);
+  --pricing-accent-soft: var(--accent-soft-bg);
+  --pricing-pro-bg: var(--bg-surface);
+  --pricing-pro-border: var(--border-accent);
+  --pricing-muted: var(--bg-subtle);
+  --pricing-success: var(--status-feasible);
+  --pricing-success-bg: var(--status-feasible-bg);
+  --pricing-warning: var(--warning-soft-text);
+  --pricing-warning-dot: var(--warning);
+  --pricing-warning-bg: var(--warning-soft-bg);
+  --pricing-starter-icon-bg: var(--warning-soft-bg);
+  --pricing-starter-icon-text: var(--warning-soft-text);
+  --pricing-starter-icon-border: var(--border-subtle);
+}

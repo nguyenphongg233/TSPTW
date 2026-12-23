@@ -59,14 +59,20 @@ interface TierMeta {
   tagline: string;
   cardClass: string;
   iconBoxClass: string;
+  priceClass: string;
+  quotaStripClass: string;
+  solverChipClass: string;
 }
 
 const DEFAULT_TIER_META: TierMeta = {
   Icon: Compass,
   tagline: "For learning & quick routing tests",
-  cardClass: "border-[var(--border-subtle)] bg-[var(--bg-surface)]",
+  cardClass: "border-[var(--pricing-border)] bg-[var(--pricing-card)]",
   iconBoxClass:
-    "border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary-on-subtle)]",
+    "border border-[var(--pricing-border)] bg-[var(--pricing-muted)] text-[var(--pricing-text-secondary)]",
+  priceClass: "text-[var(--pricing-text)]",
+  quotaStripClass: "bg-[var(--pricing-muted)]",
+  solverChipClass: "border border-[var(--pricing-border)] bg-[var(--pricing-card)]",
 };
 
 const TIER_META: Record<string, TierMeta> = {
@@ -74,21 +80,32 @@ const TIER_META: Record<string, TierMeta> = {
   starter: {
     Icon: Zap,
     tagline: "For solo dispatchers & small shops",
-    cardClass: "border-[var(--border-subtle)] bg-[var(--bg-surface)]",
+    cardClass: "border-[var(--pricing-border)] bg-[var(--pricing-card)]",
     iconBoxClass:
-      "border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]",
+      "border border-[var(--pricing-starter-icon-border)] bg-[var(--pricing-starter-icon-bg)] text-[var(--pricing-starter-icon-text)]",
+    priceClass: "text-[var(--pricing-text)]",
+    quotaStripClass: "bg-[var(--pricing-muted)]",
+    solverChipClass: "border border-[var(--pricing-border)] bg-[var(--pricing-card)]",
   },
   pro: {
     Icon: Rocket,
     tagline: "For dispatch teams & API automation",
-    cardClass: "border-[var(--border-accent)] bg-[var(--bg-surface)] ring-1 ring-[var(--border-accent)]",
-    iconBoxClass: "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]",
+    cardClass: "border-[var(--pricing-accent)] bg-[var(--pricing-pro-bg)]",
+    iconBoxClass:
+      "border border-[var(--pricing-pro-border)] bg-[var(--pricing-accent-soft)] text-[var(--pricing-accent)]",
+    priceClass: "text-[var(--pricing-accent)]",
+    quotaStripClass: "border border-[var(--pricing-border)] bg-[var(--pricing-card)]",
+    solverChipClass: "border border-[var(--pricing-border)] bg-[var(--pricing-card)]",
   },
   enterprise: {
     Icon: Building2,
     tagline: "For high-volume logistics & custom SLAs",
-    cardClass: "border-[var(--border-strong)] bg-[var(--bg-app)]",
-    iconBoxClass: "bg-[var(--text-primary)] text-[var(--bg-surface)]",
+    cardClass: "border-[var(--pricing-border-strong)] bg-[var(--pricing-card)]",
+    iconBoxClass:
+      "border border-[var(--pricing-border-strong)] bg-[var(--pricing-muted)] text-[var(--pricing-text)]",
+    priceClass: "text-[var(--pricing-text)]",
+    quotaStripClass: "bg-[var(--pricing-muted)]",
+    solverChipClass: "border border-[var(--pricing-border)] bg-[var(--pricing-card)]",
   },
 };
 
@@ -162,24 +179,24 @@ function getOrderStatusBadge(status: BillingOrderItem["status"]): {
   if (status === "paid") {
     return {
       label: "Paid",
-      className: "bg-[var(--status-feasible-bg)] text-[var(--status-feasible)]",
+      className: "bg-[var(--pricing-success-bg)] text-[var(--pricing-success)]",
     };
   }
   if (status === "pending") {
     return {
       label: "Pending",
-      className: "bg-[var(--status-tight-bg)] text-[var(--status-tight)]",
+      className: "bg-[var(--pricing-warning-bg)] text-[var(--pricing-warning)]",
     };
   }
   if (status === "failed") {
     return {
       label: "Failed",
-      className: "bg-[var(--status-violated-bg)] text-[var(--status-violated)]",
+      className: "bg-[var(--pricing-accent-soft)] text-[var(--pricing-accent)]",
     };
   }
   return {
     label: "Expired",
-    className: "bg-[var(--bg-subtle)] text-[var(--text-secondary-on-subtle)]",
+    className: "bg-[var(--pricing-muted)] text-[var(--pricing-text-secondary)]",
   };
 }
 
@@ -327,6 +344,7 @@ export function PricingView() {
   };
 
   return (
+    <div className="pricing-surface min-h-full bg-[var(--pricing-bg)]">
     <PageShell>
       <PageHeader
         title="Plans & Pricing"
@@ -336,7 +354,7 @@ export function PricingView() {
       {error && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-lg border border-[var(--border-accent)] bg-[var(--danger-soft-bg)] px-3.5 py-2.5 text-xs text-[var(--danger-soft-text)]"
+          className="flex items-center gap-2 rounded-lg border border-[var(--pricing-pro-border)] bg-[var(--pricing-accent-soft)] px-3.5 py-2.5 text-xs text-[var(--pricing-accent)]"
         >
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
@@ -347,7 +365,7 @@ export function PricingView() {
         <div
           role="group"
           aria-label="Billing cycle"
-          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1"
+          className="inline-flex items-center gap-1 rounded-lg border border-[var(--pricing-border)] bg-[var(--pricing-muted)] p-1"
         >
           <button
             type="button"
@@ -355,8 +373,8 @@ export function PricingView() {
             onClick={() => setBillingCycle("monthly")}
             className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
               billingCycle === "monthly"
-                ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
+                ? "bg-[var(--pricing-card)] text-[var(--pricing-text)] shadow-[var(--shadow-xs)]"
+                : "text-[var(--pricing-text-secondary)] hover:text-[var(--pricing-text)]"
             }`}
           >
             Monthly
@@ -367,32 +385,32 @@ export function PricingView() {
             onClick={() => setBillingCycle("annual")}
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
               billingCycle === "annual"
-                ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
+                ? "bg-[var(--pricing-card)] text-[var(--pricing-text)] shadow-[var(--shadow-xs)]"
+                : "text-[var(--pricing-text-secondary)] hover:text-[var(--pricing-text)]"
             }`}
           >
             <span>Annual</span>
-            <span className="rounded-full bg-[var(--accent-soft-bg)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-soft-text)]">
+            <span className="rounded-full bg-[var(--pricing-accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--pricing-accent)]">
               Save 20%
             </span>
           </button>
         </div>
 
         {authenticated && subscription && (
-          <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs text-[var(--text-secondary)] shadow-[var(--shadow-xs)]">
+          <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-[var(--pricing-border)] bg-[var(--pricing-card)] px-3.5 py-1.5 text-xs text-[var(--pricing-text-secondary)] shadow-[var(--shadow-xs)]">
             <span
               aria-hidden="true"
-              className="h-2 w-2 rounded-full bg-[var(--status-feasible)]"
+              className="h-2 w-2 rounded-full bg-[var(--pricing-success)]"
             />
             <span>
               Active:{" "}
-              <strong className="font-semibold text-[var(--text-primary)]">
+              <strong className="font-semibold text-[var(--pricing-text)]">
                 {currentPlan.name}
               </strong>
             </span>
             {subscription.currentPeriodEnd && (
               <>
-                <span aria-hidden="true" className="text-[var(--border-strong)]">
+                <span aria-hidden="true" className="text-[var(--pricing-border-strong)]">
                   ·
                 </span>
                 <span className="font-mono-tabular">
@@ -405,8 +423,8 @@ export function PricingView() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-12 text-xs text-[var(--text-secondary)]">
-          <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
+        <div className="flex items-center justify-center gap-2 py-12 text-xs text-[var(--pricing-text-secondary)]">
+          <Loader2 className="h-4 w-4 animate-spin text-[var(--pricing-accent)]" />
           <span>Loading plans...</span>
         </div>
       ) : (
@@ -426,16 +444,8 @@ export function PricingView() {
               const isPrimaryCta = isRecommended && (!authenticated || isUpgrade);
               const meta = TIER_META[plan.id] ?? DEFAULT_TIER_META;
               const TierIcon = meta.Icon;
-              const quotaStripClass = isEnterprise
-                ? "border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
-                : "bg-[var(--bg-subtle)]";
-              const solverChipClass = isEnterprise
-                ? "border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
-                : "border border-[var(--border-subtle)] bg-[var(--bg-app)]";
               const resolvedCardClass = isCurrent && !isRecommended
-                ? isEnterprise
-                  ? "border-[var(--border-accent)] bg-[var(--bg-app)]"
-                  : "border-[var(--border-accent)] bg-[var(--bg-surface)]"
+                ? "border-[var(--pricing-pro-border)] bg-[var(--pricing-card)]"
                 : meta.cardClass;
 
               return (
@@ -450,75 +460,75 @@ export function PricingView() {
                       >
                         <TierIcon strokeWidth={1.75} className="h-4 w-4" />
                       </span>
-                      <h2 className="truncate text-base font-semibold text-[var(--text-primary)]">
+                      <h2 className="truncate text-base font-semibold text-[var(--pricing-text)]">
                         {plan.name}
                       </h2>
                     </div>
 
                     {isCurrent ? (
-                      <span className="shrink-0 rounded-full bg-[var(--accent-soft-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]">
+                      <span className="shrink-0 rounded-full border border-[var(--pricing-pro-border)] bg-[var(--pricing-accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--pricing-accent)]">
                         Current Plan
                       </span>
                     ) : isRecommended ? (
-                      <span className="shrink-0 rounded-full bg-[var(--accent-soft-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]">
+                      <span className="shrink-0 rounded-full border border-[var(--pricing-pro-border)] bg-[var(--pricing-accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--pricing-accent)]">
                         Popular
                       </span>
                     ) : null}
                   </div>
 
-                  <p className="mt-2 min-h-[34px] text-xs leading-[1.45] text-[var(--text-secondary)]">
+                  <p className="mt-2.5 min-h-[34px] text-xs leading-[1.45] text-[var(--pricing-text-secondary)]">
                     {meta.tagline}
                   </p>
 
                   <div className="mt-3 flex items-baseline gap-1.5">
-                    <span className="font-mono-tabular text-2xl font-bold tracking-tight text-[var(--text-primary)]">
+                    <span className={`font-mono-tabular text-2xl font-bold tracking-tight ${meta.priceClass}`}>
                       {formatDisplayedPrice(plan, billingCycle)}
                     </span>
                     {!isEnterprise && (
-                      <span className="text-xs text-[var(--text-secondary)]">/ month</span>
+                      <span className="text-xs text-[var(--pricing-text-secondary)]">/ month</span>
                     )}
                   </div>
 
-                  <p className="mt-1 min-h-[18px] text-xs text-[var(--text-secondary)]">
+                  <p className="mt-1 min-h-[18px] text-xs text-[var(--pricing-text-secondary)]">
                     {formatBillingNote(plan, billingCycle)}
                   </p>
 
-                  <div className={`mt-4 grid grid-cols-3 gap-1.5 rounded-lg p-2.5 text-center ${quotaStripClass}`}>
+                  <div className={`mt-4 grid grid-cols-3 gap-1.5 rounded-lg p-2.5 text-center ${meta.quotaStripClass}`}>
                     <div>
-                      <div className="text-xs text-[var(--text-secondary-on-subtle)]">
+                      <div className="text-xs text-[var(--pricing-text-secondary)]">
                         Solves
                       </div>
-                      <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--text-primary)]">
+                      <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--pricing-text)]">
                         {formatCompactSolves(plan)}
                       </div>
                     </div>
-                    <div className="border-x border-[var(--border-subtle)] px-1">
-                      <div className="text-xs text-[var(--text-secondary-on-subtle)]">
+                    <div className="border-x border-[var(--pricing-border)] px-1">
+                      <div className="text-xs text-[var(--pricing-text-secondary)]">
                         Max N
                       </div>
-                      <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--text-primary)]">
+                      <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--pricing-text)]">
                         {plan.maxN.toLocaleString("en-US")}
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-[var(--text-secondary-on-subtle)]">
+                      <div className="text-xs text-[var(--pricing-text-secondary)]">
                         Limit
                       </div>
-                      <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--text-primary)]">
+                      <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--pricing-text)]">
                         {plan.maxTimeLimitSec}s
                       </div>
                     </div>
                   </div>
 
                   <div className="mt-4">
-                    <div className="text-xs font-medium text-[var(--text-secondary)]">
+                    <div className="text-xs font-medium text-[var(--pricing-text-secondary)]">
                       Solver engines
                     </div>
                     <div className="mt-1.5 flex min-h-[56px] flex-wrap content-start gap-1.5">
                       {plan.allowedSolvers.map((solverId) => (
                         <span
                           key={solverId}
-                          className={`rounded-md px-2 py-0.5 text-xs font-medium text-[var(--text-primary)] ${solverChipClass}`}
+                          className={`rounded-md px-2 py-0.5 text-xs font-medium text-[var(--pricing-text)] ${meta.solverChipClass}`}
                         >
                           {formatSolverDisplay(solverId)}
                         </span>
@@ -526,32 +536,32 @@ export function PricingView() {
                     </div>
                   </div>
 
-                  <ul className="mt-4 flex-1 space-y-2 border-t border-[var(--border-subtle)] pt-3.5 text-xs text-[var(--text-secondary)]">
+                  <ul className="mt-4 flex-1 space-y-2 border-t border-[var(--pricing-border)] pt-3.5 text-xs text-[var(--pricing-text-secondary)]">
                     <li className="flex items-center gap-2">
                       {plan.maxApiKeys > 0 ? (
-                        <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
+                        <Check className="h-3.5 w-3.5 shrink-0 text-[var(--pricing-success)]" />
                       ) : (
-                        <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+                        <X className="h-3.5 w-3.5 shrink-0 text-[var(--pricing-text-secondary)]" />
                       )}
-                      <span className={plan.maxApiKeys > 0 ? "text-[var(--text-primary)]" : ""}>
+                      <span className={plan.maxApiKeys > 0 ? "text-[var(--pricing-text)]" : ""}>
                         {plan.maxApiKeys > 0
                           ? `${plan.maxApiKeys} API ${plan.maxApiKeys === 1 ? "key" : "keys"}`
                           : "No API keys"}
                       </span>
                     </li>
                     <li className="flex items-center gap-2">
-                      <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
-                      <span className="text-[var(--text-primary)]">
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[var(--pricing-success)]" />
+                      <span className="text-[var(--pricing-text)]">
                         {formatRetentionLabel(plan.historyRetentionDays)}
                       </span>
                     </li>
                     <li className="flex items-center gap-2">
                       {plan.allowPdfExport ? (
-                        <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
+                        <Check className="h-3.5 w-3.5 shrink-0 text-[var(--pricing-success)]" />
                       ) : (
-                        <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+                        <X className="h-3.5 w-3.5 shrink-0 text-[var(--pricing-text-secondary)]" />
                       )}
-                      <span className={plan.allowPdfExport ? "text-[var(--text-primary)]" : ""}>
+                      <span className={plan.allowPdfExport ? "text-[var(--pricing-text)]" : ""}>
                         PDF solution report export
                       </span>
                     </li>
@@ -563,10 +573,10 @@ export function PricingView() {
                     onClick={() => void handleSelectPlan(plan)}
                     className={`mt-5 inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                       isCurrent
-                        ? "border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                        ? "border border-[var(--pricing-border)] bg-[var(--pricing-muted)] text-[var(--pricing-text-secondary)]"
                         : isPrimaryCta
-                          ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)] hover:bg-[var(--cta-primary-hover)]"
-                          : "border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                          ? "bg-[var(--pricing-accent)] text-white hover:bg-[var(--pricing-accent-hover)]"
+                          : "border border-[var(--pricing-border-strong)] bg-[var(--pricing-card)] text-[var(--pricing-text)] hover:bg-[var(--pricing-muted)]"
                     }`}
                   >
                     {isSwitching ? (
@@ -592,34 +602,34 @@ export function PricingView() {
           {authenticated && (
             <section
               aria-labelledby="billing-orders-heading"
-              className="mt-8 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-xs)]"
+              className="mt-8 overflow-hidden rounded-xl border border-[var(--pricing-border)] bg-[var(--pricing-card)] shadow-[var(--shadow-xs)]"
             >
-              <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3.5">
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--pricing-border)] px-5 py-3.5">
                 <div>
                   <h2
                     id="billing-orders-heading"
-                    className="text-sm font-semibold text-[var(--text-primary)]"
+                    className="text-sm font-semibold text-[var(--pricing-text)]"
                   >
                     Billing Orders
                   </h2>
-                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  <p className="mt-0.5 text-xs text-[var(--pricing-text-secondary)]">
                     Track checkout invoices, payment codes, and settlement status.
                   </p>
                 </div>
-                <span className="font-mono-tabular rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+                <span className="font-mono-tabular rounded-full bg-[var(--pricing-muted)] px-2.5 py-0.5 text-xs font-medium text-[var(--pricing-text-secondary)]">
                   {orders.length}
                 </span>
               </div>
 
               {orders.length === 0 ? (
-                <div className="px-5 py-8 text-center text-xs text-[var(--text-secondary)]">
+                <div className="px-5 py-8 text-center text-xs text-[var(--pricing-text-secondary)]">
                   No billing orders yet.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[640px] border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
+                      <tr className="border-b border-[var(--pricing-border)] bg-[var(--pricing-muted)] text-[var(--pricing-text-secondary)]">
                         <th className="px-5 py-2.5 font-medium">Date</th>
                         <th className="px-4 py-2.5 font-medium">Plan</th>
                         <th className="px-4 py-2.5 text-right font-medium">Amount</th>
@@ -628,15 +638,15 @@ export function PricingView() {
                         <th className="px-5 py-2.5 text-right font-medium">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[var(--border-subtle)]">
+                    <tbody className="divide-y divide-[var(--pricing-border)]">
                       {orders.map((order) => {
                         const badge = getOrderStatusBadge(order.status);
                         return (
                           <tr
                             key={order.id}
-                            className="bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                            className="bg-[var(--pricing-card)] text-[var(--pricing-text)] transition-colors hover:bg-[var(--pricing-bg)]"
                           >
-                            <td className="font-mono-tabular whitespace-nowrap px-5 py-3 text-[var(--text-secondary)]">
+                            <td className="font-mono-tabular whitespace-nowrap px-5 py-3 text-[var(--pricing-text-secondary)]">
                               {new Date(order.createdAt).toLocaleString()}
                             </td>
                             <td className="whitespace-nowrap px-4 py-3 font-medium">
@@ -645,10 +655,10 @@ export function PricingView() {
                             <td className="font-mono-tabular whitespace-nowrap px-4 py-3 text-right">
                               {formatVnd(order.amountVnd)}
                             </td>
-                            <td className="font-mono-tabular whitespace-nowrap px-4 py-3 text-[var(--text-secondary)]">
+                            <td className="font-mono-tabular whitespace-nowrap px-4 py-3 text-[var(--pricing-text-secondary)]">
                               {order.paymentCode}
                             </td>
-                            <td className="whitespace-nowrap px-4 py-3 uppercase text-[var(--text-secondary)]">
+                            <td className="whitespace-nowrap px-4 py-3 uppercase text-[var(--pricing-text-secondary)]">
                               {order.provider}
                             </td>
                             <td className="whitespace-nowrap px-5 py-3 text-right">
@@ -809,7 +819,7 @@ export function PricingView() {
               )}
             </div>
 
-            <div className="flex items-center justify-end border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-5 py-3">
+            <div className="flex items-center justify-end border-t border-[var(--pricing-border)] bg-[var(--pricing-muted)] px-5 py-3">
               <button
                 type="button"
                 disabled={confirmingWebhook}
@@ -817,7 +827,7 @@ export function PricingView() {
                   setCheckout(null);
                   setCheckoutError(null);
                 }}
-                className="cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:cursor-not-allowed disabled:opacity-50"
+                className="cursor-pointer rounded-lg border border-[var(--pricing-border-strong)] bg-[var(--pricing-card)] px-3.5 py-1.5 text-xs font-medium text-[var(--pricing-text)] hover:bg-[var(--pricing-muted)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Close
               </button>
@@ -826,5 +836,6 @@ export function PricingView() {
         </div>
       )}
     </PageShell>
+    </div>
   );
 }

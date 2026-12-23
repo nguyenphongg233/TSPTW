@@ -37,11 +37,16 @@ import { selectActiveSnapshot, useWorkbenchStore } from "../../store/workbench-s
 import { ExportReportModal } from "./ExportReportModal";
 
 function sanitizeFilenameSegment(label: string): string {
-  const cleaned = label
+  const normalized = label
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
     .trim()
-    .replace(/[^a-zA-Z0-9._-]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  return cleaned.length > 0 ? cleaned : "tsptw_solution";
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return normalized.length > 0 ? normalized : "tsptw-solution";
 }
 
 function triggerBlobDownload(filename: string, content: BlobPart, mimeType: string): void {
@@ -366,7 +371,9 @@ export function ExportDrawer({
                 {getUiLabel(language, "exportSolution")}
               </h2>
               <p className="text-xs text-[var(--text-secondary)]">
-                Download schedules, route files, or map snapshots
+                {language === "vi"
+                  ? "Tải lịch trình, tệp tuyến đường hoặc báo cáo"
+                  : "Download schedules, route files, or reports"}
               </p>
             </div>
           </div>
@@ -451,8 +458,10 @@ export function ExportDrawer({
                       Driver Dispatch Sheet (A4 / PDF)
                     </h3>
                   </div>
-                  <p className="truncate text-xs text-[var(--text-secondary)]">
-                    Printable manifest with time windows, ETAs, wait, and signature lines.
+                  <p className="text-xs leading-[1.45] text-[var(--text-secondary)]">
+                    {language === "vi"
+                      ? "Phiếu giao hàng in A4 gồm giờ dự kiến, khung giờ và ký nhận."
+                      : "Printable A4 manifest with ETAs, time windows, and sign-off."}
                   </p>
                 </div>
                 <button
@@ -476,11 +485,10 @@ export function ExportDrawer({
                     JSON Solution Package
                   </h3>
                 </div>
-                <p className="truncate text-xs text-[var(--text-secondary)]">
-                  Instance metadata, config, KPIs, route, and stop schedule.
-                </p>
-                <p className="font-mono-tabular truncate text-xs text-[var(--text-muted)]">
-                  {baseName}.json
+                <p className="text-xs leading-[1.45] text-[var(--text-secondary)]">
+                  {language === "vi"
+                    ? "Toàn bộ bài toán, cấu hình bộ giải, KPI và lịch trình."
+                    : "Full instance, solver settings, KPIs, and stop schedule."}
                 </p>
               </div>
               <button
@@ -503,11 +511,10 @@ export function ExportDrawer({
                     CSV Stop Schedule
                   </h3>
                 </div>
-                <p className="truncate text-xs text-[var(--text-secondary)]">
-                  Tabular arrival, wait, service start, finish, and slack per stop.
-                </p>
-                <p className="font-mono-tabular truncate text-xs text-[var(--text-muted)]">
-                  {baseName}.csv
+                <p className="text-xs leading-[1.45] text-[var(--text-secondary)]">
+                  {language === "vi"
+                    ? "Bảng tính giờ đến, thời gian chờ, phục vụ và độ dư."
+                    : "Spreadsheet of arrival, wait, service, and slack times."}
                 </p>
               </div>
               <button
@@ -531,11 +538,10 @@ export function ExportDrawer({
                       Standard .out Route File
                     </h3>
                   </div>
-                  <p className="truncate text-xs text-[var(--text-secondary)]">
-                    Verifier-compatible N and 1-based visit sequence.
-                  </p>
-                  <p className="font-mono-tabular truncate text-xs text-[var(--text-muted)]">
-                    {baseName}.out
+                  <p className="text-xs leading-[1.45] text-[var(--text-secondary)]">
+                    {language === "vi"
+                      ? "Định dạng chuẩn verifier gồm N và thứ tự thăm từ 1."
+                      : "Verifier-compatible format with N and 1-based visit order."}
                   </p>
                 </div>
                 <button
@@ -576,11 +582,10 @@ export function ExportDrawer({
                       Canvas Snapshot (PNG)
                     </h3>
                   </div>
-                  <p className="truncate text-xs text-[var(--text-secondary)]">
-                    High-resolution PNG capture of the current route canvas.
-                  </p>
-                  <p className="font-mono-tabular truncate text-xs text-[var(--text-muted)]">
-                    {baseName}.png
+                  <p className="text-xs leading-[1.45] text-[var(--text-secondary)]">
+                    {language === "vi"
+                      ? "Ảnh PNG độ phân giải cao của bản đồ tuyến hiện tại."
+                      : "High-resolution PNG image of the current route view."}
                   </p>
                 </div>
                 <button type="button" onClick={handleDownloadPng} className={outlineButtonClass}>
@@ -600,14 +605,14 @@ export function ExportDrawer({
               )}
             </div>
 
-            {/* 5. PDF solution report */}
+            {/* 5. PDF Solution Report */}
             <div className="space-y-2.5 p-3.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <FileText className="h-4 w-4 shrink-0 text-[var(--accent)]" />
                     <h3 className="text-xs font-semibold text-[var(--text-primary)]">
-                      PDF solution report
+                      PDF Solution Report
                     </h3>
                     {!plan.allowPdfExport && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-[var(--warning-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--warning-soft-text)]">
@@ -616,11 +621,10 @@ export function ExportDrawer({
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-[var(--text-secondary)]">
-                    Print-ready A4 report with route map, convergence, bottlenecks, and audit.
-                  </p>
-                  <p className="font-mono-tabular truncate text-xs text-[var(--text-muted)]">
-                    TSPTW-Report-{sanitizeFilenameSegment(instance?.label ?? "tsptw")}.pdf
+                  <p className="text-xs leading-[1.45] text-[var(--text-secondary)]">
+                    {language === "vi"
+                      ? "Báo cáo phân tích A4 gồm bản đồ, hội tụ và kiểm định."
+                      : "A4 analytical report with route map, convergence, and audit."}
                   </p>
                 </div>
                 {plan.allowPdfExport ? (
@@ -773,11 +777,10 @@ export function ExportDrawer({
                         GeoJSON Route
                       </h4>
                     </div>
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      Route LineString plus depot and stop features with time windows.
-                    </p>
-                    <p className="font-mono-tabular truncate text-xs text-[var(--text-secondary)]">
-                      {baseName}.geojson
+                    <p className="text-xs leading-[1.45] text-[var(--text-secondary)]">
+                      {language === "vi"
+                        ? "Tuyến LineString kèm tọa độ kho và khung giờ điểm dừng."
+                        : "Route LineString with depot and stop time-window metadata."}
                     </p>
                   </div>
                   <button
@@ -800,11 +803,10 @@ export function ExportDrawer({
                         GPX GPS Track
                       </h4>
                     </div>
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      Standard GPX 1.1 waypoints and track for mobile GPS apps.
-                    </p>
-                    <p className="font-mono-tabular truncate text-xs text-[var(--text-secondary)]">
-                      {baseName}.gpx
+                    <p className="text-xs leading-[1.45] text-[var(--text-secondary)]">
+                      {language === "vi"
+                        ? "Chuẩn GPX 1.1 gồm các điểm dừng cho ứng dụng GPS."
+                        : "Standard GPX 1.1 waypoints and track for GPS apps."}
                     </p>
                   </div>
                   <button
@@ -828,8 +830,10 @@ export function ExportDrawer({
                           Google Maps Directions
                         </h4>
                       </div>
-                      <p className="text-xs text-[var(--text-secondary)]">
-                        Open turn-by-turn driving directions in a new browser tab.
+                      <p className="text-xs leading-[1.45] text-[var(--text-secondary)]">
+                        {language === "vi"
+                          ? "Mở chỉ đường từng chặng trên tab Google Maps mới."
+                          : "Open turn-by-turn driving directions in a new tab."}
                       </p>
                     </div>
                     {googleMapsDirections.url ? (

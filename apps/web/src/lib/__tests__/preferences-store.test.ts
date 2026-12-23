@@ -41,6 +41,8 @@ describe("preferences-store", () => {
       loaded: false,
       hydrated: false,
       syncing: false,
+      syncError: null,
+      lastSyncedAt: null,
     });
   });
 
@@ -151,17 +153,75 @@ describe("preferences-store", () => {
     expect(usePreferencesStore.getState().prefs.language).toBe("vi");
   });
 
-  it("sends PATCH request when syncServer is true", async () => {
+  it("sends PATCH request when syncServer is true and tracks lastSyncedAt", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
     vi.stubGlobal("fetch", fetchMock);
 
-    await usePreferencesStore.getState().updatePrefs({ density: "compact" }, true);
+    const ok = await usePreferencesStore.getState().updatePrefs({ density: "compact" }, true);
+    expect(ok).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain("/api/v1/auth/preferences");
     expect(init.method).toBe("PATCH");
     expect(init.credentials).toBe("include");
     expect(JSON.parse(String(init.body))).toEqual({ density: "compact" });
+    expect(usePreferencesStore.getState().syncError).toBeNull();
+    expect(usePreferencesStore.getState().lastSyncedAt).toBeTruthy();
+  });
+
+  it("reports syncError and returns false when PATCH returns HTTP 500", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: async () => ({ error: { message: "Database temporarily unavailable" } }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const ok = await usePreferencesStore.getState().updatePrefs({ language: "vi" }, true);
+    expect(ok).toBe(false);
+    expect(usePreferencesStore.getState().syncing).toBe(false);
+    expect(usePreferencesStore.getState().syncError).toBe("Database temporarily unavailable");
+    expect(usePreferencesStore.getState().prefs.language).toBe("vi");
+  });
+
+  it("reports syncError on network failure and recovers on retry", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const failed = await usePreferencesStore.getState().updatePrefs({ themeMode: "dark" }, true);
+    expect(failed).toBe(false);
+    expect(usePreferencesStore.getState().syncError).toBe(
+      "Network error while syncing preferences.",
+    );
+
+    const retried = await usePreferencesStore.getState().updatePrefs({ themeMode: "dark" }, true);
+    expect(retried).toBe(true);
+    expect(usePreferencesStore.getState().syncError).toBeNull();
+    expect(usePreferencesStore.getState().lastSyncedAt).toBeTruthy();
+  });
+
+  it("tracks syncError and lastSyncedAt during resetPrefs", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: "Maintenance" }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const failed = await usePreferencesStore.getState().resetPrefs(true);
+    expect(failed).toBe(false);
+    expect(usePreferencesStore.getState().syncError).toBe("Maintenance");
+
+    const ok = await usePreferencesStore.getState().resetPrefs(true);
+    expect(ok).toBe(true);
+    expect(usePreferencesStore.getState().syncError).toBeNull();
+    expect(usePreferencesStore.getState().lastSyncedAt).toBeTruthy();
   });
 
   it("returns localized UI labels for English and Vietnamese", () => {

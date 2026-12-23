@@ -208,9 +208,11 @@ function writeLocalPrefs(prefs: UserPreferences): void {
   }
 }
 
-async function patchServerPrefs(patch: UpdateUserPreferencesRequest): Promise<void> {
+async function patchServerPrefs(
+  patch: UpdateUserPreferencesRequest,
+): Promise<{ ok: boolean; error?: string }> {
   try {
-    await fetch(`${getApiBaseUrl()}/api/v1/auth/preferences`, {
+    const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/preferences`, {
       method: "PATCH",
       credentials: "include",
       headers: {
@@ -218,8 +220,40 @@ async function patchServerPrefs(patch: UpdateUserPreferencesRequest): Promise<vo
       },
       body: JSON.stringify(patch),
     });
+    if (!response.ok) {
+      let message: string | undefined;
+      try {
+        const payload: unknown = await response.json();
+        if (payload && typeof payload === "object") {
+          const errField = (payload as { error?: unknown; message?: unknown }).error;
+          if (typeof errField === "string" && errField.trim()) {
+            message = errField.trim();
+          } else if (errField && typeof errField === "object" && "message" in errField) {
+            const inner = (errField as { message?: unknown }).message;
+            if (typeof inner === "string" && inner.trim()) {
+              message = inner.trim();
+            }
+          } else if (
+            "message" in payload &&
+            typeof (payload as { message?: unknown }).message === "string"
+          ) {
+            message = (payload as { message: string }).message.trim();
+          }
+        }
+      } catch {
+        // ignore JSON parse failure and fall back to status text
+      }
+      return {
+        ok: false,
+        error: message || `HTTP ${response.status}`,
+      };
+    }
+    return { ok: true };
   } catch {
-    // silently keep local preferences on network failure
+    return {
+      ok: false,
+      error: "Network error while syncing preferences.",
+    };
   }
 }
 
@@ -228,11 +262,14 @@ export interface PreferencesState {
   loaded: boolean;
   hydrated: boolean;
   syncing: boolean;
+  syncError: string | null;
+  lastSyncedAt: string | null;
 
   loadLocal: () => void;
   hydrateFromServer: () => Promise<void>;
-  updatePrefs: (patch: UpdateUserPreferencesRequest, syncServer?: boolean) => Promise<void>;
-  resetPrefs: (syncServer?: boolean) => Promise<void>;
+  updatePrefs: (patch: UpdateUserPreferencesRequest, syncServer?: boolean) => Promise<boolean>;
+  resetPrefs: (syncServer?: boolean) => Promise<boolean>;
+  clearSyncError: () => void;
 }
 
 export const usePreferencesStore = create<PreferencesState>((set, get) => ({
@@ -240,10 +277,16 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   loaded: false,
   hydrated: false,
   syncing: false,
+  syncError: null,
+  lastSyncedAt: null,
 
   loadLocal: () => {
     const prefs = readLocalPrefs();
     set({ prefs, loaded: true });
+  },
+
+  clearSyncError: () => {
+    set({ syncError: null });
   },
 
   hydrateFromServer: async () => {
@@ -263,7 +306,13 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
       const parsed = UserPreferencesSchema.safeParse(rawPrefs);
       if (parsed.success) {
         writeLocalPrefs(parsed.data);
-        set({ prefs: parsed.data, loaded: true, hydrated: true });
+        set({
+          prefs: parsed.data,
+          loaded: true,
+          hydrated: true,
+          syncError: null,
+          lastSyncedAt: new Date().toISOString(),
+        });
       }
     } catch {
       // silently keep local preferences on 401/network error
@@ -273,40 +322,76 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   updatePrefs: async (patch, syncServer = false) => {
     const parsedPatch = UpdateUserPreferencesRequestSchema.safeParse(patch);
     if (!parsedPatch.success) {
-      return;
+      return false;
     }
     const merged = UserPreferencesSchema.safeParse({
       ...get().prefs,
       ...parsedPatch.data,
     });
     if (!merged.success) {
-      return;
+      return false;
     }
     writeLocalPrefs(merged.data);
-    set({ prefs: merged.data, loaded: true });
+    set({ prefs: merged.data, loaded: true, syncError: null });
 
     if (syncServer) {
       set({ syncing: true });
       try {
-        await patchServerPrefs(parsedPatch.data);
-      } finally {
-        set({ syncing: false });
+        const result = await patchServerPrefs(parsedPatch.data);
+        if (result.ok) {
+          set({
+            syncing: false,
+            syncError: null,
+            lastSyncedAt: new Date().toISOString(),
+          });
+          return true;
+        }
+        set({
+          syncing: false,
+          syncError: result.error ?? "Failed to sync preferences.",
+        });
+        return false;
+      } catch {
+        set({
+          syncing: false,
+          syncError: "Network error while syncing preferences.",
+        });
+        return false;
       }
     }
+    return true;
   },
 
   resetPrefs: async (syncServer = false) => {
     const defaults = { ...DEFAULT_USER_PREFERENCES };
     writeLocalPrefs(defaults);
-    set({ prefs: defaults, loaded: true });
+    set({ prefs: defaults, loaded: true, syncError: null });
 
     if (syncServer) {
       set({ syncing: true });
       try {
-        await patchServerPrefs(defaults);
-      } finally {
-        set({ syncing: false });
+        const result = await patchServerPrefs(defaults);
+        if (result.ok) {
+          set({
+            syncing: false,
+            syncError: null,
+            lastSyncedAt: new Date().toISOString(),
+          });
+          return true;
+        }
+        set({
+          syncing: false,
+          syncError: result.error ?? "Failed to sync preferences.",
+        });
+        return false;
+      } catch {
+        set({
+          syncing: false,
+          syncError: "Network error while syncing preferences.",
+        });
+        return false;
       }
     }
+    return true;
   },
 }));

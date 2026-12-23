@@ -515,4 +515,55 @@ describe("Security Wave 1: TOTP, lockout, security logs, and API key scopes", ()
     expect(dupName.length).toBeLessThanOrEqual(100);
     expect(dupName.endsWith(" (Copy)")).toBe(true);
   });
+
+  it("requires browser session for admin/subscriptions and sets no-store on GET /api/v1/jobs", async () => {
+    const { user, sid } = await registerUser(
+      "admin-key-guard@example.com",
+      "AdminGuard123!",
+      "Admin Guard",
+    );
+    server.authRepo.updateUserAdmin(user.id, { role: "admin", planId: "pro" });
+
+    const keyRes = await server.app.inject({
+      method: "POST",
+      url: "/api/v1/api-keys",
+      headers: { cookie: `tsptw_sid=${sid}` },
+      payload: { name: "Admin read key", scopes: ["jobs:read"] },
+    });
+    expect(keyRes.statusCode).toBe(201);
+    const apiKeyHeader = { authorization: `Bearer ${keyRes.json().rawKey as string}` };
+
+    const adminWithKey = await server.app.inject({
+      method: "GET",
+      url: "/api/v1/admin/stats",
+      headers: apiKeyHeader,
+    });
+    expect(adminWithKey.statusCode).toBe(403);
+    expect(adminWithKey.json().error.code).toBe("SESSION_REQUIRED");
+
+    const subMeWithKey = await server.app.inject({
+      method: "GET",
+      url: "/api/v1/subscriptions/me",
+      headers: apiKeyHeader,
+    });
+    expect(subMeWithKey.statusCode).toBe(403);
+    expect(subMeWithKey.json().error.code).toBe("SESSION_REQUIRED");
+
+    const subChangeWithKey = await server.app.inject({
+      method: "POST",
+      url: "/api/v1/subscriptions/change",
+      headers: apiKeyHeader,
+      payload: { planId: "free" },
+    });
+    expect(subChangeWithKey.statusCode).toBe(403);
+    expect(subChangeWithKey.json().error.code).toBe("SESSION_REQUIRED");
+
+    const jobsRes = await server.app.inject({
+      method: "GET",
+      url: "/api/v1/jobs",
+      headers: { cookie: `tsptw_sid=${sid}` },
+    });
+    expect(jobsRes.statusCode).toBe(200);
+    expect(jobsRes.headers["cache-control"]).toBe("no-store");
+  });
 });

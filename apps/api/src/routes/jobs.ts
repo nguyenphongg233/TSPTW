@@ -105,7 +105,8 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
         querystring: ListJobsQuerySchema,
       },
     },
-    async (req) => {
+    async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
       const isPrivilegedAdmin = Boolean(
         req.auth?.isLegacyAdminKey || req.auth?.user?.role === "admin",
       );
@@ -140,6 +141,7 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
       },
     },
     async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
       if (!assertCanAccessJob(req, reply, req.params.id)) return reply;
       const job = deps.repo.getJobById(req.params.id);
       if (!job) {
@@ -159,6 +161,7 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
       },
     },
     async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
       if (!assertCanAccessJob(req, reply, req.params.id)) return reply;
       const job = deps.repo.getJobById(req.params.id);
       if (!job) {

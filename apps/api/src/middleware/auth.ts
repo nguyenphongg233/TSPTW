@@ -139,6 +139,13 @@ export async function requireAdmin(req: FastifyRequest, _reply: FastifyReply): P
   if (!req.auth?.user) {
     throw new ValidationError(401, "AUTH_REQUIRED", "Authentication is required");
   }
+  if (req.auth.kind !== "session") {
+    throw new ValidationError(
+      403,
+      "SESSION_REQUIRED",
+      "A browser session is required for administrator actions",
+    );
+  }
   if (req.auth.user.role !== "admin") {
     throw new ValidationError(403, "ADMIN_REQUIRED", "Administrator privileges are required");
   }

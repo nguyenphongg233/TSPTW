@@ -109,15 +109,31 @@ export function CsvImportModal({ open, onClose }: CsvImportModalProps) {
 
   if (!open) return null;
 
+  const MAX_CSV_FILE_BYTES = 2 * 1024 * 1024;
+  const MAX_CSV_ROWS = 1001;
+
   const ingestFile = async (file: File) => {
     setParseNotice(null);
     if (!file.name.toLowerCase().endsWith(".csv") && file.type && !file.type.includes("csv") && !file.type.includes("text")) {
       setParseNotice("Please select a valid .csv file.");
       return;
     }
+    if (file.size > MAX_CSV_FILE_BYTES) {
+      setParseNotice("CSV file exceeds the 2 MB limit. Split it into smaller batches.");
+      return;
+    }
     try {
       const text = await file.text();
       const parsed = parseCsvOrders(text, startTimeSec);
+      if (parsed.length > MAX_CSV_ROWS) {
+        setFileName(file.name);
+        setRows(parsed.slice(0, MAX_CSV_ROWS));
+        setGeocodeProgress({ done: 0, total: 0 });
+        setParseNotice(
+          `Loaded the first ${MAX_CSV_ROWS} rows (1 Depot + 1,000 stops limit) out of ${parsed.length}.`,
+        );
+        return;
+      }
       setFileName(file.name);
       setRows(parsed);
       setGeocodeProgress({ done: 0, total: 0 });

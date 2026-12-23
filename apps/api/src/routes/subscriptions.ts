@@ -12,7 +12,7 @@ import {
   SubscriptionMeResponseSchema,
 } from "@tsptw/shared";
 import type { ApiConfig } from "../config.js";
-import { requireAuth } from "../middleware/auth.js";
+import { requireSession } from "../middleware/auth.js";
 import type { AuthService } from "../services/auth-service.js";
 
 export interface SubscriptionsRouteDeps {
@@ -47,7 +47,7 @@ export function registerSubscriptionsRoutes(
   typed.get(
     "/api/v1/subscriptions/me",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         response: {
           200: SubscriptionMeResponseSchema,
@@ -63,7 +63,7 @@ export function registerSubscriptionsRoutes(
   typed.post(
     "/api/v1/subscriptions/change",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         body: ChangePlanRequestSchema,
         response: {
@@ -80,7 +80,7 @@ export function registerSubscriptionsRoutes(
   typed.post(
     "/api/v1/subscriptions/checkout",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         body: CreateCheckoutRequestSchema,
         response: {
@@ -102,7 +102,7 @@ export function registerSubscriptionsRoutes(
   typed.get(
     "/api/v1/subscriptions/orders",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         response: {
           200: ListBillingOrdersResponseSchema,

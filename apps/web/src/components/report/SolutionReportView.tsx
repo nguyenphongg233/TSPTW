@@ -409,6 +409,23 @@ function ExecutiveOverviewBlock({
             {header.feasible ? "FEASIBLE" : "INFEASIBLE"}
           </span>
 
+          <div
+            style={{
+              fontSize: "10px",
+              color: "var(--rpt-label)",
+              lineHeight: 1.2,
+              textAlign: "right",
+            }}
+          >
+            {header.terminationStatus === "CANCELLED"
+              ? "Cancelled"
+              : header.terminationStatus === "FEASIBLE_TIMEOUT"
+                ? "Time limit reached · Optimality not proven"
+                : header.terminationStatus === "INFEASIBLE"
+                  ? "Constraint violations detected"
+                  : "Optimality not proven"}
+          </div>
+
           {provenanceParts.length > 0 && (
             <div
               className="font-code"
@@ -477,6 +494,42 @@ function ExecutiveOverviewBlock({
             )}
           </div>
         ))}
+      </div>
+
+      {/* 2b. Initial vs Final Comparison (strict minimization direction) */}
+      <div
+        style={{
+          ...TABULAR_STYLE,
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "8px",
+          padding: "5px 9px",
+          borderRadius: "4px",
+          backgroundColor: "var(--rpt-subtle)",
+          border: "1px solid var(--rpt-hairline)",
+          fontSize: "10px",
+          lineHeight: 1.25,
+          color: "var(--rpt-ink-body)",
+        }}
+      >
+        <span style={{ fontWeight: 600, color: "var(--rpt-label)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+          Initial vs Final
+        </span>
+        {model.comparison.improved ? (
+          <span>
+            {`Obj: ${fmtRptDur(model.comparison.initial.travelCost, geo)} → ${fmtRptDur(model.comparison.final.travelCost, geo)}`}
+            {model.comparison.objectiveImprovementPct !== null
+              ? ` (${fmtPct(model.comparison.objectiveImprovementPct, 2)} better)`
+              : ""}
+            {` · Makespan: ${fmtRptClock(model.comparison.initial.completionTime, geo)} → ${fmtRptClock(model.comparison.final.completionTime, geo)}`}
+          </span>
+        ) : (
+          <span style={{ color: "var(--rpt-ink-muted)" }}>
+            No improvement over the initial solution.
+          </span>
+        )}
       </div>
 
       {/* 3. Time Utilization & Operational Extremes (unified flat block) */}
@@ -838,7 +891,7 @@ function HeadroomAndCascadeBlock({ model }: { model: ReportModel }) {
             lineHeight: 1.25,
           }}
         >
-          {`Relative ${model.terms.buffer.toLowerCase()} = (closes − finish) / window width`}
+          {`Slack = Latest − Finish · Rel. Slack = Slack / max(1, Latest − Earliest)`}
         </div>
       </div>
 
@@ -872,7 +925,156 @@ function HeadroomAndCascadeBlock({ model }: { model: ReportModel }) {
             : c.robust
               ? `Robust: a +${fmtRptDur(c.delta, model.geo)} delay at any single stop causes no time-window breach.`
               : cascadeSentence}
+          <div style={{ fontSize: "9.5px", fontWeight: 400, marginTop: "2px", opacity: 0.9 }}>
+            Model: single-stop delay propagated downstream with wait absorption &amp; depot-return check.
+          </div>
         </div>
+      )}
+
+      {model.robustnessScenarios.length > 0 && (
+        <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "2px" }}>
+          <thead>
+            <tr>
+              <th
+                style={{
+                  fontSize: "9.5px",
+                  fontWeight: 600,
+                  color: "var(--rpt-label)",
+                  textAlign: "left",
+                  padding: "3px 6px",
+                  backgroundColor: "var(--rpt-subtle)",
+                  borderTop: "1px solid var(--rpt-hairline)",
+                  borderBottom: "1px solid var(--rpt-border-strong)",
+                }}
+              >
+                Delay Scenario
+              </th>
+              <th
+                style={{
+                  fontSize: "9.5px",
+                  fontWeight: 600,
+                  color: "var(--rpt-label)",
+                  textAlign: "right",
+                  padding: "3px 6px",
+                  backgroundColor: "var(--rpt-subtle)",
+                  borderTop: "1px solid var(--rpt-hairline)",
+                  borderBottom: "1px solid var(--rpt-border-strong)",
+                }}
+              >
+                Feasible Stops
+              </th>
+              <th
+                style={{
+                  fontSize: "9.5px",
+                  fontWeight: 600,
+                  color: "var(--rpt-label)",
+                  textAlign: "right",
+                  padding: "3px 6px",
+                  backgroundColor: "var(--rpt-subtle)",
+                  borderTop: "1px solid var(--rpt-hairline)",
+                  borderBottom: "1px solid var(--rpt-border-strong)",
+                }}
+              >
+                Violated
+              </th>
+              <th
+                style={{
+                  fontSize: "9.5px",
+                  fontWeight: 600,
+                  color: "var(--rpt-label)",
+                  textAlign: "right",
+                  padding: "3px 6px",
+                  backgroundColor: "var(--rpt-subtle)",
+                  borderTop: "1px solid var(--rpt-hairline)",
+                  borderBottom: "1px solid var(--rpt-border-strong)",
+                }}
+              >
+                Max Violation
+              </th>
+              <th
+                style={{
+                  fontSize: "9.5px",
+                  fontWeight: 600,
+                  color: "var(--rpt-label)",
+                  textAlign: "right",
+                  padding: "3px 6px",
+                  backgroundColor: "var(--rpt-subtle)",
+                  borderTop: "1px solid var(--rpt-hairline)",
+                  borderBottom: "1px solid var(--rpt-border-strong)",
+                }}
+              >
+                Route Status
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {model.robustnessScenarios.map((sc) => (
+              <tr key={sc.label}>
+                <td
+                  style={{
+                    ...TABULAR_STYLE,
+                    fontSize: "10px",
+                    fontWeight: 600,
+                    color: "var(--rpt-ink)",
+                    padding: "2.5px 6px",
+                    borderBottom: "1px solid var(--rpt-hairline)",
+                  }}
+                >
+                  {sc.label}
+                </td>
+                <td
+                  style={{
+                    ...TABULAR_STYLE,
+                    fontSize: "10px",
+                    textAlign: "right",
+                    color: "var(--rpt-ink-body)",
+                    padding: "2.5px 6px",
+                    borderBottom: "1px solid var(--rpt-hairline)",
+                  }}
+                >
+                  {fmtInt(sc.feasibleStops)}
+                </td>
+                <td
+                  style={{
+                    ...TABULAR_STYLE,
+                    fontSize: "10px",
+                    textAlign: "right",
+                    color: sc.violatedStops > 0 ? "var(--rpt-status-violated-ink)" : "var(--rpt-ink-body)",
+                    fontWeight: sc.violatedStops > 0 ? 600 : 400,
+                    padding: "2.5px 6px",
+                    borderBottom: "1px solid var(--rpt-hairline)",
+                  }}
+                >
+                  {fmtInt(sc.violatedStops)}
+                </td>
+                <td
+                  style={{
+                    ...TABULAR_STYLE,
+                    fontSize: "10px",
+                    textAlign: "right",
+                    color: sc.maxViolation > 0 ? "var(--rpt-status-violated-ink)" : "var(--rpt-label)",
+                    padding: "2.5px 6px",
+                    borderBottom: "1px solid var(--rpt-hairline)",
+                  }}
+                >
+                  {sc.maxViolation > 0 ? fmtRptDur(sc.maxViolation, model.geo) : "0"}
+                </td>
+                <td
+                  style={{
+                    fontSize: "10px",
+                    textAlign: "right",
+                    fontWeight: 600,
+                    color: sc.routeFeasible ? "var(--rpt-status-healthy-ink)" : "var(--rpt-status-violated-ink)",
+                    padding: "2.5px 6px",
+                    borderBottom: "1px solid var(--rpt-hairline)",
+                  }}
+                >
+                  {sc.routeFeasible ? "Feasible" : sc.returnDeadlineBreached ? "Return late" : "Violated"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </div>
   );
@@ -1189,6 +1391,9 @@ function AuditAndDiagnosticsBlock({ model }: { model: ReportModel }) {
                     }}
                   >
                     {` — ${check.detail}`}
+                    {check.violationCount > 0
+                      ? ` (${fmtInt(check.violationCount)} violation${check.violationCount === 1 ? "" : "s"}${check.maxViolation > 0 ? `, max ${fmtRptDur(check.maxViolation, geo)}` : ""})`
+                      : " (0 violations)"}
                   </span>
                 </div>
               </div>
@@ -1361,22 +1566,26 @@ function SolverAnalyticsBlock({ model }: { model: ReportModel }) {
     {
       kicker: "Improvements",
       value: fmtInt(a.improvementCount),
-      subline: "snapshots recorded",
+      subline:
+        a.timeToFirstImprovementMs !== null
+          ? `1st @ ${fmtDurationMs(a.timeToFirstImprovementMs)} · ${fmtInt(a.snapshotCount)} snaps`
+          : `${fmtInt(a.snapshotCount)} snap${a.snapshotCount === 1 ? "" : "s"} recorded`,
     },
     secondColumn,
     {
       kicker: "Elite Pool",
-      value: a.elitePoolSize !== null ? fmtInt(a.elitePoolSize) : "0",
-      subline: "retained solutions",
+      value: a.elitePoolSize !== null ? fmtInt(a.elitePoolSize) : "—",
+      subline:
+        a.elitePoolSize !== null ? "retained solutions" : "not reported",
     },
     {
-      kicker: "Top Operator",
-      value: a.topOperator
-        ? a.topOperator.name.replace(/ Removal$| Insertion$/, "")
-        : "ALNS",
-      subline: a.topOperator
-        ? `${fmtInt(a.topOperator.bestFound)} wins · w=${fmtNum(a.topOperator.finalWeight, 2)}`
-        : "adaptive portfolio",
+      kicker: "Most Global-Best Wins",
+      value: a.operatorHighlights.mostGlobalBest
+        ? a.operatorHighlights.mostGlobalBest.name.replace(/ Removal$| Insertion$/, "")
+        : "Insufficient data",
+      subline: a.operatorHighlights.mostGlobalBest
+        ? `${fmtInt(a.operatorHighlights.mostGlobalBest.bestFound)} wins`
+        : "no winning operator recorded",
     },
   ];
 
@@ -1521,7 +1730,9 @@ function SolverAnalyticsBlock({ model }: { model: ReportModel }) {
                 <th style={{ ...thStyle, textAlign: "left" }}>Operator</th>
                 <th style={{ ...thStyle, textAlign: "left" }}>Type</th>
                 <th style={{ ...thStyle, textAlign: "right" }}>Uses</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>Best</th>
+                <th style={{ ...thStyle, textAlign: "right" }}>Share</th>
+                <th style={{ ...thStyle, textAlign: "right" }}>Best Wins</th>
+                <th style={{ ...thStyle, textAlign: "right" }}>Avg Reward</th>
                 <th style={{ ...thStyle, textAlign: "right" }}>Weight</th>
                 <th style={{ ...thStyle, textAlign: "right" }}>Score</th>
               </tr>
@@ -1531,7 +1742,7 @@ function SolverAnalyticsBlock({ model }: { model: ReportModel }) {
                 const isDestroy = op.kind === "destroy";
                 const barWidth =
                   op.totalScore > 0
-                    ? Math.max(2, Math.min(52, (op.totalScore / maxScore) * 52))
+                    ? Math.max(2, Math.min(44, (op.totalScore / maxScore) * 44))
                     : 0;
                 const scoreDigits = Number.isInteger(op.totalScore) ? 0 : 1;
                 return (
@@ -1556,6 +1767,9 @@ function SolverAnalyticsBlock({ model }: { model: ReportModel }) {
                       </span>
                     </td>
                     <td style={{ ...tdStyle, textAlign: "right" }}>{fmtInt(op.uses)}</td>
+                    <td style={{ ...tdStyle, textAlign: "right", color: "var(--rpt-label)" }}>
+                      {op.selectionSharePct !== null ? fmtPct(op.selectionSharePct, 1) : "—"}
+                    </td>
                     <td
                       style={{
                         ...tdStyle,
@@ -1567,7 +1781,10 @@ function SolverAnalyticsBlock({ model }: { model: ReportModel }) {
                       {fmtInt(op.bestFound)}
                     </td>
                     <td style={{ ...tdStyle, textAlign: "right" }}>
-                      {fmtNum(op.finalWeight, 2)}
+                      {op.avgReward !== null ? fmtNum(op.avgReward, 2) : "—"}
+                    </td>
+                    <td style={{ ...tdStyle, textAlign: "right" }}>
+                      {fmtNum(op.finalWeight, 3)}
                     </td>
                     <td style={{ ...tdStyle, textAlign: "right" }}>
                       <span
@@ -1575,18 +1792,18 @@ function SolverAnalyticsBlock({ model }: { model: ReportModel }) {
                           display: "inline-flex",
                           alignItems: "center",
                           justifyContent: "flex-end",
-                          gap: "6px",
+                          gap: "5px",
                         }}
                       >
                         <span>{fmtNum(op.totalScore, scoreDigits)}</span>
                         <svg
-                          width="52"
+                          width="44"
                           height="5"
-                          viewBox="0 0 52 5"
+                          viewBox="0 0 44 5"
                           aria-hidden="true"
                           style={{ display: "block", flexShrink: 0 }}
                         >
-                          <rect x="0" y="0" width="52" height="5" rx="2" fill="var(--rpt-track)" />
+                          <rect x="0" y="0" width="44" height="5" rx="2" fill="var(--rpt-track)" />
                           {barWidth > 0 && (
                             <rect
                               x="0"
@@ -1605,8 +1822,44 @@ function SolverAnalyticsBlock({ model }: { model: ReportModel }) {
               })}
             </tbody>
           </table>
+
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "12px",
+              fontSize: "9.5px",
+              color: "var(--rpt-label)",
+              paddingTop: "2px",
+            }}
+          >
+            <span>
+              <strong style={{ color: "var(--rpt-ink-body)" }}>Most Selected:</strong>{" "}
+              {a.operatorHighlights.mostSelected
+                ? `${a.operatorHighlights.mostSelected.name} (${fmtInt(a.operatorHighlights.mostSelected.uses)})`
+                : "Insufficient data"}
+            </span>
+            <span>
+              <strong style={{ color: "var(--rpt-ink-body)" }}>Highest Avg Reward:</strong>{" "}
+              {a.operatorHighlights.highestAvgReward
+                ? `${a.operatorHighlights.highestAvgReward.name} (${fmtNum(a.operatorHighlights.highestAvgReward.avgReward, 2)})`
+                : "Insufficient data"}
+            </span>
+          </div>
         </div>
       )}
+
+      <div
+        style={{
+          fontSize: "9.5px",
+          color: "var(--rpt-label)",
+          lineHeight: 1.3,
+          borderTop: "1px dashed var(--rpt-hairline)",
+          paddingTop: "5px",
+        }}
+      >
+        Telemetry note: accepted/rejected candidate counts, per-phase runtime breakdown, and elite pool diversity are not emitted by the current solver telemetry stream and are intentionally omitted.
+      </div>
 
       {/* 4. Improvement Milestones */}
       {recentMilestones.length > 0 && (
@@ -1839,10 +2092,10 @@ function AppendixTotalsRow({ model }: { model: ReportModel }) {
             {`Total ${terms.wait.toLowerCase()}: ${fmtRptDur(
               time.totalWaiting,
               geo,
-            )} · Total service: ${fmtRptDur(time.totalService, geo)} · Final completion: ${fmtRptClock(
-              time.makespan,
-              geo,
-            )}`}
+            )} · Total service: ${fmtRptDur(time.totalService, geo)}`}
+            {model.depotReturn
+              ? ` · Last customer finish: ${fmtRptClock(model.depotReturn.lastCustomerFinish, geo)} · Return leg: ${fmtRptDur(model.depotReturn.returnLegTravel, geo)} · Depot return: ${fmtRptClock(model.depotReturn.arrival, geo)}`
+              : ` · Final completion: ${fmtRptClock(time.makespan, geo)}`}
           </span>
         </div>
       </td>

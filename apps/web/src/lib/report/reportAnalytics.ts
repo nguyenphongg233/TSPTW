@@ -1,5 +1,6 @@
 import {
   formatSolverLabel,
+  NO_TIME_WINDOW_INF,
   type BestSolutionPayload,
   type Coordinate2D,
   type CustomerWindow,
@@ -15,6 +16,53 @@ import { sha256Hex } from "./sha256";
 export type RouteMode = "open" | "closed";
 export type HeadroomBucketId = "violated" | "critical" | "tight" | "moderate" | "healthy";
 export type AuditStatus = "pass" | "fail" | "partial";
+export type TerminationStatus = "FEASIBLE" | "FEASIBLE_TIMEOUT" | "INFEASIBLE" | "CANCELLED";
+
+export interface InitialVsFinalSnapshot {
+  travelCost: number;
+  completionTime: number;
+  waitingTime: number;
+  feasible: boolean;
+  iter: number;
+  elapsedMs: number;
+  source: string;
+}
+
+export interface InitialVsFinalComparison {
+  initial: InitialVsFinalSnapshot;
+  final: InitialVsFinalSnapshot;
+  objectiveDelta: number;
+  objectiveImprovementPct: number | null;
+  makespanImprovementPct: number | null;
+  improved: boolean;
+}
+
+export interface RobustnessScenario {
+  delta: number;
+  label: string;
+  feasibleStops: number;
+  violatedStops: number;
+  maxViolation: number;
+  returnDeadlineBreached: boolean;
+  routeFeasible: boolean;
+  worstTriggerSeq: number;
+  worstTriggerStopId: number;
+  approximate: boolean;
+}
+
+export interface SearchTrajectoryPoint {
+  iter: number;
+  elapsedMs: number;
+  currentCost: number;
+  bestCost: number;
+}
+
+export interface OperatorHighlights {
+  mostSelected: { name: string; kind: "destroy" | "repair"; uses: number; selectionSharePct: number } | null;
+  mostGlobalBest: { name: string; kind: "destroy" | "repair"; bestFound: number } | null;
+  highestAvgReward: { name: string; kind: "destroy" | "repair"; avgReward: number } | null;
+  highestFinalWeight: { name: string; kind: "destroy" | "repair"; finalWeight: number } | null;
+}
 
 export const CRITICAL_REL_MAX = 0.05;
 export const APP_TIGHT_REL_MAX = 0.15;
@@ -191,16 +239,24 @@ export interface SolverOperatorRow {
   bestFound: number;
   finalWeight: number;
   totalScore: number;
+  selectionSharePct: number | null;
+  avgReward: number | null;
+  globalBestRatePct: number | null;
 }
 
 export interface SolverAnalyticsModel {
   hasData: boolean;
+  snapshotCount: number;
   improvementCount: number;
+  timeToFirstImprovementMs: number | null;
+  improvementsPerSec: number | null;
   twpxImprovements: number | null;
   twpxAttempts: number | null;
   elitePoolSize: number | null;
   restarts: number | null;
   topOperator: { name: string; bestFound: number; finalWeight: number } | null;
+  operatorHighlights: OperatorHighlights;
+  searchTrajectory: SearchTrajectoryPoint[];
   weightEvolution: {
     maxElapsedMs: number;
     minWeight: number;
@@ -216,6 +272,8 @@ export interface AuditCheck {
   label: string;
   passed: boolean;
   status: AuditStatus;
+  violationCount: number;
+  maxViolation: number;
   detail: string;
 }
 
@@ -241,6 +299,7 @@ export interface ReportModel {
     tightness: string | null;
     feasible: boolean;
     statusLabel: "FEASIBLE" | "INFEASIBLE";
+    terminationStatus: TerminationStatus;
     solutionKind: "best" | "snapshot";
     snapshotSeq: number;
     provenance: {
@@ -274,6 +333,8 @@ export interface ReportModel {
     improvementOverFirstFeasiblePct: number | null;
     firstFeasibleCost: number | null;
   };
+
+  comparison: InitialVsFinalComparison;
 
   time: {
     totalDriving: number;
@@ -317,7 +378,14 @@ export interface ReportModel {
     workspaceViolatedChip: number;
   };
 
-  depotReturn: { arrival: number; closes: number; buffer: number; severity: StopSlackSeverity } | null;
+  depotReturn: {
+    arrival: number;
+    closes: number;
+    buffer: number;
+    severity: StopSlackSeverity;
+    lastCustomerFinish: number;
+    returnLegTravel: number;
+  } | null;
   map: {
     coords: Coordinate2D[];
     hasCoords: boolean;
@@ -329,6 +397,7 @@ export interface ReportModel {
     best: ConvergencePoint;
   };
   cascade: CascadeResult | null;
+  robustnessScenarios: RobustnessScenario[];
   operators: OperatorAttribution[];
   analytics: SolverAnalyticsModel;
   audit: AuditCheck[];
@@ -698,6 +767,9 @@ function buildSolverAnalytics(
   init: InitEvent | null,
   summary: SummaryEvent | null,
 ): SolverAnalyticsModel {
+  const totalDestroyUses = (summary?.destroyStats ?? []).reduce((acc, s) => acc + s.uses, 0);
+  const totalRepairUses = (summary?.repairStats ?? []).reduce((acc, s) => acc + s.uses, 0);
+
   const analyticsOperators: SolverOperatorRow[] = [
     ...(summary?.destroyStats ?? []).map((s) => ({
       name: s.name,
@@ -706,6 +778,9 @@ function buildSolverAnalytics(
       bestFound: s.bestFound,
       finalWeight: s.finalWeight,
       totalScore: s.totalScore,
+      selectionSharePct: totalDestroyUses > 0 ? (s.uses / totalDestroyUses) * 100 : null,
+      avgReward: s.uses > 0 ? s.totalScore / s.uses : null,
+      globalBestRatePct: s.uses > 0 ? (s.bestFound / s.uses) * 100 : null,
     })),
     ...(summary?.repairStats ?? []).map((s) => ({
       name: s.name,
@@ -714,6 +789,9 @@ function buildSolverAnalytics(
       bestFound: s.bestFound,
       finalWeight: s.finalWeight,
       totalScore: s.totalScore,
+      selectionSharePct: totalRepairUses > 0 ? (s.uses / totalRepairUses) * 100 : null,
+      avgReward: s.uses > 0 ? s.totalScore / s.uses : null,
+      globalBestRatePct: s.uses > 0 ? (s.bestFound / s.uses) * 100 : null,
     })),
   ].sort(
     (a, b) =>
@@ -724,9 +802,92 @@ function buildSolverAnalytics(
   );
 
   const topOp = analyticsOperators[0];
-  const topOperator = topOp
-    ? { name: topOp.name, bestFound: topOp.bestFound, finalWeight: topOp.finalWeight }
-    : null;
+  const topOperator =
+    topOp && topOp.bestFound > 0
+      ? { name: topOp.name, bestFound: topOp.bestFound, finalWeight: topOp.finalWeight }
+      : null;
+
+  const opsWithUses = analyticsOperators.filter((o) => o.uses > 0);
+  const mostSelectedOp =
+    opsWithUses.length > 0
+      ? [...opsWithUses].sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name))[0]!
+      : null;
+  const opsWithWins = analyticsOperators.filter((o) => o.bestFound > 0);
+  const mostGlobalBestOp =
+    opsWithWins.length > 0
+      ? [...opsWithWins].sort(
+          (a, b) => b.bestFound - a.bestFound || b.totalScore - a.totalScore || a.name.localeCompare(b.name),
+        )[0]!
+      : null;
+  const opsWithReward = analyticsOperators.filter(
+    (o) => o.avgReward !== null && o.avgReward > 0,
+  );
+  const highestAvgRewardOp =
+    opsWithReward.length > 0
+      ? [...opsWithReward].sort(
+          (a, b) => (b.avgReward ?? 0) - (a.avgReward ?? 0) || a.name.localeCompare(b.name),
+        )[0]!
+      : null;
+  let highestFinalWeight: OperatorHighlights["highestFinalWeight"] = null;
+  if (analyticsOperators.length >= 2) {
+    const weights = analyticsOperators.map((o) => o.finalWeight);
+    const minW = Math.min(...weights);
+    const maxW = Math.max(...weights);
+    if (maxW - minW > 1e-4) {
+      const bestW = [...analyticsOperators].sort(
+        (a, b) => b.finalWeight - a.finalWeight || a.name.localeCompare(b.name),
+      )[0]!;
+      highestFinalWeight = {
+        name: bestW.name,
+        kind: bestW.kind,
+        finalWeight: bestW.finalWeight,
+      };
+    }
+  }
+  const operatorHighlights: OperatorHighlights = {
+    mostSelected:
+      mostSelectedOp && mostSelectedOp.selectionSharePct !== null
+        ? {
+            name: mostSelectedOp.name,
+            kind: mostSelectedOp.kind,
+            uses: mostSelectedOp.uses,
+            selectionSharePct: mostSelectedOp.selectionSharePct,
+          }
+        : null,
+    mostGlobalBest: mostGlobalBestOp
+      ? {
+          name: mostGlobalBestOp.name,
+          kind: mostGlobalBestOp.kind,
+          bestFound: mostGlobalBestOp.bestFound,
+        }
+      : null,
+    highestAvgReward:
+      highestAvgRewardOp && highestAvgRewardOp.avgReward !== null
+        ? {
+            name: highestAvgRewardOp.name,
+            kind: highestAvgRewardOp.kind,
+            avgReward: highestAvgRewardOp.avgReward,
+          }
+        : null,
+    highestFinalWeight,
+  };
+
+  let improvementCount = 0;
+  let timeToFirstImprovementMs: number | null = null;
+  for (let i = 1; i < orderedSnaps.length; i++) {
+    const prev = orderedSnaps[i - 1]!;
+    const cur = orderedSnaps[i]!;
+    if (prev.feasible && cur.feasible && cur.travelCost < prev.travelCost) {
+      improvementCount += 1;
+      if (timeToFirstImprovementMs === null) {
+        timeToFirstImprovementMs = cur.elapsedMs;
+      }
+    }
+  }
+  const improvementsPerSec =
+    summary && summary.totalMs > 0 && improvementCount > 0
+      ? improvementCount / (summary.totalMs / 1000)
+      : null;
 
   const sortedTelemetry =
     telemetry && telemetry.length > 0
@@ -734,6 +895,27 @@ function buildSolverAnalytics(
       : [];
   const latestTelemetry =
     sortedTelemetry.length > 0 ? sortedTelemetry[sortedTelemetry.length - 1]! : null;
+
+  const rawTrajectory: SearchTrajectoryPoint[] = [];
+  let runningBest = Infinity;
+  for (const ev of sortedTelemetry) {
+    if (!Number.isFinite(ev.bestCost) || !Number.isFinite(ev.currentCost)) continue;
+    runningBest = Math.min(runningBest, ev.bestCost);
+    rawTrajectory.push({
+      iter: ev.iter,
+      elapsedMs: ev.elapsedMs,
+      currentCost: ev.currentCost,
+      bestCost: runningBest,
+    });
+  }
+  let searchTrajectory: SearchTrajectoryPoint[] = rawTrajectory;
+  if (rawTrajectory.length > 100) {
+    const lastIdx = rawTrajectory.length - 1;
+    searchTrajectory = Array.from({ length: 100 }, (_, i) => {
+      const idx = Math.round((i * lastIdx) / 99);
+      return rawTrajectory[idx]!;
+    });
+  }
 
   const twpxImprovements = latestTelemetry ? latestTelemetry.twpxStats.improvements : null;
   const twpxAttempts = latestTelemetry ? latestTelemetry.twpxStats.attempts : null;
@@ -855,12 +1037,17 @@ function buildSolverAnalytics(
 
   return {
     hasData,
-    improvementCount: orderedSnaps.length,
+    snapshotCount: orderedSnaps.length,
+    improvementCount,
+    timeToFirstImprovementMs,
+    improvementsPerSec,
     twpxImprovements,
     twpxAttempts,
     elitePoolSize,
     restarts,
     topOperator,
+    operatorHighlights,
+    searchTrajectory,
     weightEvolution,
     operators: analyticsOperators,
     milestones,
@@ -1062,9 +1249,50 @@ export function buildReportModel(input: ReportInput): ReportModel {
 
   const widths = customers.map((r) => r.closes - r.opens);
   const medianWindowWidth = median(widths);
+  const isGeo = instance.coordinateSource === "geo";
+  const hasBoundedWindows = widths.some((w) => w < NO_TIME_WINDOW_INF / 2);
   const cascade = feasible
     ? runCascadeCheck(rows, snapCascadeDelta(medianWindowWidth), medianWindowWidth, !arrivalsExact)
     : null;
+
+  const robustnessScenarios: RobustnessScenario[] = [];
+  if (feasible && customers.length > 0 && hasBoundedWindows) {
+    const scenarioDefs: Array<{ delta: number; label: string }> = isGeo
+      ? [
+          { delta: 300, label: "+5m" },
+          { delta: 600, label: "+10m" },
+          { delta: 900, label: "+15m" },
+          { delta: 1200, label: "+20m" },
+        ]
+      : medianWindowWidth <= 200
+        ? [
+            { delta: 5, label: "+5" },
+            { delta: 10, label: "+10" },
+            { delta: 15, label: "+15" },
+            { delta: 20, label: "+20" },
+          ]
+        : [0.05, 0.1, 0.15, 0.2].map((frac) => {
+            const delta = Math.max(1, Math.round(medianWindowWidth * frac));
+            return { delta, label: `+${delta} (${Math.round(frac * 100)}%)` };
+          });
+    for (const def of scenarioDefs) {
+      const res = runCascadeCheck(rows, def.delta, medianWindowWidth, !arrivalsExact);
+      if (!res) continue;
+      const violatedStops = res.downstreamViolations + (res.triggerItselfViolates ? 1 : 0);
+      robustnessScenarios.push({
+        delta: def.delta,
+        label: def.label,
+        feasibleStops: Math.max(0, N - violatedStops),
+        violatedStops,
+        maxViolation: res.maxNewLateness,
+        returnDeadlineBreached: res.returnDeadlineBreached,
+        routeFeasible: res.robust && !res.returnDeadlineBreached,
+        worstTriggerSeq: res.triggerSeq,
+        worstTriggerStopId: res.triggerStopId,
+        approximate: res.approximate,
+      });
+    }
+  }
 
   const operators = computeOperatorAttribution(snapshots, solution.seq);
 
@@ -1076,10 +1304,11 @@ export function buildReportModel(input: ReportInput): ReportModel {
       if (seen.has(r.stopId)) duplicates.push(r.stopId);
       seen.add(r.stopId);
     }
-    const expected = new Set(expectedCustomerIds);
     const missing = expectedCustomerIds.filter((id) => !seen.has(id));
+    const expected = new Set(expectedCustomerIds);
     const extraneous = [...seen].filter((id) => !expected.has(id));
-    const ok = duplicates.length === 0 && missing.length === 0 && extraneous.length === 0 && N === nReport;
+    const permutationViolations = duplicates.length + missing.length + extraneous.length;
+    const ok = permutationViolations === 0 && N === nReport;
     const parts = [`${seen.size} of ${nReport} customer stops visited once`];
     if (!ok) {
       if (duplicates.length) parts.push(`duplicates: ${duplicates.slice(0, 5).join(", ")}`);
@@ -1091,6 +1320,8 @@ export function buildReportModel(input: ReportInput): ReportModel {
       label: "Permutation",
       passed: ok,
       status: ok ? "pass" : "fail",
+      violationCount: permutationViolations,
+      maxViolation: permutationViolations > 0 ? 1 : 0,
       detail: parts.join(" · "),
     });
   }
@@ -1119,16 +1350,25 @@ export function buildReportModel(input: ReportInput): ReportModel {
       label: "Depot & Mode",
       passed: ok,
       status: ok ? "pass" : "fail",
+      violationCount: ok ? 0 : 1,
+      maxViolation: ok ? 0 : 1,
       detail,
     });
   }
   {
     const lateCount = violatedCount + (returnViolated ? 1 : 0);
+    const maxTwViolation = Math.max(
+      0,
+      ...violatedCustomers.map((r) => r.finish - r.closes),
+      sinkRow && sinkRow.finish > sinkRow.closes ? sinkRow.finish - sinkRow.closes : 0,
+    );
     audit.push({
       id: "time-windows",
       label: "Time Windows",
       passed: lateCount === 0,
       status: lateCount === 0 ? "pass" : "fail",
+      violationCount: lateCount,
+      maxViolation: maxTwViolation,
       detail:
         lateCount === 0
           ? `All ${N} stops finish within closing time (finish ≤ closes)`
@@ -1137,23 +1377,39 @@ export function buildReportModel(input: ReportInput): ReportModel {
   }
   {
     let structuralBreaks = 0;
+    let maxStructuralGap = 0;
     let prevFinish = 0;
     for (const r of rows) {
-      if (r.arrival < prevFinish - 1e-9) structuralBreaks += 1;
-      else if (r.start < r.opens - 1e-9) structuralBreaks += 1;
-      else if (r.start < r.arrival - 1e-9) structuralBreaks += 1;
-      else if (Math.abs(r.finish - (r.start + r.service)) > 1e-9) structuralBreaks += 1;
+      if (r.arrival < prevFinish - 1e-9) {
+        structuralBreaks += 1;
+        maxStructuralGap = Math.max(maxStructuralGap, prevFinish - r.arrival);
+      } else if (r.start < r.opens - 1e-9) {
+        structuralBreaks += 1;
+        maxStructuralGap = Math.max(maxStructuralGap, r.opens - r.start);
+      } else if (r.start < r.arrival - 1e-9) {
+        structuralBreaks += 1;
+        maxStructuralGap = Math.max(maxStructuralGap, r.arrival - r.start);
+      } else if (Math.abs(r.finish - (r.start + r.service)) > 1e-9) {
+        structuralBreaks += 1;
+        maxStructuralGap = Math.max(maxStructuralGap, Math.abs(r.finish - (r.start + r.service)));
+      }
       prevFinish = r.finish;
     }
     const structuralOk = structuralBreaks === 0;
     let status: AuditStatus;
     let detail: string;
+    let violationCount = structuralBreaks;
+    let maxViolation = maxStructuralGap;
     if (!structuralOk) {
       status = "fail";
       detail = `${structuralBreaks} row${structuralBreaks === 1 ? "" : "s"} break arrival ≥ previous finish, start ≥ opens or finish = start + service`;
     } else if (arrivalsExact) {
       const costOk = Math.abs(drivingVsTravelCost) <= tolerance;
       status = costOk ? "pass" : "fail";
+      if (!costOk) {
+        violationCount = 1;
+        maxViolation = Math.abs(drivingVsTravelCost);
+      }
       detail = costOk
         ? `Σ leg travel ${totalDriving.toLocaleString("en-US")} = reported cost ${solution.travelCost.toLocaleString("en-US")}${allInteger && drivingVsTravelCost !== 0 ? " (within rounding)" : ""}`
         : `Σ leg travel ${totalDriving.toLocaleString("en-US")} ≠ reported cost ${solution.travelCost.toLocaleString("en-US")} (Δ ${drivingVsTravelCost})`;
@@ -1166,6 +1422,8 @@ export function buildReportModel(input: ReportInput): ReportModel {
       label: "Cost Continuity",
       passed: status === "pass",
       status,
+      violationCount,
+      maxViolation,
       detail,
     });
   }
@@ -1206,7 +1464,50 @@ export function buildReportModel(input: ReportInput): ReportModel {
 
   const minBuffer = customers.length > 0 ? Math.min(...customers.map((r) => r.buffer)) : null;
 
-  const isGeo = instance.coordinateSource === "geo";
+  const terminationStatus: TerminationStatus =
+    summary?.status === "cancelled"
+      ? "CANCELLED"
+      : !feasible
+        ? "INFEASIBLE"
+        : summary && init && init.timeLimitSec > 0 && summary.totalMs >= init.timeLimitSec * 1000 * 0.98
+          ? "FEASIBLE_TIMEOUT"
+          : "FEASIBLE";
+
+  const initialSnap = orderedSnaps[0] ?? solution;
+  const comparison: InitialVsFinalComparison = {
+    initial: {
+      travelCost: initialSnap.travelCost,
+      completionTime: initialSnap.completionTime,
+      waitingTime: initialSnap.waitingTime,
+      feasible: initialSnap.feasible,
+      iter: initialSnap.iter,
+      elapsedMs: initialSnap.elapsedMs,
+      source: initialSnap.source,
+    },
+    final: {
+      travelCost: solution.travelCost,
+      completionTime: makespan,
+      waitingTime: solution.waitingTime,
+      feasible,
+      iter: solution.iter,
+      elapsedMs: solution.elapsedMs,
+      source: solution.source,
+    },
+    objectiveDelta: initialSnap.travelCost - solution.travelCost,
+    objectiveImprovementPct:
+      initialSnap.feasible && feasible && initialSnap.travelCost > 0
+        ? ((initialSnap.travelCost - solution.travelCost) / initialSnap.travelCost) * 100
+        : null,
+    makespanImprovementPct:
+      initialSnap.feasible && feasible && initialSnap.completionTime > 0
+        ? ((initialSnap.completionTime - makespan) / initialSnap.completionTime) * 100
+        : null,
+    improved: Boolean(initialSnap.feasible && feasible && solution.travelCost < initialSnap.travelCost),
+  };
+
+  const lastCustomerFinish =
+    customers.length > 0 ? customers[customers.length - 1]!.finish : 0;
+
   const geoModel: ReportModel["geo"] = isGeo
     ? {
         distanceMetric: input.geo?.distanceMetric ?? instance.geoMeta?.distanceMetric ?? "osrm",
@@ -1233,6 +1534,7 @@ export function buildReportModel(input: ReportInput): ReportModel {
       tightness,
       feasible,
       statusLabel: feasible ? "FEASIBLE" : "INFEASIBLE",
+      terminationStatus,
       solutionKind,
       snapshotSeq: solution.seq,
       provenance: {
@@ -1266,6 +1568,8 @@ export function buildReportModel(input: ReportInput): ReportModel {
       improvementOverFirstFeasiblePct,
       firstFeasibleCost,
     },
+
+    comparison,
 
     time: {
       totalDriving,
@@ -1309,7 +1613,14 @@ export function buildReportModel(input: ReportInput): ReportModel {
     },
 
     depotReturn: sinkRow
-      ? { arrival: sinkRow.arrival, closes: sinkRow.closes, buffer: sinkRow.buffer, severity: sinkRow.severity }
+      ? {
+          arrival: sinkRow.arrival,
+          closes: sinkRow.closes,
+          buffer: sinkRow.buffer,
+          severity: sinkRow.severity,
+          lastCustomerFinish,
+          returnLegTravel: sinkRow.leg,
+        }
       : null,
     map: {
       coords: rawCoords,
@@ -1322,6 +1633,7 @@ export function buildReportModel(input: ReportInput): ReportModel {
       best: bestPoint,
     },
     cascade,
+    robustnessScenarios,
     operators,
     analytics,
     audit,

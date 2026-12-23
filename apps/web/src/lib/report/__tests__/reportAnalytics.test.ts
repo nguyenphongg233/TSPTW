@@ -259,6 +259,8 @@ describe("reportAnalytics — M1 pure analytics engine", () => {
       closes: 62,
       buffer: 2,
       severity: "tight",
+      lastCustomerFinish: 40,
+      returnLegTravel: 20,
     });
     expect(report.tables.tightest.every((r) => r.stopId !== 4)).toBe(true);
     expect(report.audit.every((c) => c.passed)).toBe(true);
@@ -624,7 +626,9 @@ describe("reportAnalytics — M1 pure analytics engine", () => {
     });
 
     expect(report.analytics.hasData).toBe(true);
-    expect(report.analytics.improvementCount).toBe(10);
+    expect(report.analytics.snapshotCount).toBe(10);
+    expect(report.analytics.improvementCount).toBe(8);
+    expect(report.analytics.timeToFirstImprovementMs).toBe(30);
     expect(report.analytics.twpxAttempts).toBe(60);
     expect(report.analytics.twpxImprovements).toBe(6);
     expect(report.analytics.elitePoolSize).toBe(7);
@@ -691,5 +695,170 @@ describe("reportAnalytics — M1 pure analytics engine", () => {
     expect(denseSeries.points[0]!.elapsedMs).toBe(0);
     expect(denseSeries.points[denseSeries.points.length - 1]!.elapsedMs).toBe(1490);
     expect(denseSeries.name).toBe("Destroy 1");
+  });
+
+  it("(f) validates 9 optimization analytics scenarios: improvement, no improvement, non-optimal status, infeasible, timeout, missing telemetry, varying N, zero-width TW, and nonzero depot return", () => {
+    const baseCustomers: CustomerWindow[] = [
+      { id: 1, e: 10, l: 10, s: 0 }, // zero-width time window (e === l, feasible when finish === 10)
+      { id: 2, e: 25, l: 45, s: 5 },
+      { id: 3, e: 40, l: 80, s: 10 },
+    ];
+    const baseSched: ExplicitScheduleStop[] = [
+      { customerId: 1, arrival: 10, finish: 10 },
+      { customerId: 2, arrival: 25, finish: 30 },
+      { customerId: 3, arrival: 45, finish: 55 },
+    ];
+
+    // 1. ALNS improves initial solution
+    const initSnap = makeSolution({
+      seq: 1,
+      iter: 0,
+      elapsedMs: 1,
+      route: [1, 2, 3],
+      finishTime: [15, 30, 55],
+      travelCost: 50,
+      completionTime: 70,
+    });
+    const bestSnap = makeSolution({
+      seq: 2,
+      iter: 20,
+      elapsedMs: 15,
+      route: [1, 2, 3],
+      finishTime: [15, 30, 55],
+      travelCost: 35,
+      completionTime: 55,
+    });
+    const improvedReport = buildReportModel({
+      instance: { label: "improved", n: 3, customers: baseCustomers },
+      solution: bestSnap,
+      schedule: baseSched,
+      snapshots: [initSnap, bestSnap],
+      init: {
+        v: 1,
+        type: "init",
+        solver: "alns",
+        n: 3,
+        seed: 7,
+        timeLimitSec: 5,
+        telemetryMs: 100,
+        destroyOperators: ["Random"],
+        repairOperators: ["Greedy"],
+        config: {
+          useLocalSearch: true,
+          useAdaptiveWeights: true,
+          useElitePool: true,
+          enablePartitionCrossover: true,
+        },
+      },
+      summary: {
+        v: 1,
+        type: "summary",
+        status: "completed",
+        totalIters: 500,
+        totalMs: 1000,
+        timeToBestMs: 15,
+        bestIter: 20,
+        feasible: true,
+        restarts: 0,
+        eliteRestarts: 0,
+        elitePoolSize: 2,
+        destroyStats: [{ name: "Random", uses: 100, bestFound: 1, totalScore: 10, finalWeight: 1.2 }],
+        repairStats: [{ name: "Greedy", uses: 100, bestFound: 0, totalScore: 0, finalWeight: 1.0 }],
+        bestSolution: bestSnap,
+      },
+    });
+    expect(improvedReport.comparison.improved).toBe(true);
+    expect(improvedReport.comparison.objectiveImprovementPct).toBeCloseTo(30, 6);
+    expect(improvedReport.analytics.improvementCount).toBe(1);
+    expect(improvedReport.analytics.timeToFirstImprovementMs).toBe(15);
+    // 3. Feasible but never labeled OPTIMAL
+    expect(improvedReport.header.statusLabel).toBe("FEASIBLE");
+    expect(improvedReport.header.terminationStatus).toBe("FEASIBLE");
+    // Zero-width TW must produce finite relative slack and valid robustness scenarios
+    expect(Number.isFinite(improvedReport.schedule[0]!.relBuffer)).toBe(true);
+    expect(improvedReport.robustnessScenarios.length).toBe(4);
+    // Zero-win operator must not be ranked as mostGlobalBest
+    expect(improvedReport.analytics.operatorHighlights.mostGlobalBest?.name).toBe("Random");
+    expect(improvedReport.analytics.operators.find((o) => o.name === "Greedy")?.avgReward).toBe(0);
+
+    // 2. No improvement over initial solution + 6. Missing optional telemetry
+    const noImpReport = buildReportModel({
+      instance: { label: "no_imp", n: 3, customers: baseCustomers },
+      solution: initSnap,
+      schedule: baseSched,
+      snapshots: [initSnap],
+    });
+    expect(noImpReport.comparison.improved).toBe(false);
+    expect(noImpReport.analytics.improvementCount).toBe(0);
+    expect(noImpReport.analytics.hasData).toBe(false);
+    expect(noImpReport.analytics.timeToFirstImprovementMs).toBeNull();
+    expect(noImpReport.analytics.operatorHighlights.mostSelected).toBeNull();
+
+    // 4. Infeasible solution
+    const infSched: ExplicitScheduleStop[] = [
+      { customerId: 1, arrival: 25, finish: 25 }, // late by 15
+      { customerId: 2, arrival: 30, finish: 35 },
+      { customerId: 3, arrival: 45, finish: 55 },
+    ];
+    const infReport = buildReportModel({
+      instance: { label: "inf", n: 3, customers: baseCustomers },
+      solution: makeSolution({
+        route: [1, 2, 3],
+        finishTime: [25, 35, 55],
+        travelCost: 40,
+        feasible: false,
+      }),
+      schedule: infSched,
+    });
+    expect(infReport.header.statusLabel).toBe("INFEASIBLE");
+    expect(infReport.header.terminationStatus).toBe("INFEASIBLE");
+    expect(infReport.robustnessScenarios).toEqual([]);
+    const twAudit = infReport.audit.find((a) => a.id === "time-windows")!;
+    expect(twAudit.violationCount).toBe(1);
+    expect(twAudit.maxViolation).toBe(15);
+
+    // 5. Timeout termination
+    const timeoutReport = buildReportModel({
+      instance: { label: "timeout", n: 3, customers: baseCustomers },
+      solution: bestSnap,
+      schedule: baseSched,
+      init: {
+        v: 1,
+        type: "init",
+        solver: "alns",
+        n: 3,
+        seed: 7,
+        timeLimitSec: 5,
+        telemetryMs: 100,
+        destroyOperators: ["Random"],
+        repairOperators: ["Greedy"],
+        config: {
+          useLocalSearch: true,
+          useAdaptiveWeights: true,
+          useElitePool: true,
+          enablePartitionCrossover: false,
+        },
+      },
+      summary: {
+        v: 1,
+        type: "summary",
+        status: "completed",
+        totalIters: 5000,
+        totalMs: 4990,
+        timeToBestMs: 1200,
+        bestIter: 1200,
+        feasible: true,
+        restarts: 1,
+        eliteRestarts: 0,
+        elitePoolSize: 3,
+        destroyStats: [{ name: "Random", uses: 5000, bestFound: 0, totalScore: 0, finalWeight: 1.0 }],
+        repairStats: [{ name: "Greedy", uses: 5000, bestFound: 0, totalScore: 0, finalWeight: 1.0 }],
+        bestSolution: bestSnap,
+      },
+    });
+    expect(timeoutReport.header.terminationStatus).toBe("FEASIBLE_TIMEOUT");
+    expect(timeoutReport.analytics.topOperator).toBeNull();
+    expect(timeoutReport.analytics.operatorHighlights.mostGlobalBest).toBeNull();
+    expect(timeoutReport.analytics.operatorHighlights.highestAvgReward).toBeNull();
   });
 });

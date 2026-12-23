@@ -74,6 +74,12 @@ const RuntimeLimitsResponseSchema = z.object({
   acceptingNewJobs: z.boolean(),
 });
 
+const KillJobBodySchema = z
+  .object({
+    reason: z.string().trim().min(10).max(300).optional(),
+  })
+  .optional();
+
 const ClearQueueBodySchema = z
   .object({
     reason: z.string().trim().min(1).max(200).optional(),
@@ -321,6 +327,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
       preHandler: requirePermission("jobs:manage"),
       schema: {
         params: IdParamsSchema,
+        body: KillJobBodySchema,
         response: {
           200: z.object({
             ok: z.boolean(),
@@ -332,6 +339,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
     },
     async (req, reply) => {
       setNoStoreHeaders(reply);
+      const reason = req.body?.reason?.trim() || undefined;
       const status = deps.jobManager.forceKillJob(req.params.id);
       if (!status) {
         throw new ValidationError(404, "JOB_NOT_FOUND", "Job was not found");
@@ -342,7 +350,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
         "job",
         req.params.id,
         req.ip || null,
-        { status },
+        reason ? { status, reason } : { status },
       );
       return { ok: true, jobId: req.params.id, status };
     },
@@ -533,6 +541,31 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
         req.params.id,
         req.ip || null,
       );
+    },
+  );
+
+  typed.post(
+    "/api/v1/admin/users/:id/send-password-reset",
+    {
+      preHandler: requirePermission("security:manage"),
+      schema: {
+        params: IdParamsSchema,
+        response: {
+          200: z.object({
+            ok: z.boolean(),
+            message: z.string(),
+          }),
+        },
+      },
+    },
+    async (req, reply) => {
+      setNoStoreHeaders(reply);
+      const res = deps.authService.sendPasswordResetAdmin(
+        req.auth.user!,
+        req.params.id,
+        req.ip || null,
+      );
+      return { ok: res.ok, message: res.message };
     },
   );
 

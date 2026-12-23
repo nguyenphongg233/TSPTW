@@ -763,10 +763,14 @@ export async function adminCancelJob(
 
 export async function adminKillJob(
   jobId: string,
+  reason?: string,
 ): Promise<{ ok: boolean; status: string | null }> {
   return requestJson(
     `/api/v1/admin/jobs/${encodeURIComponent(jobId)}/kill`,
-    { method: "POST" },
+    {
+      method: "POST",
+      body: JSON.stringify(reason ? { reason } : {}),
+    },
     (d) => AdminJobActionResponseSchema.parse(d),
   );
 }
@@ -818,6 +822,22 @@ export async function adminResetUserQuota(userId: string): Promise<{ ok: boolean
     `/api/v1/admin/users/${encodeURIComponent(userId)}/reset-quota`,
     { method: "POST" },
     (d) => OkFlagResponseSchema.parse(d),
+  );
+}
+
+export async function adminSendPasswordReset(
+  userId: string,
+): Promise<{ ok: boolean; message: string }> {
+  return requestJson(
+    `/api/v1/admin/users/${encodeURIComponent(userId)}/send-password-reset`,
+    { method: "POST" },
+    (d) =>
+      z
+        .object({
+          ok: z.boolean(),
+          message: z.string(),
+        })
+        .parse(d),
   );
 }
 

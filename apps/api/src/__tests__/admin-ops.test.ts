@@ -277,13 +277,32 @@ describe("Admin Operations & RBAC Control Plane", () => {
     expect(clearRes.statusCode).toBe(200);
     expect(clearRes.json().clearedCount).toBe(2);
 
+    const shortKillRes = await server.app.inject({
+      method: "POST",
+      url: `/api/v1/admin/jobs/${activeJobId}/kill`,
+      headers: { cookie: cookieHeader(operatorSid) },
+      payload: { reason: "short" },
+    });
+    expect(shortKillRes.statusCode).toBe(400);
+
     const killRes = await server.app.inject({
       method: "POST",
       url: `/api/v1/admin/jobs/${activeJobId}/kill`,
       headers: { cookie: cookieHeader(operatorSid) },
+      payload: { reason: "Operator terminated stuck process during maintenance" },
     });
     expect(killRes.statusCode).toBe(200);
     expect(killRes.json().status).toBe("cancelled");
+
+    const killAuditRes = await server.app.inject({
+      method: "GET",
+      url: "/api/v1/admin/audit-logs?action=admin.job_kill",
+      headers: { cookie: cookieHeader(operatorSid) },
+    });
+    expect(killAuditRes.statusCode).toBe(200);
+    expect(killAuditRes.json().items[0].metadataJson).toContain(
+      "Operator terminated stuck process during maintenance",
+    );
 
     const resumeRes = await server.app.inject({
       method: "PATCH",
@@ -463,6 +482,33 @@ describe("Admin Operations & RBAC Control Plane", () => {
       headers: { cookie: cookieHeader(adminSid) },
     });
     expect(resetMfaRes.statusCode).toBe(200);
+
+    const resetPwRes = await server.app.inject({
+      method: "POST",
+      url: `/api/v1/admin/users/${userId}/send-password-reset`,
+      headers: { cookie: cookieHeader(adminSid) },
+    });
+    expect(resetPwRes.statusCode).toBe(200);
+    expect(resetPwRes.json().ok).toBe(true);
+
+    const [statsRes, usersRes] = await Promise.all([
+      server.app.inject({
+        method: "GET",
+        url: "/api/v1/admin/stats",
+        headers: { cookie: cookieHeader(adminSid) },
+      }),
+      server.app.inject({
+        method: "GET",
+        url: "/api/v1/admin/users?limit=100",
+        headers: { cookie: cookieHeader(adminSid) },
+      }),
+    ]);
+    expect(statsRes.statusCode).toBe(200);
+    expect(usersRes.statusCode).toBe(200);
+    const sumUserSolves = (
+      usersRes.json().items as Array<{ solvesThisMonth: number }>
+    ).reduce((acc, u) => acc + u.solvesThisMonth, 0);
+    expect(statsRes.json().solvesThisMonth).toBe(sumUserSolves);
 
     const revokeSessionsRes = await server.app.inject({
       method: "POST",

@@ -1802,6 +1802,22 @@ export class AuthService {
     return { ok: true };
   }
 
+  sendPasswordResetAdmin(
+    actor: AuthUser,
+    targetUserId: string,
+    ip: string | null,
+  ): OkMessageResponse {
+    const target = this.authRepo.findUserById(targetUserId);
+    if (!target) {
+      throw new ValidationError(404, "USER_NOT_FOUND", "User was not found");
+    }
+    const res = this.requestPasswordReset(target.email, ip);
+    this.recordAdminAudit(actor, "admin.user_password_reset_sent", "user", targetUserId, ip, {
+      email: target.email,
+    });
+    return res;
+  }
+
   listBillingOrdersAdmin(query: {
     limit: number;
     offset: number;

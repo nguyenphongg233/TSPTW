@@ -897,10 +897,12 @@ export class AuthRepository {
     const usageRow = this.db
       .prepare(
         `SELECT
-           COALESCE(SUM(solves_count), 0) AS solves,
-           COALESCE(SUM(cpu_seconds_used), 0) AS cpu,
-           COALESCE(SUM(geo_routes_count), 0) AS geo
-         FROM usage_monthly WHERE year_month = ?`,
+           COALESCE(SUM(um.solves_count), 0) AS solves,
+           COALESCE(SUM(um.cpu_seconds_used), 0) AS cpu,
+           COALESCE(SUM(um.geo_routes_count), 0) AS geo
+         FROM usage_monthly um
+         INNER JOIN users u ON u.id = um.user_id
+         WHERE um.year_month = ?`,
       )
       .get(yearMonth) as DbRow;
     const activeApiKeys = Number(

@@ -149,6 +149,7 @@ export interface ToggleSwitchProps {
   ariaLabel?: string;
   ariaDescribedBy?: string;
   id?: string;
+  tone?: "accent" | "neutral";
 }
 
 export function ToggleSwitch({
@@ -158,7 +159,16 @@ export function ToggleSwitch({
   ariaLabel,
   ariaDescribedBy,
   id,
+  tone = "accent",
 }: ToggleSwitchProps) {
+  const checkedTrackClass =
+    tone === "neutral"
+      ? "cursor-pointer border-[var(--text-primary)] bg-[var(--text-primary)]"
+      : "cursor-pointer border-[var(--accent)] bg-[var(--accent)]";
+  const focusClass =
+    tone === "neutral"
+      ? "focus-visible:ring-[var(--border-strong)]"
+      : "focus-visible:ring-[#C8102E]/40";
   return (
     <button
       id={id}
@@ -172,11 +182,11 @@ export function ToggleSwitch({
       onClick={() => {
         if (!disabled) onChange(!checked);
       }}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 ${focusClass} ${
         disabled
           ? "cursor-not-allowed border-[var(--border-strong)] bg-[var(--bg-subtle)]"
           : checked
-            ? "cursor-pointer border-[var(--accent)] bg-[var(--accent)]"
+            ? checkedTrackClass
             : "cursor-pointer border-[var(--border-control)] bg-[var(--border-control)]"
       }`}
     >
@@ -185,7 +195,9 @@ export function ToggleSwitch({
         className={`inline-block h-3.5 w-3.5 rounded-full transition-transform duration-150 ${
           disabled
             ? "bg-[var(--text-tertiary)] shadow-none"
-            : "bg-white shadow-xs"
+            : tone === "neutral"
+              ? "bg-[var(--bg-surface)] shadow-xs"
+              : "bg-white shadow-xs"
         } ${checked ? "translate-x-[17px]" : "translate-x-[2px]"}`}
       />
     </button>

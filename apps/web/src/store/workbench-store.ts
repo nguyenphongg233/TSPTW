@@ -212,7 +212,7 @@ export const DEFAULT_SERVER_LIMITS: ServerLimits = {
   maxConcurrentJobs: 1,
   maxQueueDepth: 8,
   maxN: 1000,
-  maxTimeLimitSec: 10,
+  maxTimeLimitSec: 60,
   solveRateLimitMax: 6,
   solveRateLimitWindowMs: 60_000,
 };

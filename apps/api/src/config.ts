@@ -140,7 +140,7 @@ export function loadApiConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
     maxConcurrentJobs: parseIntEnv("MAX_CONCURRENT_JOBS", defaultConcurrency),
     maxQueueDepth: parseIntEnv("MAX_QUEUE_DEPTH", 8),
     maxN: parseIntEnv("MAX_N", 1000),
-    maxTimeLimitSec: parseFloatEnv("MAX_TIME_LIMIT_SEC", 10),
+    maxTimeLimitSec: parseFloatEnv("MAX_TIME_LIMIT_SEC", 60),
     adminApiKey: rawAdminKey && rawAdminKey.length > 0 ? rawAdminKey : null,
     adminMaxTimeLimitSec: parseFloatEnv("ADMIN_MAX_TIME_LIMIT_SEC", 60),
     maxStoredJobs: parseIntEnv("MAX_STORED_JOBS", 200),

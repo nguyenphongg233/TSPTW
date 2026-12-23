@@ -83,9 +83,13 @@ export function TabRow({
     () =>
       Array.from(
         new Set(
-          maxTimeLimitSec >= 10
-            ? [2, 5, Math.min(10, Math.floor(maxTimeLimitSec))]
-            : [2, 5, Math.max(2, Math.floor(maxTimeLimitSec))],
+          maxTimeLimitSec >= 60
+            ? [2, 5, 15, 60]
+            : maxTimeLimitSec >= 15
+              ? [2, 5, Math.min(15, Math.floor(maxTimeLimitSec))]
+              : maxTimeLimitSec >= 10
+                ? [2, 5, 10]
+                : [2, Math.max(2, Math.floor(maxTimeLimitSec))],
         ),
       ),
     [maxTimeLimitSec],

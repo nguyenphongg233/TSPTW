@@ -204,6 +204,10 @@ export function AppShell({
   const authUser = useAuthStore((s) => s.user);
   const authPlan = useAuthStore((s) => s.plan);
   const authUsage = useAuthStore((s) => s.usage);
+  const isAdmin = authUser?.role === "admin";
+  const effectiveMaxTimeLimitSec = isAdmin
+    ? serverLimits.maxTimeLimitSec
+    : Math.min(serverLimits.maxTimeLimitSec, authPlan.maxTimeLimitSec);
   const hydrateAuth = useAuthStore((s) => s.hydrateAuth);
   const logout = useAuthStore((s) => s.logout);
   const openAuthModal = useAuthStore((s) => s.openAuthModal);
@@ -648,12 +652,12 @@ export function AppShell({
 
   const handleIncreaseTimeLimit = useCallback(() => {
     const nextLimit = Math.min(
-      serverLimits.maxTimeLimitSec,
+      effectiveMaxTimeLimitSec,
       Number((lastAppliedConfig.timeLimitSec + 5).toFixed(1)),
     );
     updateConfig({ timeLimitSec: nextLimit }, { commitImmediately: true });
     void onSolve();
-  }, [lastAppliedConfig.timeLimitSec, serverLimits.maxTimeLimitSec, updateConfig, onSolve]);
+  }, [lastAppliedConfig.timeLimitSec, effectiveMaxTimeLimitSec, updateConfig, onSolve]);
 
   const handleTryNewSeed = useCallback(() => {
     const nextSeed = (lastAppliedConfig.seed + 137) % 1000000;
@@ -1246,7 +1250,7 @@ export function AppShell({
                 hasProblem={hasProblem}
                 ignoreTimeWindows={config.ignoreTimeWindows}
                 timeLimitSec={lastAppliedConfig.timeLimitSec}
-                maxTimeLimitSec={serverLimits.maxTimeLimitSec}
+                maxTimeLimitSec={effectiveMaxTimeLimitSec}
                 onTimeLimitChange={(sec) =>
                   updateConfig({ timeLimitSec: sec }, { commitImmediately: true })
                 }

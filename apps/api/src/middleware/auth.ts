@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { hasRolePermission, type AdminPermission } from "@tsptw/shared";
 import type { ApiConfig } from "../config.js";
 import type { AuthContext, AuthService } from "../services/auth-service.js";
 import { ValidationError } from "../services/inp-validator.js";
@@ -149,6 +150,28 @@ export async function requireAdmin(req: FastifyRequest, _reply: FastifyReply): P
   if (req.auth.user.role !== "admin") {
     throw new ValidationError(403, "ADMIN_REQUIRED", "Administrator privileges are required");
   }
+}
+
+export function requirePermission(permission: AdminPermission) {
+  return async (req: FastifyRequest, _reply: FastifyReply): Promise<void> => {
+    if (!req.auth?.user) {
+      throw new ValidationError(401, "AUTH_REQUIRED", "Authentication is required");
+    }
+    if (req.auth.kind !== "session") {
+      throw new ValidationError(
+        403,
+        "SESSION_REQUIRED",
+        "A browser session is required for administrator actions",
+      );
+    }
+    if (!hasRolePermission(req.auth.user.role, permission)) {
+      throw new ValidationError(
+        403,
+        "FORBIDDEN",
+        `Insufficient permissions (requires ${permission})`,
+      );
+    }
+  };
 }
 
 export function requireScope(scope: string) {

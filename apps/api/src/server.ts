@@ -221,12 +221,14 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
 
   app.get("/api/v1/health", async () => {
     const stats = jobManager.getHealthStats();
+    const limits = jobManager.getLimits();
     return {
       status: stats.solverBinaryAvailable ? "ok" : "degraded",
       ...stats,
       limits: {
-        maxConcurrentJobs: config.maxConcurrentJobs,
-        maxQueueDepth: config.maxQueueDepth,
+        maxConcurrentJobs: limits.maxConcurrentJobs,
+        maxQueueDepth: limits.maxQueueDepth,
+        acceptingNewJobs: limits.acceptingNewJobs,
         maxN: config.maxN,
         maxTimeLimitSec: config.maxTimeLimitSec,
         solveRateLimitMax: config.solveRateLimitMax,
@@ -238,7 +240,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
   registerAuthRoutes(app, { config, authService });
   registerApiKeysRoutes(app, { authService });
   registerSubscriptionsRoutes(app, { authService, config });
-  registerAdminRoutes(app, { authService });
+  registerAdminRoutes(app, { authService, authRepo, jobManager, repo, config });
   registerSolveRoutes(app, {
     config,
     repo,

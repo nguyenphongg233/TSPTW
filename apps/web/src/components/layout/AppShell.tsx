@@ -12,7 +12,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { formatSolverLabel, type Coordinate2D } from "@tsptw/shared";
+import { formatSolverLabel, hasRolePermission, type Coordinate2D } from "@tsptw/shared";
 import { MapCard } from "@/components/canvas/MapCard";
 import type { EdgeOverlayData } from "@/components/canvas/RouteCanvas";
 import { AnalyticsView } from "@/components/analytics/AnalyticsView";
@@ -838,7 +838,7 @@ export function AppShell({
       { id: "history", label: getUiLabel(prefs.language, "history") },
       { id: "api", label: getUiLabel(prefs.language, "api") },
       { id: "pricing", label: getUiLabel(prefs.language, "pricing") },
-      ...(authUser?.role === "admin"
+      ...(hasRolePermission(authUser?.role, "stats:read")
         ? [{ id: "admin" as const, label: getUiLabel(prefs.language, "admin") }]
         : []),
     ],

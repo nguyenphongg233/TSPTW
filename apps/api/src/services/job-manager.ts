@@ -54,6 +54,7 @@ interface QueuedJobSpec {
   config: SolverConfig;
   inputFilePath: string;
   isTempFile: boolean;
+  enqueuedAtMs: number;
 }
 
 interface ActiveJobRuntime {
@@ -65,6 +66,9 @@ interface ActiveJobRuntime {
   startedAtMs: number;
   finishedNotified: boolean;
   stderrTail: string;
+  latestIter: number | null;
+  latestBestCost: number | null;
+  latestFeasible: boolean | null;
   telemetryRing: TelemetryEvent[];
   pendingTelemetryDb: TelemetryEvent[];
   watchdogTimer: NodeJS.Timeout | null;
@@ -159,6 +163,9 @@ export class JobManager {
   private readonly listeners = new Map<string, Set<StreamListener>>();
   private readonly watchdogGraceMs: number;
   private readonly killGraceMs: number;
+  private maxConcurrentJobs: number;
+  private maxQueueDepth: number;
+  private acceptingNewJobs = true;
   private shuttingDown = false;
 
   constructor(
@@ -167,6 +174,8 @@ export class JobManager {
   ) {
     this.watchdogGraceMs = opts.watchdogGraceMs ?? 5000;
     this.killGraceMs = opts.killGraceMs ?? 2000;
+    this.maxConcurrentJobs = opts.maxConcurrentJobs;
+    this.maxQueueDepth = opts.maxQueueDepth;
   }
 
   enqueueJob(params: {
@@ -178,11 +187,14 @@ export class JobManager {
     if (this.shuttingDown) {
       throw new JobManagerError(503, "SERVER_SHUTTING_DOWN", "Server is shutting down");
     }
-    if (this.queue.length >= this.opts.maxQueueDepth && this.active.size >= this.opts.maxConcurrentJobs) {
+    if (!this.acceptingNewJobs) {
+      throw new JobManagerError(503, "MAINTENANCE_MODE", "Solver queue is paused for maintenance");
+    }
+    if (this.queue.length >= this.maxQueueDepth && this.active.size >= this.maxConcurrentJobs) {
       throw new JobManagerError(
         429,
         "QUEUE_FULL",
-        `Solver queue is full (max ${this.opts.maxQueueDepth} queued jobs)`,
+        `Solver queue is full (max ${this.maxQueueDepth} queued jobs)`,
       );
     }
 
@@ -205,6 +217,7 @@ export class JobManager {
       config: params.config,
       inputFilePath,
       isTempFile,
+      enqueuedAtMs: Date.now(),
     });
     this.drainQueue();
   }
@@ -309,8 +322,164 @@ export class JobManager {
     await Promise.allSettled(waitPromises);
   }
 
+  getLimits(): {
+    maxConcurrentJobs: number;
+    maxQueueDepth: number;
+    acceptingNewJobs: boolean;
+  } {
+    return {
+      maxConcurrentJobs: this.maxConcurrentJobs,
+      maxQueueDepth: this.maxQueueDepth,
+      acceptingNewJobs: this.acceptingNewJobs,
+    };
+  }
+
+  updateRuntimeLimits(patch: {
+    maxConcurrentJobs?: number;
+    maxQueueDepth?: number;
+    acceptingNewJobs?: boolean;
+  }): {
+    maxConcurrentJobs: number;
+    maxQueueDepth: number;
+    acceptingNewJobs: boolean;
+  } {
+    const prevConcurrency = this.maxConcurrentJobs;
+    if (patch.maxConcurrentJobs !== undefined) {
+      this.maxConcurrentJobs = patch.maxConcurrentJobs;
+    }
+    if (patch.maxQueueDepth !== undefined) {
+      this.maxQueueDepth = patch.maxQueueDepth;
+    }
+    if (patch.acceptingNewJobs !== undefined) {
+      this.acceptingNewJobs = patch.acceptingNewJobs;
+    }
+    if (this.maxConcurrentJobs > prevConcurrency) {
+      this.drainQueue();
+    }
+    return this.getLimits();
+  }
+
+  getLiveRuntimeSnapshot(): {
+    acceptingNewJobs: boolean;
+    maxConcurrentJobs: number;
+    maxQueueDepth: number;
+    activeJobs: Array<{
+      jobId: string;
+      solver: SolverConfig["solver"];
+      timeLimitSec: number;
+      pid: number | null;
+      startedAtMs: number;
+      elapsedMs: number;
+      cancelRequested: boolean;
+      latestIter: number | null;
+      latestBestCost: number | null;
+      feasible: boolean | null;
+    }>;
+    queuedJobs: Array<{
+      position: number;
+      jobId: string;
+      solver: SolverConfig["solver"];
+      timeLimitSec: number;
+      enqueuedAtMs: number;
+    }>;
+  } {
+    const now = Date.now();
+    const activeJobs = Array.from(this.active.values()).map((runtime) => ({
+      jobId: runtime.spec.jobId,
+      solver: runtime.spec.config.solver,
+      timeLimitSec: runtime.spec.config.timeLimitSec,
+      pid: runtime.child.pid ?? null,
+      startedAtMs: runtime.startedAtMs,
+      elapsedMs: Math.max(0, now - runtime.startedAtMs),
+      cancelRequested: runtime.cancelRequested,
+      latestIter: runtime.latestIter,
+      latestBestCost: runtime.latestBestCost,
+      feasible: runtime.latestFeasible,
+    }));
+    const queuedJobs = this.queue.map((spec, idx) => ({
+      position: idx + 1,
+      jobId: spec.jobId,
+      solver: spec.config.solver,
+      timeLimitSec: spec.config.timeLimitSec,
+      enqueuedAtMs: spec.enqueuedAtMs,
+    }));
+    return {
+      acceptingNewJobs: this.acceptingNewJobs,
+      maxConcurrentJobs: this.maxConcurrentJobs,
+      maxQueueDepth: this.maxQueueDepth,
+      activeJobs,
+      queuedJobs,
+    };
+  }
+
+  forceKillJob(jobId: string): JobStatus | null {
+    const queuedIdx = this.queue.findIndex((q) => q.jobId === jobId);
+    if (queuedIdx !== -1) {
+      const [removed] = this.queue.splice(queuedIdx, 1);
+      if (removed) {
+        this.cleanupTempFile(removed);
+      }
+      this.repo.markTerminal(jobId, "cancelled", "Force killed by administrator");
+      this.broadcast(jobId, {
+        event: "cancelled",
+        data: { jobId, status: "cancelled", message: "Force killed by administrator" },
+      });
+      return "cancelled";
+    }
+
+    const runtime = this.active.get(jobId);
+    if (runtime) {
+      runtime.cancelRequested = true;
+      if (runtime.watchdogTimer) {
+        clearTimeout(runtime.watchdogTimer);
+        runtime.watchdogTimer = null;
+      }
+      if (runtime.killTimer) {
+        clearTimeout(runtime.killTimer);
+        runtime.killTimer = null;
+      }
+      if (!runtime.child.killed && runtime.child.exitCode === null) {
+        try {
+          runtime.child.kill("SIGKILL");
+        } catch {
+          // Process may have already exited.
+        }
+      }
+      this.repo.markTerminal(jobId, "cancelled", "Force killed by administrator");
+      return "cancelled";
+    }
+
+    return this.repo.getJobStatus(jobId);
+  }
+
+  promoteQueuedJob(jobId: string): boolean {
+    const idx = this.queue.findIndex((q) => q.jobId === jobId);
+    if (idx === -1) return false;
+    if (idx > 0) {
+      const [item] = this.queue.splice(idx, 1);
+      if (item) {
+        this.queue.unshift(item);
+      }
+    }
+    return true;
+  }
+
+  clearQueue(reason = "Queue cleared by administrator"): number {
+    const count = this.queue.length;
+    while (this.queue.length > 0) {
+      const item = this.queue.shift()!;
+      this.cleanupTempFile(item);
+      this.repo.markTerminal(item.jobId, "cancelled", reason);
+      this.broadcast(item.jobId, {
+        event: "cancelled",
+        data: { jobId: item.jobId, status: "cancelled", message: reason },
+      });
+    }
+    return count;
+  }
+
   private drainQueue(): void {
-    while (!this.shuttingDown && this.active.size < this.opts.maxConcurrentJobs && this.queue.length > 0) {
+    while (!this.shuttingDown && this.active.size < this.maxConcurrentJobs && this.queue.length > 0) {
       const spec = this.queue.shift()!;
       this.startJob(spec);
     }
@@ -334,6 +503,9 @@ export class JobManager {
       startedAtMs: Date.now(),
       finishedNotified: false,
       stderrTail: "",
+      latestIter: null,
+      latestBestCost: null,
+      latestFeasible: null,
       telemetryRing: [],
       pendingTelemetryDb: [],
       watchdogTimer: null,
@@ -423,12 +595,17 @@ export class JobManager {
     }
 
     if (ev.type === "best_solution") {
+      runtime.latestIter = ev.iter;
+      runtime.latestBestCost = ev.travelCost;
+      runtime.latestFeasible = ev.feasible;
       this.repo.appendBestSolution(jobId, ev);
       this.broadcast(jobId, { event: "best_solution", id: String(ev.seq), data: ev });
       return;
     }
 
     if (ev.type === "telemetry") {
+      runtime.latestIter = ev.iter;
+      runtime.latestBestCost = ev.bestCost;
       runtime.telemetryRing.push(ev);
       if (runtime.telemetryRing.length > TELEMETRY_RING_CAPACITY) {
         runtime.telemetryRing.shift();

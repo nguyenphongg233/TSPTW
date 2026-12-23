@@ -1,7 +1,13 @@
 import { z } from "zod";
 import {
+  AdminApiKeysListResponseSchema,
   AdminAuditLogsResponseSchema,
+  AdminBillingOrderItemSchema,
+  AdminBillingOrdersListResponseSchema,
+  AdminRuntimeStateResponseSchema,
+  AdminSharesListResponseSchema,
   AdminStatsResponseSchema,
+  AdminSystemHealthResponseSchema,
   AdminUserItemSchema,
   AdminUsersListResponseSchema,
   AuthMeResponseSchema,
@@ -40,8 +46,14 @@ import {
   SolveResponseSchema,
   SubscriptionMeResponseSchema,
   UserPreferencesSchema,
+  type AdminApiKeysListResponse,
   type AdminAuditLogsResponse,
+  type AdminBillingOrdersListResponse,
+  type AdminRuntimeStateResponse,
+  type AdminSharesListResponse,
   type AdminStatsResponse,
+  type AdminSystemHealthResponse,
+  type AdminUpdateRuntimeConfigRequest,
   type AdminUpdateUserRequest,
   type AdminUserItem,
   type AdminUsersListResponse,
@@ -684,6 +696,209 @@ export async function listAdminAuditLogs(params: {
 export async function getAdminStats(): Promise<AdminStatsResponse> {
   return requestJson("/api/v1/admin/stats", undefined, (d) =>
     AdminStatsResponseSchema.parse(d),
+  );
+}
+
+const AdminJobActionResponseSchema = z.object({
+  ok: z.boolean(),
+  status: z.string().nullable().default(null),
+});
+
+const AdminClearQueueResponseSchema = z.object({
+  ok: z.boolean(),
+  clearedCount: z.number().int().nonnegative().default(0),
+});
+
+const AdminRevokeSessionsResponseSchema = z.object({
+  ok: z.boolean(),
+  revokedCount: z.number().int().nonnegative().default(0),
+});
+
+const AdminBillingOrderMutationResponseSchema = z.union([
+  z.object({ ok: z.boolean() }),
+  z.object({ order: AdminBillingOrderItemSchema }),
+  AdminBillingOrderItemSchema,
+]);
+
+export async function getAdminHealth(): Promise<AdminSystemHealthResponse> {
+  return requestJson("/api/v1/admin/health", undefined, (d) =>
+    AdminSystemHealthResponseSchema.parse(d),
+  );
+}
+
+export async function getAdminRuntime(): Promise<AdminRuntimeStateResponse> {
+  return requestJson("/api/v1/admin/runtime", undefined, (d) =>
+    AdminRuntimeStateResponseSchema.parse(d),
+  );
+}
+
+const AdminRuntimeLimitsResponseSchema = z.object({
+  maxConcurrentJobs: z.number().int().min(1),
+  maxQueueDepth: z.number().int().min(1),
+  acceptingNewJobs: z.boolean(),
+});
+
+export async function updateAdminRuntime(
+  patch: AdminUpdateRuntimeConfigRequest,
+): Promise<z.infer<typeof AdminRuntimeLimitsResponseSchema>> {
+  return requestJson(
+    "/api/v1/admin/runtime",
+    {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    },
+    (d) => AdminRuntimeLimitsResponseSchema.parse(d),
+  );
+}
+
+export async function adminCancelJob(
+  jobId: string,
+): Promise<{ ok: boolean; status: string | null }> {
+  return requestJson(
+    `/api/v1/admin/jobs/${encodeURIComponent(jobId)}/cancel`,
+    { method: "POST" },
+    (d) => AdminJobActionResponseSchema.parse(d),
+  );
+}
+
+export async function adminKillJob(
+  jobId: string,
+): Promise<{ ok: boolean; status: string | null }> {
+  return requestJson(
+    `/api/v1/admin/jobs/${encodeURIComponent(jobId)}/kill`,
+    { method: "POST" },
+    (d) => AdminJobActionResponseSchema.parse(d),
+  );
+}
+
+export async function adminPromoteJob(jobId: string): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/v1/admin/jobs/${encodeURIComponent(jobId)}/promote`,
+    { method: "POST" },
+    (d) => OkFlagResponseSchema.parse(d),
+  );
+}
+
+export async function adminClearQueue(): Promise<{ ok: boolean; clearedCount: number }> {
+  return requestJson(
+    "/api/v1/admin/queue/clear",
+    { method: "POST" },
+    (d) => AdminClearQueueResponseSchema.parse(d),
+  );
+}
+
+export async function adminRevokeUserSessions(
+  userId: string,
+): Promise<{ ok: boolean; revokedCount: number }> {
+  return requestJson(
+    `/api/v1/admin/users/${encodeURIComponent(userId)}/revoke-sessions`,
+    { method: "POST" },
+    (d) => AdminRevokeSessionsResponseSchema.parse(d),
+  );
+}
+
+export async function adminUnlockUser(userId: string): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/v1/admin/users/${encodeURIComponent(userId)}/unlock`,
+    { method: "POST" },
+    (d) => OkFlagResponseSchema.parse(d),
+  );
+}
+
+export async function adminResetUserMfa(userId: string): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/v1/admin/users/${encodeURIComponent(userId)}/reset-mfa`,
+    { method: "POST" },
+    (d) => OkFlagResponseSchema.parse(d),
+  );
+}
+
+export async function adminResetUserQuota(userId: string): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/v1/admin/users/${encodeURIComponent(userId)}/reset-quota`,
+    { method: "POST" },
+    (d) => OkFlagResponseSchema.parse(d),
+  );
+}
+
+export async function listAdminBillingOrders(params: {
+  limit?: number;
+  offset?: number;
+  status?: string;
+  search?: string;
+} = {}): Promise<AdminBillingOrdersListResponse> {
+  const qs = new URLSearchParams();
+  if (params.limit !== undefined) qs.set("limit", String(params.limit));
+  if (params.offset !== undefined) qs.set("offset", String(params.offset));
+  if (params.status && params.status !== "all") qs.set("status", params.status);
+  if (params.search) qs.set("search", params.search);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson(`/api/v1/admin/billing/orders${suffix}`, undefined, (d) =>
+    AdminBillingOrdersListResponseSchema.parse(d),
+  );
+}
+
+export async function adminApproveBillingOrder(orderId: string): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/v1/admin/billing/orders/${encodeURIComponent(orderId)}/approve`,
+    { method: "POST" },
+    (d) => {
+      const parsed = AdminBillingOrderMutationResponseSchema.parse(d);
+      return { ok: "ok" in parsed ? parsed.ok : true };
+    },
+  );
+}
+
+export async function adminFailBillingOrder(orderId: string): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/v1/admin/billing/orders/${encodeURIComponent(orderId)}/fail`,
+    { method: "POST" },
+    (d) => {
+      const parsed = AdminBillingOrderMutationResponseSchema.parse(d);
+      return { ok: "ok" in parsed ? parsed.ok : true };
+    },
+  );
+}
+
+export async function listAdminApiKeys(params: {
+  limit?: number;
+  offset?: number;
+} = {}): Promise<AdminApiKeysListResponse> {
+  const qs = new URLSearchParams();
+  if (params.limit !== undefined) qs.set("limit", String(params.limit));
+  if (params.offset !== undefined) qs.set("offset", String(params.offset));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson(`/api/v1/admin/api-keys${suffix}`, undefined, (d) =>
+    AdminApiKeysListResponseSchema.parse(d),
+  );
+}
+
+export async function adminRevokeApiKey(id: string): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/v1/admin/api-keys/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+    (d) => OkFlagResponseSchema.parse(d),
+  );
+}
+
+export async function listAdminShares(params: {
+  limit?: number;
+  offset?: number;
+} = {}): Promise<AdminSharesListResponse> {
+  const qs = new URLSearchParams();
+  if (params.limit !== undefined) qs.set("limit", String(params.limit));
+  if (params.offset !== undefined) qs.set("offset", String(params.offset));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson(`/api/v1/admin/shares${suffix}`, undefined, (d) =>
+    AdminSharesListResponseSchema.parse(d),
+  );
+}
+
+export async function adminRevokeShare(id: string): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/v1/admin/shares/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+    (d) => OkFlagResponseSchema.parse(d),
   );
 }
 

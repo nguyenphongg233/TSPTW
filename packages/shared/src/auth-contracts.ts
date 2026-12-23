@@ -1,7 +1,47 @@
 import { z } from "zod";
 import { SolverEngineSchema } from "./solver-events.js";
 
-export const UserRoleSchema = z.enum(["user", "admin"]);
+export const UserRoleSchema = z.enum(["user", "operator", "admin"]);
+export const AdminPermissionSchema = z.enum([
+  "stats:read",
+  "health:read",
+  "runtime:read",
+  "runtime:manage",
+  "jobs:manage",
+  "audit:read",
+  "users:read",
+  "users:manage",
+  "security:manage",
+  "billing:manage",
+  "shares:manage",
+]);
+export type AdminPermission = z.infer<typeof AdminPermissionSchema>;
+
+export const ROLE_PERMISSIONS: Record<z.infer<typeof UserRoleSchema>, readonly AdminPermission[]> = {
+  user: [],
+  operator: ["stats:read", "health:read", "runtime:read", "runtime:manage", "jobs:manage", "audit:read"],
+  admin: [
+    "stats:read",
+    "health:read",
+    "runtime:read",
+    "runtime:manage",
+    "jobs:manage",
+    "audit:read",
+    "users:read",
+    "users:manage",
+    "security:manage",
+    "billing:manage",
+    "shares:manage",
+  ],
+};
+
+export function hasRolePermission(
+  role: z.infer<typeof UserRoleSchema> | null | undefined,
+  permission: AdminPermission,
+): boolean {
+  if (!role) return false;
+  return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
+}
 export const UserStatusSchema = z.enum(["active", "suspended"]);
 export const PlanIdSchema = z.enum(["guest", "free", "starter", "pro", "enterprise"]);
 
@@ -141,6 +181,8 @@ export const AdminUserItemSchema = z.object({
   planId: PlanIdSchema,
   status: UserStatusSchema,
   emailVerifiedAt: z.string().nullable(),
+  mfaEnabled: z.boolean().default(false),
+  lockedUntil: z.string().nullable().default(null),
   createdAt: z.string(),
   lastLoginAt: z.string().nullable(),
   solvesThisMonth: z.number().int().nonnegative(),
@@ -183,6 +225,128 @@ export const AdminStatsResponseSchema = z.object({
   geoRoutesThisMonth: z.number().int(),
   activeApiKeys: z.number().int(),
   usersByPlan: z.record(z.string(), z.number().int()),
+});
+
+export const AdminRuntimeActiveJobSchema = z.object({
+  jobId: z.string(),
+  userId: z.string().nullable(),
+  userEmail: z.string().nullable(),
+  instanceLabel: z.string(),
+  n: z.number().int().nonnegative(),
+  solver: SolverEngineSchema,
+  timeLimitSec: z.number().positive(),
+  pid: z.number().int().nullable(),
+  startedAt: z.string(),
+  elapsedMs: z.number().int().nonnegative(),
+  latestIter: z.number().int().nonnegative().nullable(),
+  latestBestCost: z.number().nullable(),
+  feasible: z.boolean().nullable(),
+  cancelRequested: z.boolean(),
+});
+
+export const AdminRuntimeQueuedJobSchema = z.object({
+  position: z.number().int().positive(),
+  jobId: z.string(),
+  userId: z.string().nullable(),
+  userEmail: z.string().nullable(),
+  instanceLabel: z.string(),
+  n: z.number().int().nonnegative(),
+  solver: SolverEngineSchema,
+  timeLimitSec: z.number().positive(),
+  enqueuedAt: z.string(),
+});
+
+export const AdminRuntimeStateResponseSchema = z.object({
+  acceptingNewJobs: z.boolean(),
+  maxConcurrentJobs: z.number().int().min(1),
+  maxQueueDepth: z.number().int().min(1),
+  activeCount: z.number().int().nonnegative(),
+  queuedCount: z.number().int().nonnegative(),
+  activeJobs: z.array(AdminRuntimeActiveJobSchema),
+  queuedJobs: z.array(AdminRuntimeQueuedJobSchema),
+  serverTime: z.string(),
+});
+
+export const AdminUpdateRuntimeConfigRequestSchema = z.object({
+  maxConcurrentJobs: z.number().int().min(1).max(16).optional(),
+  maxQueueDepth: z.number().int().min(1).max(64).optional(),
+  acceptingNewJobs: z.boolean().optional(),
+});
+
+export const AdminSystemHealthResponseSchema = z.object({
+  status: z.enum(["ok", "degraded"]),
+  solverBinaryAvailable: z.boolean(),
+  solverBinPath: z.string(),
+  pythonAvailable: z.boolean(),
+  ortoolsScriptAvailable: z.boolean(),
+  osrmBaseUrl: z.string(),
+  sqliteSizeBytes: z.number().int().nonnegative().nullable(),
+  uptimeSec: z.number().nonnegative(),
+  memoryRssBytes: z.number().int().nonnegative(),
+  memoryHeapUsedBytes: z.number().int().nonnegative(),
+  cpuCount: z.number().int().positive(),
+  activeJobs: z.number().int().nonnegative(),
+  queuedJobs: z.number().int().nonnegative(),
+  acceptingNewJobs: z.boolean(),
+  allowGuestSolve: z.boolean(),
+  allowSelfServePlanSwitch: z.boolean(),
+});
+
+export const AdminBillingOrderItemSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  userEmail: z.string(),
+  userDisplayName: z.string(),
+  planId: PlanIdSchema,
+  billingCycle: z.enum(["monthly", "annual"]).default("monthly"),
+  amountVnd: z.number().int().nonnegative(),
+  currency: z.string(),
+  provider: z.string(),
+  status: z.enum(["pending", "paid", "failed", "expired"]),
+  paymentCode: z.string(),
+  qrUrl: z.string().nullable(),
+  paidAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export const AdminBillingOrdersListResponseSchema = z.object({
+  items: z.array(AdminBillingOrderItemSchema),
+  total: z.number().int().nonnegative(),
+});
+
+export const AdminApiKeyItemSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  userEmail: z.string(),
+  name: z.string(),
+  keyPrefix: z.string(),
+  scopes: z.array(z.string()),
+  lastUsedAt: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+  revokedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export const AdminApiKeysListResponseSchema = z.object({
+  items: z.array(AdminApiKeyItemSchema),
+  total: z.number().int().nonnegative(),
+});
+
+export const AdminShareItemSchema = z.object({
+  id: z.string(),
+  jobId: z.string(),
+  userId: z.string(),
+  userEmail: z.string(),
+  label: z.string().nullable(),
+  expiresAt: z.string(),
+  revokedAt: z.string().nullable(),
+  viewCount: z.number().int().nonnegative(),
+  createdAt: z.string(),
+});
+
+export const AdminSharesListResponseSchema = z.object({
+  items: z.array(AdminShareItemSchema),
+  total: z.number().int().nonnegative(),
 });
 
 export const ForgotPasswordRequestSchema = z.object({
@@ -430,6 +594,17 @@ export type AdminUpdateUserRequest = z.infer<typeof AdminUpdateUserRequestSchema
 export type AdminAuditLogItem = z.infer<typeof AdminAuditLogItemSchema>;
 export type AdminAuditLogsResponse = z.infer<typeof AdminAuditLogsResponseSchema>;
 export type AdminStatsResponse = z.infer<typeof AdminStatsResponseSchema>;
+export type AdminRuntimeActiveJob = z.infer<typeof AdminRuntimeActiveJobSchema>;
+export type AdminRuntimeQueuedJob = z.infer<typeof AdminRuntimeQueuedJobSchema>;
+export type AdminRuntimeStateResponse = z.infer<typeof AdminRuntimeStateResponseSchema>;
+export type AdminUpdateRuntimeConfigRequest = z.infer<typeof AdminUpdateRuntimeConfigRequestSchema>;
+export type AdminSystemHealthResponse = z.infer<typeof AdminSystemHealthResponseSchema>;
+export type AdminBillingOrderItem = z.infer<typeof AdminBillingOrderItemSchema>;
+export type AdminBillingOrdersListResponse = z.infer<typeof AdminBillingOrdersListResponseSchema>;
+export type AdminApiKeyItem = z.infer<typeof AdminApiKeyItemSchema>;
+export type AdminApiKeysListResponse = z.infer<typeof AdminApiKeysListResponseSchema>;
+export type AdminShareItem = z.infer<typeof AdminShareItemSchema>;
+export type AdminSharesListResponse = z.infer<typeof AdminSharesListResponseSchema>;
 export type ForgotPasswordRequest = z.infer<typeof ForgotPasswordRequestSchema>;
 export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequestSchema>;
 export type VerifyEmailConfirmRequest = z.infer<typeof VerifyEmailConfirmRequestSchema>;

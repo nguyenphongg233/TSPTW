@@ -340,7 +340,7 @@ describe("Commercial P2 & P3 API (API Keys, Sessions, Plans, Admin, Recovery & V
           headers: { cookie: cookieHeader(normalUser.sid) },
         });
         expect(forbiddenRes.statusCode).toBe(403);
-        expect(forbiddenRes.json().error.code).toBe("ADMIN_REQUIRED");
+        expect(forbiddenRes.json().error.code).toBe("FORBIDDEN");
       }
 
       const selfSuspend = await server.app.inject({

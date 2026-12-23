@@ -2,7 +2,10 @@ import crypto from "node:crypto";
 import type { FastifyRequest } from "fastify";
 import {
   UserPreferencesSchema,
+  type AdminApiKeysListResponse,
   type AdminAuditLogsResponse,
+  type AdminBillingOrdersListResponse,
+  type AdminSharesListResponse,
   type AdminStatsResponse,
   type AdminUpdateUserRequest,
   type AdminUsersListResponse,
@@ -1718,6 +1721,172 @@ export class AuthService {
 
   getAdminStats(): AdminStatsResponse {
     return this.authRepo.getAdminStats(currentYearMonth());
+  }
+
+  recordAdminAudit(
+    actor: AuthUser,
+    action: string,
+    targetType: string | null,
+    targetId: string | null,
+    ip: string | null,
+    metadata?: unknown,
+  ): void {
+    this.authRepo.appendAuditLog({
+      actorUserId: actor.id,
+      action,
+      targetType,
+      targetId,
+      meta: metadata,
+      ip,
+    });
+  }
+
+  revokeAllUserSessionsAdmin(
+    actor: AuthUser,
+    targetUserId: string,
+    ip: string | null,
+  ): { ok: true; revokedCount: number } {
+    const target = this.authRepo.findUserById(targetUserId);
+    if (!target) {
+      throw new ValidationError(404, "USER_NOT_FOUND", "User was not found");
+    }
+    const revokedCount = this.authRepo.revokeOtherSessionsWithCount(targetUserId, null);
+    this.recordAdminAudit(actor, "admin.user_revoke_sessions", "user", targetUserId, ip, {
+      revokedCount,
+    });
+    return { ok: true, revokedCount };
+  }
+
+  unlockUserAccountAdmin(
+    actor: AuthUser,
+    targetUserId: string,
+    ip: string | null,
+  ): { ok: true } {
+    const target = this.authRepo.findUserById(targetUserId);
+    if (!target) {
+      throw new ValidationError(404, "USER_NOT_FOUND", "User was not found");
+    }
+    this.authRepo.resetLoginFailures(targetUserId);
+    this.recordAdminAudit(actor, "admin.user_unlock", "user", targetUserId, ip);
+    return { ok: true };
+  }
+
+  resetUserMfaAdmin(
+    actor: AuthUser,
+    targetUserId: string,
+    ip: string | null,
+  ): { ok: true } {
+    const target = this.authRepo.findUserById(targetUserId);
+    if (!target) {
+      throw new ValidationError(404, "USER_NOT_FOUND", "User was not found");
+    }
+    this.authRepo.disableUserMfa(targetUserId);
+    this.recordAdminAudit(actor, "admin.user_reset_mfa", "user", targetUserId, ip);
+    return { ok: true };
+  }
+
+  resetUserQuotaAdmin(
+    actor: AuthUser,
+    targetUserId: string,
+    ip: string | null,
+  ): { ok: true } {
+    const target = this.authRepo.findUserById(targetUserId);
+    if (!target) {
+      throw new ValidationError(404, "USER_NOT_FOUND", "User was not found");
+    }
+    const yearMonth = currentYearMonth();
+    this.authRepo.resetUserMonthlyUsage(targetUserId, yearMonth);
+    this.recordAdminAudit(actor, "admin.user_reset_quota", "user", targetUserId, ip, {
+      yearMonth,
+    });
+    return { ok: true };
+  }
+
+  listBillingOrdersAdmin(query: {
+    limit: number;
+    offset: number;
+    status?: string;
+    search?: string;
+  }): AdminBillingOrdersListResponse {
+    return this.authRepo.listBillingOrdersAdmin(query);
+  }
+
+  approveBillingOrderAdmin(
+    actor: AuthUser,
+    orderId: string,
+    ip: string | null,
+  ): { ok: true; order: BillingOrderItem; alreadyPaid: boolean } {
+    const existing = this.authRepo.findBillingOrderById(orderId);
+    if (!existing) {
+      throw new ValidationError(404, "ORDER_NOT_FOUND", "Billing order not found");
+    }
+    const result = this.authRepo.markBillingOrderPaidAndActivatePlan(
+      existing.paymentCode,
+      "admin_manual",
+    );
+    if (!result) {
+      throw new ValidationError(404, "ORDER_NOT_FOUND", "Billing order not found");
+    }
+    if (!result.alreadyPaid) {
+      this.recordAdminAudit(actor, "admin.billing_order_approve", "billing_order", orderId, ip, {
+        userId: result.order.userId,
+        planId: result.order.planId,
+        paymentCode: result.order.paymentCode,
+        amountVnd: result.order.amountVnd,
+      });
+    }
+    return { ok: true, order: result.order, alreadyPaid: result.alreadyPaid };
+  }
+
+  failBillingOrderAdmin(
+    actor: AuthUser,
+    orderId: string,
+    ip: string | null,
+  ): { ok: true } {
+    const existing = this.authRepo.findBillingOrderById(orderId);
+    if (!existing) {
+      throw new ValidationError(404, "ORDER_NOT_FOUND", "Billing order not found");
+    }
+    const updated = this.authRepo.updateBillingOrderStatus(orderId, "failed");
+    if (!updated) {
+      throw new ValidationError(
+        409,
+        "ORDER_NOT_PENDING",
+        "Only pending billing orders can be marked as failed",
+      );
+    }
+    this.recordAdminAudit(actor, "admin.billing_order_fail", "billing_order", orderId, ip, {
+      userId: existing.userId,
+      planId: existing.planId,
+      paymentCode: existing.paymentCode,
+    });
+    return { ok: true };
+  }
+
+  listAllApiKeysAdmin(query: { limit: number; offset: number }): AdminApiKeysListResponse {
+    return this.authRepo.listAllApiKeysAdmin(query.limit, query.offset);
+  }
+
+  revokeApiKeyAdmin(actor: AuthUser, keyId: string, ip: string | null): { ok: true } {
+    const revoked = this.authRepo.revokeApiKeyByIdAdmin(keyId);
+    if (!revoked) {
+      throw new ValidationError(404, "API_KEY_NOT_FOUND", "API key not found or already revoked");
+    }
+    this.recordAdminAudit(actor, "admin.api_key_revoke", "api_key", keyId, ip);
+    return { ok: true };
+  }
+
+  listAllSharesAdmin(query: { limit: number; offset: number }): AdminSharesListResponse {
+    return this.authRepo.listAllSharesAdmin(query.limit, query.offset);
+  }
+
+  revokeShareAdmin(actor: AuthUser, shareId: string, ip: string | null): { ok: true } {
+    const revoked = this.authRepo.revokeShareByIdAdmin(shareId);
+    if (!revoked) {
+      throw new ValidationError(404, "SHARE_NOT_FOUND", "Share not found or already revoked");
+    }
+    this.recordAdminAudit(actor, "admin.share_revoke", "route_share", shareId, ip);
+    return { ok: true };
   }
 
   requestPasswordReset(email: string, ip: string | null): OkMessageResponse {

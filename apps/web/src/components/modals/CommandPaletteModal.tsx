@@ -24,6 +24,7 @@ import {
   Trophy,
   User,
 } from "lucide-react";
+import { hasRolePermission } from "@tsptw/shared";
 import { useAuthStore } from "@/store/auth-store";
 import { usePreferencesStore } from "@/store/preferences-store";
 import { useWorkbenchStore, type AppNavView } from "@/store/workbench-store";
@@ -69,7 +70,7 @@ export function CommandPaletteModal({
   const setActiveNav = useWorkbenchStore((s) => s.setActiveNav);
   const theme = useWorkbenchStore((s) => s.theme);
   const authenticated = useAuthStore((s) => s.authenticated);
-  const isAdmin = useAuthStore((s) => s.user?.role === "admin");
+  const canOpenAdmin = useAuthStore((s) => hasRolePermission(s.user?.role, "stats:read"));
   const language = usePreferencesStore((s) => s.prefs.language);
   const updatePrefs = usePreferencesStore((s) => s.updatePrefs);
 
@@ -103,13 +104,13 @@ export function CommandPaletteModal({
       { id: "nav-account", group: "Navigate", label: "Account & Security", keywords: "profile password 2fa mfa sessions", icon: User, action: go("account") },
       { id: "nav-settings", group: "Navigate", label: "Settings & Preferences", keywords: "theme density defaults", icon: Settings, action: go("settings") },
     ];
-    if (isAdmin) {
-      list.push({ id: "nav-admin", group: "Navigate", label: "Admin Dashboard", keywords: "users audit stats", icon: Shield, action: go("admin") });
+    if (canOpenAdmin) {
+      list.push({ id: "nav-admin", group: "Navigate", label: "Admin Dashboard", keywords: "users audit stats runtime queue health billing operator", icon: Shield, action: go("admin") });
     }
     return list;
   }, [
     authenticated,
-    isAdmin,
+    canOpenAdmin,
     language,
     onClose,
     onOpenCsvImport,

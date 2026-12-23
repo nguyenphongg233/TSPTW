@@ -3,7 +3,10 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   PlanIdSchema,
   SolverEngineSchema,
+  type AdminApiKeyItem,
   type AdminAuditLogItem,
+  type AdminBillingOrderItem,
+  type AdminShareItem,
   type AdminStatsResponse,
   type AdminUserItem,
   type AuthUser,
@@ -23,6 +26,12 @@ import {
 import { runInTransaction } from "./client.js";
 
 type DbRow = Record<string, unknown>;
+
+function normalizeUserRole(raw: unknown): UserRole {
+  if (raw === "admin") return "admin";
+  if (raw === "operator") return "operator";
+  return "user";
+}
 
 export interface UserRecord extends AuthUser {
   passwordHash: string | null;
@@ -282,7 +291,7 @@ export class AuthRepository {
       passwordHash,
       displayName: String(row.display_name),
       avatarUrl: row.avatar_url === null ? null : String(row.avatar_url),
-      role: (row.role as UserRole) === "admin" ? "admin" : "user",
+      role: normalizeUserRole(row.role),
       planId: parsedPlan.success ? parsedPlan.data : "free",
       status: String(row.status) === "active" ? "active" : "suspended",
       hasPassword: passwordHash !== null && passwordHash.length > 0,
@@ -770,11 +779,14 @@ export class AuthRepository {
     const rows = this.db
       .prepare(
         `SELECT
-           u.id, u.email, u.display_name, u.role, u.plan_id, u.status, u.email_verified_at, u.created_at,
+           u.id, u.email, u.display_name, u.role, u.plan_id, u.status, u.email_verified_at,
+           u.locked_until, u.created_at,
+           COALESCE(mfa.enabled, 0) AS mfa_enabled,
            COALESCE(um.solves_count, 0) AS solves_this_month,
            (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_login_at
          FROM users u
          LEFT JOIN usage_monthly um ON um.user_id = u.id AND um.year_month = ?
+         LEFT JOIN user_mfa mfa ON mfa.user_id = u.id
          ${whereClause}
          ORDER BY u.created_at DESC
          LIMIT ? OFFSET ?`,
@@ -787,10 +799,15 @@ export class AuthRepository {
         id: String(row.id),
         email: String(row.email),
         displayName: String(row.display_name),
-        role: String(row.role) === "admin" ? "admin" : "user",
+        role: normalizeUserRole(row.role),
         planId: parsedPlan.success ? parsedPlan.data : "free",
         status: String(row.status) === "active" ? "active" : "suspended",
         emailVerifiedAt: row.email_verified_at === null ? null : String(row.email_verified_at),
+        mfaEnabled: Number(row.mfa_enabled ?? 0) === 1,
+        lockedUntil:
+          row.locked_until === null || row.locked_until === undefined
+            ? null
+            : String(row.locked_until),
         createdAt: String(row.created_at),
         lastLoginAt: row.last_login_at === null ? null : String(row.last_login_at),
         solvesThisMonth: Number(row.solves_this_month ?? 0),
@@ -1500,6 +1517,162 @@ export class AuthRepository {
     this.db
       .prepare("UPDATE route_shares SET view_count = view_count + 1 WHERE id = ?")
       .run(id);
+  }
+
+  listBillingOrdersAdmin(query: {
+    limit: number;
+    offset: number;
+    status?: string;
+    search?: string;
+  }): { items: AdminBillingOrderItem[]; total: number } {
+    const conditions: string[] = [];
+    const params: (string | number)[] = [];
+    if (query.status && query.status.trim().length > 0) {
+      conditions.push("bo.status = ?");
+      params.push(query.status.trim());
+    }
+    if (query.search && query.search.trim().length > 0) {
+      const like = `%${query.search.trim().toLowerCase()}%`;
+      conditions.push(
+        "(LOWER(bo.payment_code) LIKE ? OR LOWER(u.email) LIKE ? OR LOWER(u.display_name) LIKE ?)",
+      );
+      params.push(like, like, like);
+    }
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const countRow = this.db
+      .prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM billing_orders bo
+         JOIN users u ON u.id = bo.user_id
+         ${whereClause}`,
+      )
+      .get(...params) as DbRow;
+    const total = Number(countRow.cnt ?? 0);
+
+    const rows = this.db
+      .prepare(
+        `SELECT bo.*, u.email AS user_email, u.display_name AS user_display_name
+         FROM billing_orders bo
+         JOIN users u ON u.id = bo.user_id
+         ${whereClause}
+         ORDER BY bo.created_at DESC
+         LIMIT ? OFFSET ?`,
+      )
+      .all(...params, query.limit, query.offset) as DbRow[];
+
+    const items: AdminBillingOrderItem[] = rows.map((row) => {
+      const base = this.mapBillingOrderRow(row);
+      return {
+        ...base,
+        userEmail: String(row.user_email),
+        userDisplayName: String(row.user_display_name),
+      };
+    });
+    return { items, total };
+  }
+
+  findBillingOrderById(id: string): BillingOrderItem | null {
+    const row = this.db
+      .prepare("SELECT * FROM billing_orders WHERE id = ?")
+      .get(id) as DbRow | undefined;
+    return row ? this.mapBillingOrderRow(row) : null;
+  }
+
+  updateBillingOrderStatus(id: string, status: "failed" | "expired"): boolean {
+    const res = this.db
+      .prepare("UPDATE billing_orders SET status = ? WHERE id = ? AND status = 'pending'")
+      .run(status, id);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  listAllApiKeysAdmin(limit: number, offset: number): { items: AdminApiKeyItem[]; total: number } {
+    const countRow = this.db
+      .prepare("SELECT COUNT(*) AS cnt FROM api_keys")
+      .get() as DbRow;
+    const total = Number(countRow.cnt ?? 0);
+
+    const rows = this.db
+      .prepare(
+        `SELECT
+           k.id, k.user_id, u.email AS user_email, k.name, k.key_prefix,
+           k.scopes_json, k.last_used_at, k.expires_at, k.revoked_at, k.created_at
+         FROM api_keys k
+         JOIN users u ON u.id = k.user_id
+         ORDER BY k.created_at DESC
+         LIMIT ? OFFSET ?`,
+      )
+      .all(limit, offset) as DbRow[];
+
+    const items: AdminApiKeyItem[] = rows.map((row) => {
+      const mapped = this.mapApiKeyRow(row);
+      return {
+        id: mapped.id,
+        userId: mapped.userId,
+        userEmail: String(row.user_email),
+        name: mapped.name,
+        keyPrefix: mapped.keyPrefix,
+        scopes: mapped.scopes,
+        lastUsedAt: mapped.lastUsedAt,
+        expiresAt: mapped.expiresAt,
+        revokedAt: mapped.revokedAt,
+        createdAt: mapped.createdAt,
+      };
+    });
+    return { items, total };
+  }
+
+  revokeApiKeyByIdAdmin(id: string): boolean {
+    const now = new Date().toISOString();
+    const res = this.db
+      .prepare("UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
+      .run(now, id);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  listAllSharesAdmin(limit: number, offset: number): { items: AdminShareItem[]; total: number } {
+    const countRow = this.db
+      .prepare("SELECT COUNT(*) AS cnt FROM route_shares")
+      .get() as DbRow;
+    const total = Number(countRow.cnt ?? 0);
+
+    const rows = this.db
+      .prepare(
+        `SELECT
+           rs.id, rs.job_id, rs.user_id, u.email AS user_email,
+           rs.label, rs.expires_at, rs.revoked_at, rs.view_count, rs.created_at
+         FROM route_shares rs
+         JOIN users u ON u.id = rs.user_id
+         ORDER BY rs.created_at DESC
+         LIMIT ? OFFSET ?`,
+      )
+      .all(limit, offset) as DbRow[];
+
+    const items: AdminShareItem[] = rows.map((row) => ({
+      id: String(row.id),
+      jobId: String(row.job_id),
+      userId: String(row.user_id),
+      userEmail: String(row.user_email),
+      label: row.label === null ? null : String(row.label),
+      expiresAt: String(row.expires_at),
+      revokedAt: row.revoked_at === null ? null : String(row.revoked_at),
+      viewCount: Number(row.view_count ?? 0),
+      createdAt: String(row.created_at),
+    }));
+    return { items, total };
+  }
+
+  revokeShareByIdAdmin(id: string): boolean {
+    const now = new Date().toISOString();
+    const res = this.db
+      .prepare("UPDATE route_shares SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
+      .run(now, id);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  resetUserMonthlyUsage(userId: string, yearMonth: string): void {
+    this.db
+      .prepare("DELETE FROM usage_monthly WHERE user_id = ? AND year_month = ?")
+      .run(userId, yearMonth);
   }
 
   appendAuditLog(input: AppendAuditLogInput): void {

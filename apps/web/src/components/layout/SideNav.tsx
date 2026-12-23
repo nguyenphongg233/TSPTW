@@ -199,7 +199,11 @@ export function SideNav({
             </Link>
           ) : (
             <span className="rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft-bg)] px-2 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]">
-              {authUser?.role === "admin" ? "Admin" : "Active"}
+              {authUser?.role === "admin"
+                ? "Admin"
+                : authUser?.role === "operator"
+                  ? "Operator"
+                  : "Active"}
             </span>
           )}
         </div>

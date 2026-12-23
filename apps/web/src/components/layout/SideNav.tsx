@@ -292,9 +292,9 @@ export function SideNav({
               type="button"
               onClick={() => onSelectNav("studio")}
               aria-label="TSPTW Studio home"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40"
+              className="flex h-8 w-10 cursor-pointer items-center justify-center rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40"
             >
-              <BrandLogo variant="mark" size="md" />
+              <BrandLogo variant="mark" size="sm" />
             </button>
           </Tooltip>
 
@@ -455,9 +455,9 @@ export function SideNav({
               type="button"
               onClick={() => onSelectNav("studio")}
               aria-label="TSPTW Studio home"
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40"
+              className="flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40"
             >
-              <BrandLogo variant="mark" size="md" />
+              <BrandLogo variant="mark" size="sm" />
             </button>
             <div className="min-w-0">
               <div className="truncate text-[14px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">

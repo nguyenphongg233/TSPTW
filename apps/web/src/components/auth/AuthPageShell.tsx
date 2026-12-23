@@ -20,12 +20,12 @@ export function AuthPageShell({
       {/* Left column: airy centered authentication panel */}
       <main className="flex min-h-screen flex-col justify-between bg-[var(--bg-surface)] px-6 py-8 sm:px-12 lg:px-14 xl:px-20">
         <div className="mx-auto my-auto flex w-full max-w-[380px] flex-col py-8">
-          <div className="mb-7 flex justify-center">
+          <div className="mb-5 flex justify-center">
             <Link
               href="/"
               className="inline-flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/30 focus-visible:ring-offset-2"
             >
-              <BrandLogo variant="lockup" size="md" />
+              <BrandLogo variant="full" size="md" />
             </Link>
           </div>
           {children}

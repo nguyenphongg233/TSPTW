@@ -17,13 +17,15 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import type {
-  BillingCycle,
-  BillingOrderItem,
-  ChangePlanRequest,
-  CreateCheckoutRequest,
-  PlanInfo,
-  SubscriptionInfo,
+import {
+  computeAnnualMonthlyPriceVnd,
+  computeAnnualTotalVnd,
+  type BillingCycle,
+  type BillingOrderItem,
+  type ChangePlanRequest,
+  type CreateCheckoutRequest,
+  type PlanInfo,
+  type SubscriptionInfo,
 } from "@tsptw/shared";
 import { PageHeader, PageShell } from "@/components/ui/primitives";
 import {
@@ -283,10 +285,6 @@ function formatVnd(amountVnd: number): string {
   return `${amountVnd.toLocaleString("en-US")} đ`;
 }
 
-function getAnnualMonthlyPrice(priceVndMonth: number): number {
-  return Math.round((priceVndMonth * 0.8) / 1000) * 1000;
-}
-
 function formatDisplayedPrice(
   plan: PlanInfo,
   billingCycle: BillingCycle,
@@ -295,7 +293,7 @@ function formatDisplayedPrice(
   if (plan.id === "enterprise") return copy.custom;
   if (plan.priceVndMonth <= 0) return formatVnd(0);
   if (billingCycle === "annual") {
-    return formatVnd(getAnnualMonthlyPrice(plan.priceVndMonth));
+    return formatVnd(computeAnnualMonthlyPriceVnd(plan.priceVndMonth));
   }
   return formatVnd(plan.priceVndMonth);
 }
@@ -308,7 +306,7 @@ function formatBillingNote(
   if (plan.id === "enterprise") return copy.tailoredSla;
   if (plan.priceVndMonth <= 0) return copy.freeForever;
   if (billingCycle === "annual") {
-    const annualTotal = getAnnualMonthlyPrice(plan.priceVndMonth) * 12;
+    const annualTotal = computeAnnualTotalVnd(plan.priceVndMonth);
     return copy.billedYear(formatVnd(annualTotal));
   }
   return copy.billedMonthly;

@@ -1401,7 +1401,7 @@ export function AdminDashboardView() {
                     label="C++ Solver Binary"
                     statusText={
                       health.solverBinaryAvailable
-                        ? "Available · ALNS-4VND-EP v2.0"
+                        ? `Available · ${health.solverVersion}`
                         : "Missing"
                     }
                     statusTone={health.solverBinaryAvailable ? "ok" : "bad"}

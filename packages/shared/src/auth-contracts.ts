@@ -277,6 +277,7 @@ export const AdminSystemHealthResponseSchema = z.object({
   status: z.enum(["ok", "degraded"]),
   solverBinaryAvailable: z.boolean(),
   solverBinPath: z.string(),
+  solverVersion: z.string().default("ALNS-4VND-EP v2.0"),
   pythonAvailable: z.boolean(),
   ortoolsScriptAvailable: z.boolean(),
   osrmBaseUrl: z.string(),
@@ -370,6 +371,28 @@ export const OkMessageResponseSchema = z.object({
 
 export const BillingOrderStatusSchema = z.enum(["pending", "paid", "failed", "expired"]);
 export const BillingCycleSchema = z.enum(["monthly", "annual"]);
+
+export const ANNUAL_DISCOUNT_RATE = 0.2;
+
+export function computeAnnualMonthlyPriceVnd(priceVndMonth: number): number {
+  if (priceVndMonth <= 0) return 0;
+  return Math.round((priceVndMonth * (1 - ANNUAL_DISCOUNT_RATE)) / 1000) * 1000;
+}
+
+export function computeAnnualTotalVnd(priceVndMonth: number): number {
+  return computeAnnualMonthlyPriceVnd(priceVndMonth) * 12;
+}
+
+export const DEFAULT_CITY_CENTERS: Record<"hanoi" | "hcmc", [number, number]> = {
+  hanoi: [105.8342, 21.0278],
+  hcmc: [106.7009, 10.7769],
+};
+
+export const DEFAULT_GEO_DEPOT_COORD: { id: number; x: number; y: number } = {
+  id: 0,
+  x: 105.8542,
+  y: 21.0285,
+};
 
 export const BillingOrderItemSchema = z.object({
   id: z.string(),

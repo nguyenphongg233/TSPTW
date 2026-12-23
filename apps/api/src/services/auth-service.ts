@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type { FastifyRequest } from "fastify";
 import {
+  computeAnnualTotalVnd,
   UserPreferencesSchema,
   type AdminApiKeysListResponse,
   type AdminAuditLogsResponse,
@@ -1569,10 +1570,9 @@ export class AuthService {
         ? (maybeIp ?? null)
         : billingCycleOrIp;
     const plan = this.authRepo.getPlanById(planId);
-    const discountedMonthly = Math.round((plan.priceVndMonth * 0.8) / 1000) * 1000;
     const amountVnd =
       billingCycle === "annual" && plan.priceVndMonth > 0
-        ? discountedMonthly * 12
+        ? computeAnnualTotalVnd(plan.priceVndMonth)
         : plan.priceVndMonth;
     const paymentCode = `TSPTW${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
     const hasVietQr = Boolean(

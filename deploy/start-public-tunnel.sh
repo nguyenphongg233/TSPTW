@@ -26,7 +26,7 @@ TUNNEL_URL=""
 for _ in $(seq 1 45); do
   TUNNEL_URL="$(
     (cd "${REPO_ROOT}" && docker compose -f "${COMPOSE_FILE}" logs tunnel 2>&1 || true) \
-      | grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' \
+      | grep -Eo 'https://[a-z0-9.-]+\.trycloudflare\.com' \
       | tail -n 1 || true
   )"
   if [[ -n "${TUNNEL_URL}" ]]; then

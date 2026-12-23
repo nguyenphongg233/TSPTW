@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import {
+  DEFAULT_CITY_CENTERS,
   NO_TIME_WINDOW_INF,
   SolverConfigSchema,
   type BestSolutionEvent,
@@ -562,7 +563,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
           circuity: 1.3,
           routeMode: "closed",
           city: city === "hcmc" ? "TP. Hồ Chí Minh" : "Hà Nội",
-          center: city === "hcmc" ? [106.7009, 10.7769] : [105.8342, 21.0278],
+          center: city === "hcmc" ? DEFAULT_CITY_CENTERS.hcmc : DEFAULT_CITY_CENTERS.hanoi,
           zoom: 12.2,
           stopNames: {},
         },

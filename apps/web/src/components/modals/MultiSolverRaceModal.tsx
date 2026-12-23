@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  DEFAULT_GEO_DEPOT_COORD,
   formatSolverLabel,
   type BestSolutionEvent,
   type JobDetail,
@@ -92,7 +93,7 @@ function buildSolveRequest(
       ? instance.customers.slice(0, -1)
       : instance.customers;
     const coordMap = new Map(instance.coords.map((pt) => [pt.id, pt]));
-    const depotCoord = coordMap.get(0) ?? { id: 0, x: 105.8542, y: 21.0285 };
+    const depotCoord = coordMap.get(0) ?? DEFAULT_GEO_DEPOT_COORD;
 
     const nodes: StructuredNode[] = [
       {

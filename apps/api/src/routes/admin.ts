@@ -161,6 +161,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
         status: stats.solverBinaryAvailable ? ("ok" as const) : ("degraded" as const),
         solverBinaryAvailable: stats.solverBinaryAvailable,
         solverBinPath: deps.config.solverBin,
+        solverVersion: process.env.SOLVER_VERSION?.trim() || "ALNS-4VND-EP v2.0",
         pythonAvailable,
         ortoolsScriptAvailable,
         osrmBaseUrl: deps.config.osrmBaseUrl,

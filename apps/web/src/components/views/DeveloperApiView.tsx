@@ -36,7 +36,6 @@ import {
 type SnippetLanguage = "curl" | "typescript" | "python";
 type ApiEnvironment = "production" | "local";
 
-const PRODUCTION_API_BASE = "https://api.tsptw.studio";
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 const API_KEY_SCOPE_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
@@ -401,15 +400,18 @@ export function DeveloperApiView() {
   }, [fetchApiKeys]);
 
   const localBaseUrl = getDisplayApiBaseUrl(browserOrigin);
+  const envApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "") ?? "";
+  const productionBaseUrl =
+    envApiUrl && envApiUrl !== "same-origin" ? envApiUrl : localBaseUrl;
   const isProd = env === "production";
   const solveEndpointUrl = isProd
-    ? `${PRODUCTION_API_BASE}/v1/solve`
+    ? `${productionBaseUrl}/api/v1/solve`
     : `${localBaseUrl}/api/v1/solve`;
   const streamJobId = isProd ? "<JOB_ID>" : (activeJobId ?? "<JOB_ID>");
   const streamEndpointUrl = isProd
-    ? `${PRODUCTION_API_BASE}/v1/jobs/${streamJobId}/stream`
+    ? `${productionBaseUrl}/api/v1/jobs/${streamJobId}/stream`
     : `${localBaseUrl}/api/v1/jobs/${streamJobId}/stream`;
-  const displayBaseUrl = isProd ? PRODUCTION_API_BASE : localBaseUrl;
+  const displayBaseUrl = isProd ? productionBaseUrl : localBaseUrl;
 
   const activeKeyCount = useMemo(
     () => apiKeys.filter((k) => !k.revokedAt).length,

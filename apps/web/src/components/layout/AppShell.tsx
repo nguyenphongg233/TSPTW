@@ -3,15 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
-  FileSpreadsheet,
   Info,
   Keyboard,
-  Redo2,
   RefreshCw,
   Sliders,
   Table2,
   Trophy,
-  Undo2,
   Upload,
   X,
 } from "lucide-react";
@@ -166,8 +163,6 @@ export function AppShell({
   const requestFocusConfigParam = useWorkbenchStore((s) => s.requestFocusConfigParam);
   const clearToEmptyCanvas = useWorkbenchStore((s) => s.clearToEmptyCanvas);
   const createBlankGeoCanvas = useWorkbenchStore((s) => s.createBlankGeoCanvas);
-  const canUndo = useWorkbenchStore((s) => s.instanceHistoryPast.length > 0);
-  const canRedo = useWorkbenchStore((s) => s.instanceHistoryFuture.length > 0);
   const undoInstance = useWorkbenchStore((s) => s.undoInstance);
   const redoInstance = useWorkbenchStore((s) => s.redoInstance);
   const pinnedBaseline = useWorkbenchStore((s) => s.pinnedBaseline);
@@ -1069,38 +1064,6 @@ export function AppShell({
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
-            disabled={!canUndo}
-            onClick={() => undoInstance()}
-            title={`${getUiLabel(prefs.language, "undo")} (Cmd/Ctrl+Z)`}
-            aria-label="Undo edit"
-            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Undo2 strokeWidth={1.75} className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            disabled={!canRedo}
-            onClick={() => redoInstance()}
-            title={`${getUiLabel(prefs.language, "redo")} (Cmd/Ctrl+Shift+Z)`}
-            aria-label="Redo edit"
-            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Redo2 strokeWidth={1.75} className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCsvImportOpen(true)}
-            title={getUiLabel(prefs.language, "importCsv")}
-            aria-label="Import CSV orders"
-            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-          >
-            <FileSpreadsheet strokeWidth={1.75} className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
             data-testid="open-race-modal-btn"
             disabled={!hasProblem || isSolving}
             onClick={() => setRaceModalOpen(true)}
@@ -1121,7 +1084,7 @@ export function AppShell({
             type="button"
             onClick={() => setInspectorOpen(false)}
             aria-label="Close inspector drawer"
-            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] lg:hidden"
+            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] lg:hidden"
           >
             <X strokeWidth={1.5} className="h-4 w-4" />
           </button>
@@ -1134,7 +1097,12 @@ export function AppShell({
         aria-labelledby={`inspector-tab-${leftTab}`}
         className="min-h-0 flex-1 overflow-hidden"
       >
-        {leftTab === "stops" && <StopsTable externalSearchQuery={searchQuery} />}
+        {leftTab === "stops" && (
+          <StopsTable
+            externalSearchQuery={searchQuery}
+            onOpenCsvImport={() => setCsvImportOpen(true)}
+          />
+        )}
         {leftTab === "config" && <SolverConfigPanel />}
         {leftTab === "import" && <ImportPanel />}
       </div>

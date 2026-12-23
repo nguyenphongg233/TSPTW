@@ -201,35 +201,7 @@ export function TopBar({
                 )}
               </div>
 
-              {showSearchInput ? (
-                <>
-                  <div className="relative hidden xl:block">
-                    <Search
-                      strokeWidth={1.5}
-                      className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
-                    />
-                    <input
-                      type="text"
-                      data-shortcut-search="true"
-                      value={searchQuery}
-                      onChange={(e) => onSearchQueryChange(e.target.value)}
-                      placeholder={t("searchStops")}
-                      aria-label="Search stops by id or name"
-                      className="h-8 w-36 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-8 pr-2.5 text-[13px] leading-[1.4] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--accent)] focus:outline-none 2xl:w-44"
-                    />
-                  </div>
-                  <Tooltip content="Search stops (/)" placement="bottom">
-                    <IconButton
-                      label="Search stops"
-                      data-testid="topbar-search-trigger"
-                      onClick={onActivateSearch}
-                      className="hidden md:inline-flex xl:hidden"
-                    >
-                      <Search strokeWidth={1.5} className="h-3.5 w-3.5" />
-                    </IconButton>
-                  </Tooltip>
-                </>
-              ) : (
+              {!showSearchInput && (
                 <Tooltip content="Search stops (/)" placement="bottom">
                   <IconButton
                     label="Search stops"

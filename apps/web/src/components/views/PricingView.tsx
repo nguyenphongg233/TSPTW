@@ -69,6 +69,30 @@ function formatPlanLabel(planId: string): string {
   return planId;
 }
 
+const PLAN_RANK: Record<string, number> = {
+  free: 0,
+  starter: 1,
+  pro: 2,
+  enterprise: 3,
+};
+
+function formatSolverDisplay(solverId: string): string {
+  if (solverId === "alns") return "ALNS v2";
+  if (solverId === "heuristic") return "Heuristic";
+  if (solverId === "ortools_gls") return "OR-Tools GLS";
+  if (solverId === "ortools_cpsat") return "OR-Tools CP-SAT";
+  return solverId;
+}
+
+function formatRetentionLabel(days: number): string {
+  if (days >= 3650) return "10-year run history";
+  if (days >= 365 && days % 365 === 0) {
+    const yrs = days / 365;
+    return `${yrs}-year run history`;
+  }
+  return `${days}-day run history`;
+}
+
 function getOrderStatusBadge(status: BillingOrderItem["status"]): {
   label: string;
   className: string;
@@ -288,6 +312,10 @@ export function PricingView() {
               const isPaidCheckout = CHECKOUT_PLAN_IDS.has(
                 plan.id as CreateCheckoutRequest["planId"],
               );
+              const currentRank = authenticated ? (PLAN_RANK[currentPlan.id] ?? 0) : -1;
+              const targetRank = PLAN_RANK[plan.id] ?? 0;
+              const isUpgrade = targetRank > currentRank;
+              const isPrimaryCta = isRecommended && (!authenticated || isUpgrade);
 
               return (
                 <section
@@ -355,7 +383,7 @@ export function PricingView() {
                     <li className="flex items-center gap-2">
                       <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
                       <span>
-                        Solvers: {plan.allowedSolvers.join(", ").toUpperCase()}
+                        Solvers: {plan.allowedSolvers.map(formatSolverDisplay).join(", ")}
                       </span>
                     </li>
                     <li className="flex items-center gap-2">
@@ -372,7 +400,7 @@ export function PricingView() {
                     </li>
                     <li className="flex items-center gap-2">
                       <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
-                      <span>{plan.historyRetentionDays}-day run history</span>
+                      <span>{formatRetentionLabel(plan.historyRetentionDays)}</span>
                     </li>
                     <li className="flex items-center gap-2">
                       {plan.allowPdfExport ? (
@@ -391,7 +419,9 @@ export function PricingView() {
                     className={`mt-5 inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                       isCurrent
                         ? "border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
-                        : "bg-[var(--accent-solid)] text-[var(--cta-primary-text)] hover:opacity-95"
+                        : isPrimaryCta
+                          ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)] hover:bg-[var(--cta-primary-hover)]"
+                          : "border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
                     {isSwitching && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -400,7 +430,7 @@ export function PricingView() {
                         ? "Get Started"
                         : isCurrent
                           ? "Current Plan"
-                          : isPaidCheckout
+                          : isPaidCheckout && isUpgrade
                             ? `Upgrade to ${plan.name}`
                             : `Switch to ${plan.name}`}
                     </span>

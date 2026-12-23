@@ -61,7 +61,7 @@ const AVATAR_PRESETS: readonly AvatarPreset[] = [
   { id: "amber", value: "preset:amber", label: "Amber", bgHex: "#B45309", textHex: "#FFFFFF" },
   { id: "teal", value: "preset:teal", label: "Teal", bgHex: "#0F766E", textHex: "#FFFFFF" },
   { id: "indigo", value: "preset:indigo", label: "Indigo", bgHex: "#4338CA", textHex: "#FFFFFF" },
-  { id: "rose", value: "preset:rose", label: "Rose", bgHex: "#BE123C", textHex: "#FFFFFF" },
+  { id: "rose", value: "preset:rose", label: "Plum", bgHex: "#7E22CE", textHex: "#FFFFFF" },
 ];
 
 const MAX_AVATAR_BYTES = 200 * 1024;
@@ -823,7 +823,7 @@ export function AccountSettingsView() {
                     setProfileSuccess(null);
                   }}
                   placeholder="Your display name"
-                  className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
+                  className="h-9 w-full max-w-md rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
                 />
               </div>
 
@@ -1093,7 +1093,7 @@ export function AccountSettingsView() {
                     autoComplete="current-password"
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                    className="h-9 w-full max-w-md rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                   />
                 </div>
               )}
@@ -1112,7 +1112,7 @@ export function AccountSettingsView() {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Minimum 8 characters"
-                  className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
+                  className="h-9 w-full max-w-md rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus:outline-none"
                 />
               </div>
 
@@ -1129,7 +1129,7 @@ export function AccountSettingsView() {
                   autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                  className="h-9 w-full max-w-md rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                 />
               </div>
 

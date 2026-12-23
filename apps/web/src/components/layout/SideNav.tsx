@@ -82,7 +82,7 @@ const AVATAR_PRESET_STYLES: Record<string, string> = {
   amber: "border-[#92400E] bg-[#B45309] text-white",
   teal: "border-[#115E59] bg-[#0F766E] text-white",
   indigo: "border-[#3730A3] bg-[#4338CA] text-white",
-  rose: "border-[#9F1239] bg-[#BE123C] text-white",
+  rose: "border-[#6B21A8] bg-[#7E22CE] text-white",
 };
 
 function renderUserAvatar(
@@ -168,12 +168,18 @@ export function SideNav({
             {authUsage.solvesUsed} / {usageLimitText}
           </span>
         </div>
-        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--accent-soft-bg)]">
-          <div
-            className="h-full rounded-full bg-[var(--accent-solid)] transition-all duration-300"
-            style={{ width: `${usagePct}%` }}
-          />
-        </div>
+        {authUsage.solvesLimit === null ? (
+          <div className="mt-1.5 text-xs text-[var(--text-secondary)]">
+            {language === "vi" ? "Không giới hạn lượt giải" : "Unlimited quota"}
+          </div>
+        ) : (
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--accent-soft-bg)]">
+            <div
+              className="h-full rounded-full bg-[var(--accent-solid)] transition-all duration-300"
+              style={{ width: `${usagePct}%` }}
+            />
+          </div>
+        )}
         <div className="mt-2 flex items-center justify-between gap-2 text-xs">
           <span className="font-medium text-[var(--text-primary)]">{authPlan.name}</span>
           {authPlan.id !== "pro" && authPlan.id !== "enterprise" ? (

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { AlignJustify, ChevronDown, Info, Lock, Rows3, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { AlignJustify, ChevronDown, FileSpreadsheet, Info, Lock, Redo2, Rows3, Search, SlidersHorizontal, Trash2, Undo2, X } from "lucide-react";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { NO_TIME_WINDOW_INF, type CustomerWindow } from "@tsptw/shared";
@@ -70,9 +70,13 @@ function getSeverityIcon(severity: GanttStop["severity"]): string {
 
 export interface StopsTableProps {
   externalSearchQuery?: string;
+  onOpenCsvImport?: () => void;
 }
 
-export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
+export function StopsTable({
+  externalSearchQuery = "",
+  onOpenCsvImport,
+}: StopsTableProps = {}) {
   const instance = useWorkbenchStore((s) => s.instance);
   const status = useWorkbenchStore((s) => s.status);
   const ignoreTimeWindows = useWorkbenchStore((s) => s.config.ignoreTimeWindows);
@@ -91,6 +95,10 @@ export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
   const bulkDeleteCustomers = useWorkbenchStore((s) => s.bulkDeleteCustomers);
   const setHoveredCustomerId = useWorkbenchStore((s) => s.setHoveredCustomerId);
   const setSelectedCustomerId = useWorkbenchStore((s) => s.setSelectedCustomerId);
+  const canUndo = useWorkbenchStore((s) => s.instanceHistoryPast.length > 0);
+  const canRedo = useWorkbenchStore((s) => s.instanceHistoryFuture.length > 0);
+  const undoInstance = useWorkbenchStore((s) => s.undoInstance);
+  const redoInstance = useWorkbenchStore((s) => s.redoInstance);
   const language = usePreferencesStore((s) => s.prefs.language);
 
   const [jumpQuery, setJumpQuery] = useState("");
@@ -267,8 +275,8 @@ export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
               value={jumpQuery}
               onChange={(e) => setJumpQuery(e.target.value)}
               onKeyDown={handleJumpKeyDown}
-              placeholder="Jump to Stop # (/)"
-              aria-label="Jump to Stop #"
+              placeholder="Filter stops (/)"
+              aria-label="Filter stops by ID or name"
               className="font-mono-tabular h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--accent-brand)] focus:outline-none"
             />
             {jumpQuery.length > 0 && (
@@ -349,6 +357,42 @@ export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
                 )}
               </button>
             </Tooltip>
+          )}
+        </div>
+
+        {/* Compact secondary toolbar: Undo / Redo / CSV Import */}
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={!canUndo}
+              onClick={() => undoInstance()}
+              title={`${getUiLabel(language, "undo")} (Cmd/Ctrl+Z)`}
+              aria-label="Undo edit"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Undo2 strokeWidth={1.75} className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={!canRedo}
+              onClick={() => redoInstance()}
+              title={`${getUiLabel(language, "redo")} (Cmd/Ctrl+Shift+Z)`}
+              aria-label="Redo edit"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Redo2 strokeWidth={1.75} className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {onOpenCsvImport && (
+            <button
+              type="button"
+              onClick={onOpenCsvImport}
+              className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+            >
+              <FileSpreadsheet strokeWidth={1.75} className="h-3.5 w-3.5" />
+              <span>{getUiLabel(language, "importCsv")}</span>
+            </button>
           )}
         </div>
 

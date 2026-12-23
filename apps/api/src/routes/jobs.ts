@@ -82,7 +82,8 @@ export function registerJobsRoutes(app: FastifyInstance, deps: JobsRouteDeps): v
     const guestIpHash = sha256Hex(req.ip || "127.0.0.1");
     if (
       owner.userId === null &&
-      (owner.guestIpHash === null || !guestIpHash || owner.guestIpHash === guestIpHash)
+      owner.guestIpHash !== null &&
+      owner.guestIpHash === guestIpHash
     ) {
       return true;
     }

@@ -25,7 +25,7 @@ import {
   VerifyEmailConfirmRequestSchema,
 } from "@tsptw/shared";
 import type { ApiConfig } from "../config.js";
-import { requireAuth } from "../middleware/auth.js";
+import { requireSession } from "../middleware/auth.js";
 import {
   OAUTH_CALLBACK_PATH,
   OAUTH_STATE_COOKIE_NAME,
@@ -186,7 +186,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   typed.patch(
     "/api/v1/auth/password",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       config: {
         rateLimit: {
           max: deps.config.authRateLimitMax,
@@ -326,7 +326,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   typed.get(
     "/api/v1/auth/sessions",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         response: {
           200: ListSessionsResponseSchema,
@@ -343,7 +343,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   typed.delete(
     "/api/v1/auth/sessions/:id",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         params: SessionIdParamsSchema,
       },
@@ -358,7 +358,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   typed.patch(
     "/api/v1/auth/profile",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         body: UpdateProfileRequestSchema,
         response: {
@@ -375,7 +375,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   typed.post(
     "/api/v1/auth/sessions/revoke-others",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         response: {
           200: RevokeOtherSessionsResponseSchema,
@@ -395,7 +395,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   typed.get(
     "/api/v1/auth/preferences",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         response: {
           200: UserPreferencesSchema,
@@ -411,7 +411,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   typed.patch(
     "/api/v1/auth/preferences",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         body: UpdateUserPreferencesRequestSchema,
         response: {
@@ -428,7 +428,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   typed.get(
     "/api/v1/auth/export-data",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         response: {
           200: ExportUserDataResponseSchema,
@@ -444,7 +444,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   typed.delete(
     "/api/v1/auth/account",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         body: DeleteAccountRequestSchema,
         response: {
@@ -521,7 +521,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   typed.post(
     "/api/v1/auth/verify-email/request",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       config: {
         rateLimit: {
           max: deps.config.authRateLimitMax,
@@ -567,7 +567,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   typed.get(
     "/api/v1/auth/security-log",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         response: {
           200: ListSecurityLogsResponseSchema,
@@ -583,7 +583,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   typed.post(
     "/api/v1/auth/mfa/setup",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         response: {
           200: MfaSetupResponseSchema,
@@ -599,7 +599,14 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   typed.post(
     "/api/v1/auth/mfa/enable",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
+      config: {
+        rateLimit: {
+          max: deps.config.authRateLimitMax,
+          timeWindow: 60_000,
+          keyGenerator: (req: FastifyRequest) => req.ip,
+        },
+      },
       schema: {
         body: MfaEnableRequestSchema,
         response: {
@@ -616,7 +623,14 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   typed.post(
     "/api/v1/auth/mfa/disable",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
+      config: {
+        rateLimit: {
+          max: deps.config.authRateLimitMax,
+          timeWindow: 60_000,
+          keyGenerator: (req: FastifyRequest) => req.ip,
+        },
+      },
       schema: {
         body: MfaDisableRequestSchema,
         response: {

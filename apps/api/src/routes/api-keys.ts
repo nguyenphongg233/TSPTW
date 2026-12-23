@@ -6,7 +6,7 @@ import {
   CreateApiKeyResponseSchema,
   ListApiKeysResponseSchema,
 } from "@tsptw/shared";
-import { requireAuth } from "../middleware/auth.js";
+import { requireSession } from "../middleware/auth.js";
 import type { AuthService } from "../services/auth-service.js";
 
 export interface ApiKeysRouteDeps {
@@ -27,7 +27,7 @@ export function registerApiKeysRoutes(app: FastifyInstance, deps: ApiKeysRouteDe
   typed.get(
     "/api/v1/api-keys",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         response: {
           200: ListApiKeysResponseSchema,
@@ -47,7 +47,7 @@ export function registerApiKeysRoutes(app: FastifyInstance, deps: ApiKeysRouteDe
   typed.post(
     "/api/v1/api-keys",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         body: CreateApiKeyRequestSchema,
         response: {
@@ -65,7 +65,7 @@ export function registerApiKeysRoutes(app: FastifyInstance, deps: ApiKeysRouteDe
   typed.delete(
     "/api/v1/api-keys/:id",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         params: ApiKeyIdParamsSchema,
       },
@@ -80,7 +80,7 @@ export function registerApiKeysRoutes(app: FastifyInstance, deps: ApiKeysRouteDe
   typed.post(
     "/api/v1/api-keys/:id/rotate",
     {
-      preHandler: requireAuth,
+      preHandler: requireSession,
       schema: {
         params: ApiKeyIdParamsSchema,
         response: {

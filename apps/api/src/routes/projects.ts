@@ -10,7 +10,7 @@ import {
   type PlanId,
 } from "@tsptw/shared";
 import type { AuthRepository } from "../db/auth-repository.js";
-import { requireAuth } from "../middleware/auth.js";
+import { requireAuth, requireScope } from "../middleware/auth.js";
 import { ValidationError } from "../services/inp-validator.js";
 
 export interface ProjectsRouteDeps {
@@ -59,7 +59,7 @@ export function registerProjectsRoutes(app: FastifyInstance, deps: ProjectsRoute
   typed.get(
     "/api/v1/projects",
     {
-      preHandler: requireAuth,
+      preHandler: [requireAuth, requireScope("jobs:read")],
       schema: {
         response: {
           200: ListProjectsResponseSchema,
@@ -76,7 +76,7 @@ export function registerProjectsRoutes(app: FastifyInstance, deps: ProjectsRoute
   typed.post(
     "/api/v1/projects",
     {
-      preHandler: requireAuth,
+      preHandler: [requireAuth, requireScope("jobs:write")],
       schema: {
         body: CreateProjectRequestSchema,
         response: {
@@ -106,7 +106,7 @@ export function registerProjectsRoutes(app: FastifyInstance, deps: ProjectsRoute
   typed.get(
     "/api/v1/projects/:id",
     {
-      preHandler: requireAuth,
+      preHandler: [requireAuth, requireScope("jobs:read")],
       schema: {
         params: ProjectIdParamsSchema,
         response: {
@@ -131,7 +131,7 @@ export function registerProjectsRoutes(app: FastifyInstance, deps: ProjectsRoute
   typed.patch(
     "/api/v1/projects/:id",
     {
-      preHandler: requireAuth,
+      preHandler: [requireAuth, requireScope("jobs:write")],
       schema: {
         params: ProjectIdParamsSchema,
         body: UpdateProjectRequestSchema,
@@ -157,7 +157,7 @@ export function registerProjectsRoutes(app: FastifyInstance, deps: ProjectsRoute
   typed.delete(
     "/api/v1/projects/:id",
     {
-      preHandler: requireAuth,
+      preHandler: [requireAuth, requireScope("jobs:write")],
       schema: {
         params: ProjectIdParamsSchema,
       },
@@ -179,7 +179,7 @@ export function registerProjectsRoutes(app: FastifyInstance, deps: ProjectsRoute
   typed.post(
     "/api/v1/projects/:id/duplicate",
     {
-      preHandler: requireAuth,
+      preHandler: [requireAuth, requireScope("jobs:write")],
       schema: {
         params: ProjectIdParamsSchema,
         response: {
@@ -202,7 +202,7 @@ export function registerProjectsRoutes(app: FastifyInstance, deps: ProjectsRoute
       const cloned = deps.authRepo.createProject({
         id: crypto.randomUUID(),
         userId,
-        name: `${existing.name} (Copy)`,
+        name: `${existing.name.slice(0, 93)} (Copy)`,
         description: existing.description,
         coordinateSource: existing.coordinateSource,
         n: existing.n,

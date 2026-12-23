@@ -11,7 +11,7 @@ import {
 } from "@tsptw/shared";
 import type { AuthRepository } from "../db/auth-repository.js";
 import type { JobRepository } from "../db/repository.js";
-import { requireAuth } from "../middleware/auth.js";
+import { requireAuth, requireScope } from "../middleware/auth.js";
 import { sha256Hex } from "../services/auth-service.js";
 import { ValidationError } from "../services/inp-validator.js";
 
@@ -42,7 +42,7 @@ export function registerSharesRoutes(app: FastifyInstance, deps: SharesRouteDeps
   typed.post(
     "/api/v1/jobs/:id/share",
     {
-      preHandler: requireAuth,
+      preHandler: [requireAuth, requireScope("jobs:write")],
       schema: {
         params: JobIdParamsSchema,
         body: CreateShareRequestSchema,
@@ -91,7 +91,7 @@ export function registerSharesRoutes(app: FastifyInstance, deps: SharesRouteDeps
   typed.get(
     "/api/v1/shares",
     {
-      preHandler: requireAuth,
+      preHandler: [requireAuth, requireScope("jobs:read")],
       schema: {
         response: {
           200: ListSharesResponseSchema,
@@ -108,7 +108,7 @@ export function registerSharesRoutes(app: FastifyInstance, deps: SharesRouteDeps
   typed.delete(
     "/api/v1/shares/:id",
     {
-      preHandler: requireAuth,
+      preHandler: [requireAuth, requireScope("jobs:write")],
       schema: {
         params: ShareIdParamsSchema,
       },

@@ -237,7 +237,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Bui
 
   registerAuthRoutes(app, { config, authService });
   registerApiKeysRoutes(app, { authService });
-  registerSubscriptionsRoutes(app, { authService });
+  registerSubscriptionsRoutes(app, { authService, config });
   registerAdminRoutes(app, { authService });
   registerSolveRoutes(app, {
     config,

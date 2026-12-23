@@ -1255,6 +1255,18 @@ export class AuthRepository {
       .run(tokenHash, userId, expiresAt, now);
   }
 
+  findActiveMfaChallenge(tokenHash: string): { userId: string } | null {
+    const now = new Date().toISOString();
+    const row = this.db
+      .prepare(
+        `SELECT user_id FROM mfa_challenges
+         WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?`,
+      )
+      .get(tokenHash, now) as DbRow | undefined;
+    if (!row) return null;
+    return { userId: String(row.user_id) };
+  }
+
   consumeMfaChallenge(tokenHash: string): { userId: string } | null {
     const now = new Date().toISOString();
     return runInTransaction(this.db, () => {

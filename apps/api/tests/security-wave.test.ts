@@ -401,5 +401,118 @@ describe("Security Wave 1: TOTP, lockout, security logs, and API key scopes", ()
     });
     expect(geoSearchRes.statusCode).toBe(403);
     expect(geoSearchRes.json().error.code).toBe("INSUFFICIENT_SCOPE");
+
+    const mfaSetupWithKey = await server.app.inject({
+      method: "POST",
+      url: "/api/v1/auth/mfa/setup",
+      headers: authHeader,
+    });
+    expect(mfaSetupWithKey.statusCode).toBe(403);
+    expect(mfaSetupWithKey.json().error.code).toBe("SESSION_REQUIRED");
+
+    const createKeyWithKey = await server.app.inject({
+      method: "POST",
+      url: "/api/v1/api-keys",
+      headers: authHeader,
+      payload: { name: "Nested key", scopes: ["jobs:read"] },
+    });
+    expect(createKeyWithKey.statusCode).toBe(403);
+    expect(createKeyWithKey.json().error.code).toBe("SESSION_REQUIRED");
+
+    const createProjWithReadKey = await server.app.inject({
+      method: "POST",
+      url: "/api/v1/projects",
+      headers: authHeader,
+      payload: {
+        name: "Unauthorized Project",
+        coordinateSource: "explicit",
+        n: 0,
+        instanceJson: "{}",
+      },
+    });
+    expect(createProjWithReadKey.statusCode).toBe(403);
+    expect(createProjWithReadKey.json().error.code).toBe("INSUFFICIENT_SCOPE");
+  });
+
+  it("allows retrying MFA verify-login after a single wrong TOTP code without consuming the challenge", async () => {
+    const email = "mfa-retry@example.com";
+    const password = "RetryPassword123!";
+    const { sid } = await registerUser(email, password, "MFA Retry");
+
+    const setupRes = await server.app.inject({
+      method: "POST",
+      url: "/api/v1/auth/mfa/setup",
+      headers: { cookie: `tsptw_sid=${sid}` },
+    });
+    expect(setupRes.statusCode).toBe(200);
+    const { secret } = setupRes.json() as { secret: string };
+
+    const enableRes = await server.app.inject({
+      method: "POST",
+      url: "/api/v1/auth/mfa/enable",
+      headers: { cookie: `tsptw_sid=${sid}` },
+      payload: { code: generateTotpCode(secret) },
+    });
+    expect(enableRes.statusCode).toBe(200);
+
+    const loginRes = await server.app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      payload: { email, password },
+    });
+    expect(loginRes.statusCode).toBe(200);
+    const { challengeToken } = loginRes.json() as { challengeToken: string };
+
+    const wrongRes = await server.app.inject({
+      method: "POST",
+      url: "/api/v1/auth/mfa/verify-login",
+      payload: { challengeToken, code: "000000" === generateTotpCode(secret) ? "111111" : "000000" },
+    });
+    expect(wrongRes.statusCode).toBe(401);
+    expect(wrongRes.json().error.code).toBe("INVALID_MFA_CODE");
+
+    const okRes = await server.app.inject({
+      method: "POST",
+      url: "/api/v1/auth/mfa/verify-login",
+      payload: { challengeToken, code: generateTotpCode(secret) },
+    });
+    expect(okRes.statusCode).toBe(200);
+    expect(extractCookieValue(okRes.headers["set-cookie"], "tsptw_sid")).toBeTruthy();
+
+    const replayRes = await server.app.inject({
+      method: "POST",
+      url: "/api/v1/auth/mfa/verify-login",
+      payload: { challengeToken, code: generateTotpCode(secret) },
+    });
+    expect(replayRes.statusCode).toBe(401);
+    expect(replayRes.json().error.code).toBe("INVALID_MFA_CHALLENGE");
+  });
+
+  it("clamps duplicated project names to <= 100 characters", async () => {
+    const { sid } = await registerUser("dup-clamp@example.com", "DupPass123!", "Dup User");
+    const longName = "A".repeat(100);
+    const createRes = await server.app.inject({
+      method: "POST",
+      url: "/api/v1/projects",
+      headers: { cookie: `tsptw_sid=${sid}` },
+      payload: {
+        name: longName,
+        coordinateSource: "explicit",
+        n: 0,
+        instanceJson: "{}",
+      },
+    });
+    expect(createRes.statusCode).toBe(201);
+    const id = createRes.json().id as string;
+
+    const dupRes = await server.app.inject({
+      method: "POST",
+      url: `/api/v1/projects/${id}/duplicate`,
+      headers: { cookie: `tsptw_sid=${sid}` },
+    });
+    expect(dupRes.statusCode).toBe(201);
+    const dupName = dupRes.json().name as string;
+    expect(dupName.length).toBeLessThanOrEqual(100);
+    expect(dupName.endsWith(" (Copy)")).toBe(true);
   });
 });

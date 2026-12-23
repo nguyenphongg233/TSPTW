@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import {
@@ -11,11 +11,13 @@ import {
   ListPlansResponseSchema,
   SubscriptionMeResponseSchema,
 } from "@tsptw/shared";
+import type { ApiConfig } from "../config.js";
 import { requireAuth } from "../middleware/auth.js";
 import type { AuthService } from "../services/auth-service.js";
 
 export interface SubscriptionsRouteDeps {
   authService: AuthService;
+  config?: Pick<ApiConfig, "authRateLimitMax">;
 }
 
 function setNoStoreHeaders(reply: FastifyReply): void {
@@ -116,6 +118,13 @@ export function registerSubscriptionsRoutes(
   typed.post(
     "/api/v1/subscriptions/webhook",
     {
+      config: {
+        rateLimit: {
+          max: deps.config?.authRateLimitMax ?? 10,
+          timeWindow: 60_000,
+          keyGenerator: (req: FastifyRequest) => req.ip,
+        },
+      },
       schema: {
         body: BillingWebhookPayloadSchema,
         response: {

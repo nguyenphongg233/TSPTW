@@ -672,10 +672,22 @@ export class AuthService {
     return { mfaRequired: false, user: toPublicUser(record), sessionToken };
   }
 
+  private safeDecryptMfaSecret(secretEncrypted: string): string {
+    try {
+      return decryptSecret(secretEncrypted, this.config.cookieSecret);
+    } catch {
+      throw new ValidationError(
+        500,
+        "MFA_KEY_MISMATCH",
+        "Could not decrypt MFA secret. Ensure COOKIE_SECRET has not changed.",
+      );
+    }
+  }
+
   private verifyMfaFactor(userId: string, code: string): "totp" | "recovery" | null {
     const mfa = this.authRepo.getUserMfa(userId);
     if (!mfa || !mfa.enabled) return null;
-    const secret = decryptSecret(mfa.secretEncrypted, this.config.cookieSecret);
+    const secret = this.safeDecryptMfaSecret(mfa.secretEncrypted);
     if (verifyTotpCode(secret, code)) {
       return "totp";
     }
@@ -696,8 +708,9 @@ export class AuthService {
     userAgent: string | null,
     isLegacyAdminKey = false,
   ): { sessionToken: string; me: AuthMeResponse } {
-    const consumed = this.authRepo.consumeMfaChallenge(sha256Hex(challengeToken));
-    if (!consumed) {
+    const challengeHash = sha256Hex(challengeToken);
+    const activeChallenge = this.authRepo.findActiveMfaChallenge(challengeHash);
+    if (!activeChallenge) {
       throw new ValidationError(
         401,
         "INVALID_MFA_CHALLENGE",
@@ -705,7 +718,7 @@ export class AuthService {
       );
     }
 
-    const record = this.authRepo.findUserById(consumed.userId);
+    const record = this.authRepo.findUserById(activeChallenge.userId);
     if (!record || record.status !== "active") {
       throw new ValidationError(
         403,
@@ -727,6 +740,15 @@ export class AuthService {
         401,
         "INVALID_MFA_CODE",
         "Invalid authenticator code or recovery code.",
+      );
+    }
+
+    const consumed = this.authRepo.consumeMfaChallenge(challengeHash);
+    if (!consumed) {
+      throw new ValidationError(
+        401,
+        "INVALID_MFA_CHALLENGE",
+        "MFA challenge is invalid or has expired.",
       );
     }
 
@@ -772,7 +794,7 @@ export class AuthService {
         "Start MFA setup before enabling two-factor authentication.",
       );
     }
-    const secret = decryptSecret(mfa.secretEncrypted, this.config.cookieSecret);
+    const secret = this.safeDecryptMfaSecret(mfa.secretEncrypted);
     if (!verifyTotpCode(secret, code)) {
       throw new ValidationError(
         400,

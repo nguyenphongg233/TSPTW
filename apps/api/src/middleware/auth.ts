@@ -122,6 +122,19 @@ export async function requireAuth(req: FastifyRequest, _reply: FastifyReply): Pr
   }
 }
 
+export async function requireSession(req: FastifyRequest, _reply: FastifyReply): Promise<void> {
+  if (!req.auth?.user) {
+    throw new ValidationError(401, "AUTH_REQUIRED", "Authentication is required");
+  }
+  if (req.auth.kind !== "session") {
+    throw new ValidationError(
+      403,
+      "SESSION_REQUIRED",
+      "A browser session is required for this account or security action",
+    );
+  }
+}
+
 export async function requireAdmin(req: FastifyRequest, _reply: FastifyReply): Promise<void> {
   if (!req.auth?.user) {
     throw new ValidationError(401, "AUTH_REQUIRED", "Authentication is required");

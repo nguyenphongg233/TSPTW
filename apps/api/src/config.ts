@@ -79,6 +79,27 @@ function parseBoolEnv(key: string, fallback: boolean): boolean {
   return fallback;
 }
 
+function resolvePersistentDevSecret(sqlitePath: string): string {
+  if (sqlitePath === ":memory:") {
+    return crypto.randomBytes(32).toString("hex");
+  }
+  const secretPath = path.join(path.dirname(sqlitePath), ".tsptw-dev-secret");
+  try {
+    if (fs.existsSync(secretPath)) {
+      const existing = fs.readFileSync(secretPath, "utf8").trim();
+      if (existing.length >= 32) {
+        return existing;
+      }
+    }
+    fs.mkdirSync(path.dirname(secretPath), { recursive: true });
+    const generated = crypto.randomBytes(32).toString("hex");
+    fs.writeFileSync(secretPath, `${generated}\n`, { mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString("hex");
+  }
+}
+
 export function loadApiConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
   const defaultConcurrency =
     process.env.NODE_ENV === "production"
@@ -137,7 +158,11 @@ export function loadApiConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
     cookieSecret:
       rawCookieSecret && rawCookieSecret.length > 0
         ? rawCookieSecret
-        : crypto.randomBytes(32).toString("hex"),
+        : resolvePersistentDevSecret(
+            overrides.sqlitePath ??
+              process.env.SQLITE_PATH ??
+              path.join(DEFAULT_REPO_ROOT, "data", "tsptw_platform.sqlite"),
+          ),
     webBaseUrl: rawWebBaseUrl,
     googleClientId: rawGoogleClientId && rawGoogleClientId.length > 0 ? rawGoogleClientId : null,
     googleClientSecret:

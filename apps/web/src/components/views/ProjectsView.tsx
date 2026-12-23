@@ -28,6 +28,7 @@ import { z } from "zod";
 import { PageHeader, PageShell } from "@/components/ui/primitives";
 import { getApiBaseUrl } from "@/lib/api-client";
 import { useAuthStore } from "@/store/auth-store";
+import { getUiLabel, usePreferencesStore } from "@/store/preferences-store";
 import { useWorkbenchStore, type LoadedInstance } from "@/store/workbench-store";
 
 const StoredInstanceSchema = z.object({
@@ -119,6 +120,7 @@ function parseSavedInstance(instanceJson: string): LoadedInstance | null {
 export function ProjectsView() {
   const authenticated = useAuthStore((s) => s.authenticated);
   const authLoaded = useAuthStore((s) => s.loaded);
+  const language = usePreferencesStore((s) => s.prefs.language);
 
   const instance = useWorkbenchStore((s) => s.instance);
   const config = useWorkbenchStore((s) => s.config);
@@ -333,8 +335,8 @@ export function ProjectsView() {
     return (
       <PageShell>
         <PageHeader
-          title="Saved Projects"
-          description="Save, organize, and reopen TSPTW routing workspaces across sessions."
+          title={getUiLabel(language, "savedProjectsTitle")}
+          description={getUiLabel(language, "savedProjectsDesc")}
         />
         <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-14 text-center shadow-[var(--shadow-xs)]">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]">
@@ -362,8 +364,8 @@ export function ProjectsView() {
   return (
     <PageShell>
       <PageHeader
-        title="Saved Projects"
-        description="Save, filter, duplicate, and reopen routing workspaces in Studio."
+        title={getUiLabel(language, "savedProjectsTitle")}
+        description={getUiLabel(language, "savedProjectsDesc")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -382,7 +384,7 @@ export function ProjectsView() {
               className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--accent-solid)] px-3 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-solid-hover)] disabled:cursor-not-allowed disabled:opacity-45"
             >
               <BookmarkPlus className="h-3.5 w-3.5" />
-              <span>Save current workspace</span>
+              <span>{getUiLabel(language, "saveCurrentWorkspace")}</span>
             </button>
           </div>
         }

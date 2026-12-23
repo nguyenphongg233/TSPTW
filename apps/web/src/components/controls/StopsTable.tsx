@@ -14,6 +14,7 @@ import {
   parseClockTime,
 } from "../../lib/geo-time";
 import { getTerminology } from "../../lib/ui-labels";
+import { getUiLabel, usePreferencesStore } from "../../store/preferences-store";
 import {
   selectActiveSnapshot,
   useWorkbenchStore,
@@ -90,6 +91,7 @@ export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
   const bulkDeleteCustomers = useWorkbenchStore((s) => s.bulkDeleteCustomers);
   const setHoveredCustomerId = useWorkbenchStore((s) => s.setHoveredCustomerId);
   const setSelectedCustomerId = useWorkbenchStore((s) => s.setSelectedCustomerId);
+  const language = usePreferencesStore((s) => s.prefs.language);
 
   const [jumpQuery, setJumpQuery] = useState("");
   const [density, setDensity] = useState<"compact" | "comfortable">("compact");
@@ -232,9 +234,9 @@ export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
   };
 
   const filterChips: ReadonlyArray<{ id: StopsFilterMode; label: string; count: number }> = [
-    { id: "all", label: "All", count: filterCounts.all },
-    { id: "tight", label: "Tight", count: filterCounts.tight },
-    { id: "violated", label: "Violated", count: filterCounts.violated },
+    { id: "all", label: getUiLabel(language, "all"), count: filterCounts.all },
+    { id: "tight", label: getUiLabel(language, "tight"), count: filterCounts.tight },
+    { id: "violated", label: getUiLabel(language, "violated"), count: filterCounts.violated },
   ];
 
   return (
@@ -341,7 +343,7 @@ export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-[var(--text-primary)]">
-                Bulk Actions ({selectedIds.length > 0 ? `${selectedIds.length} selected` : "all stops"})
+                {getUiLabel(language, "bulkActions")} ({selectedIds.length > 0 ? `${selectedIds.length} selected` : "all stops"})
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -355,7 +357,9 @@ export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
                   }
                   className="cursor-pointer font-medium text-[var(--accent-soft-text)] hover:underline"
                 >
-                  {selectedIds.length === filteredCustomers.length ? "Clear" : "Select all"}
+                  {selectedIds.length === filteredCustomers.length
+                    ? getUiLabel(language, "clear")
+                    : getUiLabel(language, "selectAll")}
                 </button>
               </div>
             </div>

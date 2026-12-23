@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { MapPin, Sparkles, X } from "lucide-react";
 import {
   generateRandomInstance,
   type RandomCity,
   type RandomTightness,
 } from "@/lib/random-instance";
+import { getUiLabel, usePreferencesStore } from "@/store/preferences-store";
 import { useWorkbenchStore } from "@/store/workbench-store";
 
 export interface QuickGeneratorModalProps {
@@ -18,6 +19,7 @@ export function QuickGeneratorModal({ open, onClose }: QuickGeneratorModalProps)
   const setInstance = useWorkbenchStore((s) => s.setInstance);
   const setToast = useWorkbenchStore((s) => s.setToast);
   const setWorkspaceTab = useWorkbenchStore((s) => s.setWorkspaceTab);
+  const language = usePreferencesStore((s) => s.prefs.language);
 
   const [mode, setMode] = useState<"geo" | "2d">("geo");
   const [city, setCity] = useState<RandomCity>("hanoi");
@@ -25,6 +27,18 @@ export function QuickGeneratorModal({ open, onClose }: QuickGeneratorModalProps)
   const [tightness, setTightness] = useState<RandomTightness>("medium");
   const [routeMode, setRouteMode] = useState<"closed" | "open">("closed");
   const [seed, setSeed] = useState<number>(42);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -68,10 +82,10 @@ export function QuickGeneratorModal({ open, onClose }: QuickGeneratorModalProps)
             </span>
             <div>
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                Quick Generator
+                {getUiLabel(language, "quickGenTitle")}
               </h2>
               <p className="text-xs text-[var(--text-secondary)]">
-                Create a feasible demo TSPTW instance in one click
+                {getUiLabel(language, "quickGenDesc")}
               </p>
             </div>
           </div>
@@ -237,7 +251,7 @@ export function QuickGeneratorModal({ open, onClose }: QuickGeneratorModalProps)
             onClick={onClose}
             className="h-9 cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
           >
-            Cancel
+            {getUiLabel(language, "cancel")}
           </button>
           <button
             type="button"
@@ -246,7 +260,7 @@ export function QuickGeneratorModal({ open, onClose }: QuickGeneratorModalProps)
             className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--cta-primary)] px-4 text-xs font-semibold text-[var(--cta-primary-text)] hover:bg-[var(--cta-primary-hover)]"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            <span>Generate Instance</span>
+            <span>{getUiLabel(language, "generateInstance")}</span>
           </button>
         </div>
       </div>

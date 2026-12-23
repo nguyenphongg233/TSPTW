@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo } from "react";
 import { Printer, X } from "lucide-react";
 import { deriveGanttStops } from "@/lib/gantt-schedule";
 import { formatObjective, getObjectiveUnit } from "@/lib/chart-format";
@@ -9,6 +9,7 @@ import {
   formatDurationCompact,
   formatSignedDurationCompact,
 } from "@/lib/geo-time";
+import { getUiLabel, usePreferencesStore } from "@/store/preferences-store";
 import { selectActiveSnapshot, useWorkbenchStore } from "@/store/workbench-store";
 
 export interface PrintDispatchSheetProps {
@@ -21,6 +22,19 @@ export function PrintDispatchSheet({ open, onClose }: PrintDispatchSheetProps) {
   const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
   const activeRunConfig = useWorkbenchStore((s) => s.activeRunConfig);
   const config = useWorkbenchStore((s) => s.config);
+  const language = usePreferencesStore((s) => s.prefs.language);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   const stops = useMemo(() => {
     if (!open || !instance || !activeSnapshot) return [];
@@ -61,7 +75,7 @@ export function PrintDispatchSheet({ open, onClose }: PrintDispatchSheetProps) {
         <div className="flex items-center justify-between border-b border-[#EAEAEA] bg-[#FAFAFA] px-5 py-3 print:hidden">
           <div>
             <h2 className="text-sm font-semibold text-[#181818]">
-              Driver Dispatch Sheet (A4 / PDF)
+              {getUiLabel(language, "printDispatchTitle")}
             </h2>
             <p className="text-xs text-[#5C5C5C]">
               Ready for print or Save as PDF — includes time windows, ETAs, and signature boxes
@@ -74,7 +88,7 @@ export function PrintDispatchSheet({ open, onClose }: PrintDispatchSheetProps) {
               className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[#C8102E] px-3.5 text-xs font-semibold text-white hover:bg-[#A20D25]"
             >
               <Printer className="h-3.5 w-3.5" />
-              <span>Print / Save PDF</span>
+              <span>{getUiLabel(language, "printSavePdf")}</span>
             </button>
             <button
               type="button"

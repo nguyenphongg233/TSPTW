@@ -15,6 +15,7 @@ import {
 } from "@/lib/chart-format";
 import { deriveGanttStops } from "@/lib/gantt-schedule";
 import { getModifiedParams } from "@/lib/solver-params";
+import { getUiLabel, usePreferencesStore } from "@/store/preferences-store";
 import { selectActiveSnapshot, useWorkbenchStore } from "@/store/workbench-store";
 
 type OpSortCol = "name" | "kind" | "uses" | "bestFound" | "finalWeight" | "totalScore";
@@ -63,6 +64,7 @@ export function AnalyticsView() {
   const activeSnapshot = useWorkbenchStore(selectActiveSnapshot);
   const setReplayIndex = useWorkbenchStore((s) => s.setReplayIndex);
   const requestFocusConfigParam = useWorkbenchStore((s) => s.requestFocusConfigParam);
+  const language = usePreferencesStore((s) => s.prefs.language);
 
   const ganttStops = useMemo(() => {
     if (!activeSnapshot || !instance) return [];
@@ -261,7 +263,7 @@ export function AnalyticsView() {
               <div className="flex items-center gap-2">
                 <Pin className="h-4 w-4 text-[var(--accent-soft-text)]" />
                 <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                  Baseline Comparison ({pinnedBaseline.solver} → {(config.solver)})
+                  {getUiLabel(language, "baselineComparison")} ({pinnedBaseline.solver} → {(config.solver)})
                 </h3>
               </div>
               <button
@@ -269,7 +271,7 @@ export function AnalyticsView() {
                 onClick={clearPinnedBaseline}
                 className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-app)]"
               >
-                Unpin Baseline
+                {getUiLabel(language, "unpinBaselineBtn")}
               </button>
             </div>
             <div className="grid grid-cols-2 gap-3 text-xs md:grid-cols-4">

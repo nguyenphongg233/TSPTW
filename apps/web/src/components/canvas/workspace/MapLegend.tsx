@@ -169,7 +169,7 @@ export function MapLegend({
             <span className="inline-flex items-center gap-1.5" title={`Unvisited stops: ${unvisitedCount}`}>
               <span
                 aria-hidden="true"
-                className="h-2.5 w-2.5 rounded-full border border-dashed border-[#737373] bg-white"
+                className="h-2.5 w-2.5 rounded-full border border-dashed border-[#737373] bg-[var(--bg-surface)]"
               />
               {showLabels && <span>Unvisited</span>}
               <span className="tabular-nums font-semibold">{unvisitedCount}</span>

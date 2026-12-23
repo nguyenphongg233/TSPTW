@@ -716,7 +716,7 @@ export function ExportReportModal({ open, onClose }: ExportReportModalProps) {
           {/* Right Live A4 Preview Stage */}
           <div
             ref={stageRef}
-            className="report-preview-stage flex-1 overflow-y-auto bg-[#F1F5F9] p-6 dark:bg-[#0F172A]"
+            className="report-preview-stage flex-1 overflow-y-auto bg-[var(--bg-app)] p-6"
           >
             {reportModel ? (
               <div

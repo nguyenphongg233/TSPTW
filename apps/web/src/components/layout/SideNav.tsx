@@ -322,7 +322,7 @@ export function SideNav({
                     className={`relative inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${
                       active
                         ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent)] shadow-[var(--shadow-xs)]"
-                        : "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06]"
+                        : "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     <Icon strokeWidth={1.5} className="h-[18px] w-[18px]" />
@@ -352,7 +352,7 @@ export function SideNav({
                   className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${
                     activeNav === "account"
                       ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent)] shadow-[var(--shadow-xs)]"
-                      : "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06]"
+                      : "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   <User strokeWidth={1.5} className="h-[18px] w-[18px]" />
@@ -370,7 +370,7 @@ export function SideNav({
                 className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${
                   activeNav === "settings"
                     ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent)] shadow-[var(--shadow-xs)]"
-                    : "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06]"
+                    : "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 <Settings strokeWidth={1.5} className="h-[18px] w-[18px]" />
@@ -382,7 +382,7 @@ export function SideNav({
                 type="button"
                 onClick={onToggleTheme}
                 aria-label={theme === "dark" ? "Light mode" : "Dark mode"}
-                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-transparent bg-transparent text-[var(--text-secondary)] transition-colors duration-150 hover:bg-black/[0.04] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 dark:hover:bg-white/[0.06]"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-transparent bg-transparent text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40"
               >
                 {theme === "dark" ? (
                   <Sun strokeWidth={1.5} className="h-[18px] w-[18px]" />
@@ -397,7 +397,7 @@ export function SideNav({
                 type="button"
                 onClick={onShowShortcuts}
                 aria-label="Help & shortcuts"
-                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-transparent bg-transparent text-[var(--text-secondary)] transition-colors duration-150 hover:bg-black/[0.04] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 dark:hover:bg-white/[0.06]"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-transparent bg-transparent text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40"
               >
                 <HelpCircle strokeWidth={1.5} className="h-[18px] w-[18px]" />
               </button>
@@ -493,7 +493,7 @@ export function SideNav({
                 className={`group flex h-9 w-full cursor-pointer items-center justify-between rounded-xl border px-2.5 text-[13px] leading-[1.4] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${
                   active
                     ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                    : "border-transparent bg-transparent font-normal text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06]"
+                    : "border-transparent bg-transparent font-normal text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2.5">
@@ -532,7 +532,7 @@ export function SideNav({
                 className={`group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 text-[13px] leading-[1.4] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${
                   activeNav === "account"
                     ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                    : "border-transparent bg-transparent font-normal text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06]"
+                    : "border-transparent bg-transparent font-normal text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 <User
@@ -555,7 +555,7 @@ export function SideNav({
               className={`group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 text-[13px] leading-[1.4] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 ${
                 activeNav === "settings"
                   ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
-                  : "border-transparent bg-transparent font-normal text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06]"
+                  : "border-transparent bg-transparent font-normal text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               }`}
             >
               <Settings
@@ -572,7 +572,7 @@ export function SideNav({
             <button
               type="button"
               onClick={onToggleTheme}
-              className="group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl border border-transparent bg-transparent px-2.5 text-[13px] font-normal leading-[1.4] text-[var(--text-secondary)] transition-colors duration-150 hover:bg-black/[0.04] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 dark:hover:bg-white/[0.06]"
+              className="group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl border border-transparent bg-transparent px-2.5 text-[13px] font-normal leading-[1.4] text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40"
             >
               {theme === "dark" ? (
                 <Sun strokeWidth={1.5} className="h-4 w-4 shrink-0 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
@@ -593,7 +593,7 @@ export function SideNav({
             <button
               type="button"
               onClick={onShowShortcuts}
-              className="group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl border border-transparent bg-transparent px-2.5 text-[13px] font-normal leading-[1.4] text-[var(--text-secondary)] transition-colors duration-150 hover:bg-black/[0.04] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40 dark:hover:bg-white/[0.06]"
+              className="group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl border border-transparent bg-transparent px-2.5 text-[13px] font-normal leading-[1.4] text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40"
             >
               <HelpCircle strokeWidth={1.5} className="h-4 w-4 shrink-0 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" />
               <span className="truncate">

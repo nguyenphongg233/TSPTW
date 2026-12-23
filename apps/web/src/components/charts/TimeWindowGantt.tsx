@@ -35,6 +35,7 @@ import {
   formatSignedDurationCompact,
 } from "@/lib/geo-time";
 import { getTerminology } from "@/lib/ui-labels";
+import { getUiLabel, usePreferencesStore } from "@/store/preferences-store";
 import { selectActiveSnapshot, useWorkbenchStore } from "@/store/workbench-store";
 
 export interface GanttFilterRequest {
@@ -75,6 +76,7 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
   const setHoveredCustomerId = useWorkbenchStore((s) => s.setHoveredCustomerId);
   const setSelectedCustomerId = useWorkbenchStore((s) => s.setSelectedCustomerId);
   const setWorkspaceTab = useWorkbenchStore((s) => s.setWorkspaceTab);
+  const language = usePreferencesStore((s) => s.prefs.language);
 
   const terms = useMemo(() => getTerminology(), []);
   const isGeo = instance?.coordinateSource === "geo";
@@ -153,6 +155,12 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
     }
     return { total: allStops.length, waiting, tight, violated };
   }, [allStops]);
+
+  useEffect(() => {
+    if (filterMode === "violated" && counts.violated === 0 && activeSnapshot && !filterRequest) {
+      setFilterMode("all");
+    }
+  }, [activeSnapshot?.seq, instance?.label, counts.violated, filterMode, filterRequest]);
 
   const visibleStops = useMemo(() => {
     const base = filterAndSortGanttStops(allStops, sortMode, filterMode, jumpQuery);
@@ -275,10 +283,10 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
         <div className="flex items-center gap-1" role="group" aria-label="Filter Gantt stops">
           {(
             [
-              { id: "all", label: "All", count: counts.total },
-              { id: "waiting", label: `${terms.waiting} > 0`, count: counts.waiting },
-              { id: "tight", label: "Tight", count: counts.tight },
-              { id: "violated", label: "Violated", count: counts.violated },
+              { id: "all", label: getUiLabel(language, "all"), count: counts.total },
+              { id: "waiting", label: `${getUiLabel(language, "waiting")} > 0`, count: counts.waiting },
+              { id: "tight", label: getUiLabel(language, "tight"), count: counts.tight },
+              { id: "violated", label: getUiLabel(language, "violated"), count: counts.violated },
             ] as const
           ).map((pill) => {
             const active = filterMode === pill.id && !tightOrWaitingOnly;
@@ -616,8 +624,20 @@ export function TimeWindowGantt({ filterRequest }: TimeWindowGanttProps = {}) {
       {/* Virtualized Gantt Rows */}
       <div ref={scrollParentRef} className="relative flex-1 overflow-y-auto overflow-x-hidden pb-12">
         {visibleStops.length === 0 ? (
-          <div className="flex h-full items-center justify-center px-4 text-xs text-[var(--text-muted)]">
-            No stops match the active filter.
+          <div className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center text-xs text-[var(--text-muted)]">
+            <span>{getUiLabel(language, "noStopsMatch")}</span>
+            <button
+              type="button"
+              data-testid="gantt-reset-filter-btn"
+              onClick={() => {
+                setFilterMode("all");
+                setTightOrWaitingOnly(false);
+                setJumpQuery("");
+              }}
+              className="inline-flex h-8 cursor-pointer items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
+            >
+              {getUiLabel(language, "showAllStops")}
+            </button>
           </div>
         ) : (
           <div

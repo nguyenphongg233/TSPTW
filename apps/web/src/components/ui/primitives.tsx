@@ -252,7 +252,7 @@ const BUTTON_VARIANT_CLASSES: Record<ButtonVariant, string> = {
   secondary:
     "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]",
   tertiary:
-    "border border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06]",
+    "border border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
   "danger-outline":
     "border border-[var(--border-accent)] bg-[var(--bg-surface)] text-[var(--accent-soft-text)] hover:bg-[var(--accent-soft-bg)]",
 };

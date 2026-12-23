@@ -470,6 +470,28 @@ select:focus-visible {
   }
 }
 
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+[data-density="compact"] {
+  --shell-inset: 6px;
+}
+
+[data-density="compact"] header {
+  height: 48px;
+}
+
+[data-density="compact"] [data-stop-row="true"] {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
 .report-preview-stage .report-page {
   box-shadow: 0 4px 20px rgba(27, 23, 23, 0.08);
   margin-bottom: 16px;

@@ -485,6 +485,14 @@ export function AppShell({
           setCommandPaletteOpen(false);
           return;
         }
+        if (generatorOpen) {
+          setGeneratorOpen(false);
+          return;
+        }
+        if (printSheetOpen) {
+          setPrintSheetOpen(false);
+          return;
+        }
         if (tourOpen) {
           setTourOpen(false);
           return;
@@ -548,6 +556,8 @@ export function AppShell({
     exportOpen,
     shortcutsOpen,
     commandPaletteOpen,
+    generatorOpen,
+    printSheetOpen,
     tourOpen,
     csvImportOpen,
     undoInstance,

@@ -32,6 +32,7 @@ import {
 } from "../../lib/route-export";
 import { buildConfigApiPayload } from "../../lib/solver-params";
 import { useAuthStore } from "../../store/auth-store";
+import { getUiLabel, usePreferencesStore } from "../../store/preferences-store";
 import { selectActiveSnapshot, useWorkbenchStore } from "../../store/workbench-store";
 import { ExportReportModal } from "./ExportReportModal";
 
@@ -83,6 +84,7 @@ export function ExportDrawer({
   const plan = useAuthStore((s) => s.plan);
   const authenticated = useAuthStore((s) => s.authenticated);
   const openAuthModal = useAuthStore((s) => s.openAuthModal);
+  const language = usePreferencesStore((s) => s.prefs.language);
 
   const [confirmInfeasibleOut, setConfirmInfeasibleOut] = useState(false);
   const [pngNotice, setPngNotice] = useState<string | null>(null);
@@ -361,7 +363,7 @@ export function ExportDrawer({
             </div>
             <div>
               <h2 className="text-sm font-semibold tracking-tight text-[var(--text-primary)]">
-                Export Solution
+                {getUiLabel(language, "exportSolution")}
               </h2>
               <p className="text-xs text-[var(--text-secondary)]">
                 Download schedules, route files, or map snapshots

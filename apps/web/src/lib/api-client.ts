@@ -748,12 +748,13 @@ export async function searchGeoPlaces(
 
 export async function createBillingCheckout(
   planId: CreateCheckoutRequest["planId"],
+  billingCycle: CreateCheckoutRequest["billingCycle"] = "monthly",
 ): Promise<CreateCheckoutResponse> {
   return requestJson(
     "/api/v1/subscriptions/checkout",
     {
       method: "POST",
-      body: JSON.stringify({ planId }),
+      body: JSON.stringify({ planId, billingCycle }),
     },
     (d) => CreateCheckoutResponseSchema.parse(d),
   );

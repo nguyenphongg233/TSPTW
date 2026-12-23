@@ -93,6 +93,7 @@ export function registerSubscriptionsRoutes(
       const created = deps.authService.createCheckoutOrder(
         req.auth.user!,
         req.body.planId,
+        req.body.billingCycle,
         req.ip || null,
       );
       return reply.code(201).send(created);

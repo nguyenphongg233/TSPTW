@@ -371,6 +371,38 @@ describe("Production P4: Geo Search, Mailer, Billing & Per-Plan Rate Limiting", 
         });
         expect(freeDowngrade.statusCode).toBe(200);
         expect(freeDowngrade.json().plan.id).toBe("free");
+
+        const annualCheckoutRes = await server.app.inject({
+          method: "POST",
+          url: "/api/v1/subscriptions/checkout",
+          headers: { cookie: `tsptw_sid=${encodeURIComponent(sid)}` },
+          payload: { planId: "pro", billingCycle: "annual" },
+        });
+        expect(annualCheckoutRes.statusCode).toBe(201);
+        const annualOrder = annualCheckoutRes.json().order;
+        expect(annualOrder.billingCycle).toBe("annual");
+        expect(annualOrder.amountVnd).toBe(1_908_000);
+
+        const confirmAnnual = await server.app.inject({
+          method: "POST",
+          url: "/api/v1/subscriptions/webhook",
+          headers: { "x-billing-webhook-secret": "whsec_test_12345" },
+          payload: { paymentCode: annualOrder.paymentCode, providerRef: "FT2026ANNUAL" },
+        });
+        expect(confirmAnnual.statusCode).toBe(200);
+        expect(confirmAnnual.json().order.status).toBe("paid");
+
+        const annualMeRes = await server.app.inject({
+          method: "GET",
+          url: "/api/v1/subscriptions/me",
+          headers: { cookie: `tsptw_sid=${encodeURIComponent(sid)}` },
+        });
+        expect(annualMeRes.statusCode).toBe(200);
+        expect(annualMeRes.json().plan.id).toBe("pro");
+        const expiresMs = new Date(annualMeRes.json().subscription.currentPeriodEnd).getTime();
+        const daysRemaining = (expiresMs - Date.now()) / (24 * 60 * 60 * 1000);
+        expect(daysRemaining).toBeGreaterThan(360);
+        expect(daysRemaining).toBeLessThan(366);
       } finally {
         await server.app.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });

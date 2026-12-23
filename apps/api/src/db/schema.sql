@@ -182,6 +182,7 @@ CREATE TABLE IF NOT EXISTS billing_orders (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   plan_id TEXT NOT NULL REFERENCES plans(id),
+  billing_cycle TEXT NOT NULL DEFAULT 'monthly',
   amount_vnd INTEGER NOT NULL,
   currency TEXT NOT NULL DEFAULT 'VND',
   provider TEXT NOT NULL,

@@ -52,6 +52,13 @@ export function openSqliteDatabase(sqlitePath: string): DatabaseSync {
     db.exec("ALTER TABLE guest_usage_daily ADD COLUMN geo_routes_count INTEGER NOT NULL DEFAULT 0;");
   }
 
+  const billingOrderColumns = db
+    .prepare("PRAGMA table_info(billing_orders)")
+    .all() as Array<{ name?: unknown }>;
+  if (!billingOrderColumns.some((col) => col.name === "billing_cycle")) {
+    db.exec("ALTER TABLE billing_orders ADD COLUMN billing_cycle TEXT NOT NULL DEFAULT 'monthly';");
+  }
+
   return db;
 }
 

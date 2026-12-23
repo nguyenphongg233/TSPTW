@@ -9,6 +9,7 @@ import {
   type ApiKeyItem,
   type AuthMeResponse,
   type AuthUser,
+  type BillingCycle,
   type BillingOrderItem,
   type BillingWebhookPayload,
   type ChangePasswordRequest,
@@ -1556,16 +1557,27 @@ export class AuthService {
   createCheckoutOrder(
     user: AuthUser,
     planId: "starter" | "pro" | "enterprise",
-    ip: string | null,
+    billingCycleOrIp: BillingCycle | string | null = "monthly",
+    maybeIp?: string | null,
   ): CreateCheckoutResponse {
+    const billingCycle: BillingCycle = billingCycleOrIp === "annual" ? "annual" : "monthly";
+    const ip =
+      billingCycleOrIp === "annual" || billingCycleOrIp === "monthly"
+        ? (maybeIp ?? null)
+        : billingCycleOrIp;
     const plan = this.authRepo.getPlanById(planId);
+    const discountedMonthly = Math.round((plan.priceVndMonth * 0.8) / 1000) * 1000;
+    const amountVnd =
+      billingCycle === "annual" && plan.priceVndMonth > 0
+        ? discountedMonthly * 12
+        : plan.priceVndMonth;
     const paymentCode = `TSPTW${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
     const hasVietQr = Boolean(
-      this.config.vietqrBankId && this.config.vietqrAccountNo && plan.priceVndMonth > 0,
+      this.config.vietqrBankId && this.config.vietqrAccountNo && amountVnd > 0,
     );
     const provider = hasVietQr ? "vietqr" : "sandbox";
     const qrUrl = hasVietQr
-      ? `https://img.vietqr.io/image/${encodeURIComponent(this.config.vietqrBankId!)}-${encodeURIComponent(this.config.vietqrAccountNo!)}-compact2.png?amount=${plan.priceVndMonth}&addInfo=${encodeURIComponent(paymentCode)}${
+      ? `https://img.vietqr.io/image/${encodeURIComponent(this.config.vietqrBankId!)}-${encodeURIComponent(this.config.vietqrAccountNo!)}-compact2.png?amount=${amountVnd}&addInfo=${encodeURIComponent(paymentCode)}${
           this.config.vietqrAccountName
             ? `&accountName=${encodeURIComponent(this.config.vietqrAccountName)}`
             : ""
@@ -1576,7 +1588,8 @@ export class AuthService {
       id: crypto.randomUUID(),
       userId: user.id,
       planId,
-      amountVnd: plan.priceVndMonth,
+      billingCycle,
+      amountVnd,
       currency: "VND",
       provider,
       paymentCode,
@@ -1588,7 +1601,7 @@ export class AuthService {
       action: "billing.checkout_created",
       targetType: "billing_order",
       targetId: order.id,
-      meta: { planId, amountVnd: plan.priceVndMonth, provider, paymentCode },
+      meta: { planId, billingCycle, amountVnd, provider, paymentCode },
       ip,
     });
 

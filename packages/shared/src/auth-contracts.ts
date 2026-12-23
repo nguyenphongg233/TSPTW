@@ -205,11 +205,13 @@ export const OkMessageResponseSchema = z.object({
 });
 
 export const BillingOrderStatusSchema = z.enum(["pending", "paid", "failed", "expired"]);
+export const BillingCycleSchema = z.enum(["monthly", "annual"]);
 
 export const BillingOrderItemSchema = z.object({
   id: z.string(),
   userId: z.string(),
   planId: PlanIdSchema,
+  billingCycle: BillingCycleSchema.default("monthly"),
   amountVnd: z.number().int().nonnegative(),
   currency: z.string(),
   provider: z.string(),
@@ -222,6 +224,7 @@ export const BillingOrderItemSchema = z.object({
 
 export const CreateCheckoutRequestSchema = z.object({
   planId: z.enum(["starter", "pro", "enterprise"]),
+  billingCycle: BillingCycleSchema.default("monthly"),
 });
 
 export const CreateCheckoutResponseSchema = z.object({
@@ -432,6 +435,7 @@ export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequestSchema>;
 export type VerifyEmailConfirmRequest = z.infer<typeof VerifyEmailConfirmRequestSchema>;
 export type OkMessageResponse = z.infer<typeof OkMessageResponseSchema>;
 export type BillingOrderStatus = z.infer<typeof BillingOrderStatusSchema>;
+export type BillingCycle = z.infer<typeof BillingCycleSchema>;
 export type BillingOrderItem = z.infer<typeof BillingOrderItemSchema>;
 export type CreateCheckoutRequest = z.infer<typeof CreateCheckoutRequestSchema>;
 export type CreateCheckoutResponse = z.infer<typeof CreateCheckoutResponseSchema>;

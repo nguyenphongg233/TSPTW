@@ -7,6 +7,7 @@ import {
   type AdminStatsResponse,
   type AdminUserItem,
   type AuthUser,
+  type BillingCycle,
   type BillingOrderItem,
   type BillingOrderStatus,
   type PlanId,
@@ -966,6 +967,7 @@ export class AuthRepository {
       id: String(row.id),
       userId: String(row.user_id),
       planId: parsedPlan.success ? parsedPlan.data : "starter",
+      billingCycle: row.billing_cycle === "annual" ? "annual" : "monthly",
       amountVnd: Number(row.amount_vnd ?? 0),
       currency: String(row.currency ?? "VND"),
       provider: String(row.provider),
@@ -981,6 +983,7 @@ export class AuthRepository {
     id: string;
     userId: string;
     planId: PlanId;
+    billingCycle?: BillingCycle;
     amountVnd: number;
     currency?: string;
     provider: string;
@@ -989,16 +992,18 @@ export class AuthRepository {
   }): BillingOrderItem {
     const now = new Date().toISOString();
     const currency = input.currency ?? "VND";
+    const billingCycle: BillingCycle = input.billingCycle === "annual" ? "annual" : "monthly";
     this.db
       .prepare(
         `INSERT INTO billing_orders (
-           id, user_id, plan_id, amount_vnd, currency, provider, status, payment_code, qr_url, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+           id, user_id, plan_id, billing_cycle, amount_vnd, currency, provider, status, payment_code, qr_url, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
       )
       .run(
         input.id,
         input.userId,
         input.planId,
+        billingCycle,
         input.amountVnd,
         currency,
         input.provider,
@@ -1046,7 +1051,8 @@ export class AuthRepository {
         )
         .run(now, providerRef ?? null, paymentCode);
 
-      const expiresIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+      const durationDays = existing.billingCycle === "annual" ? 365 : 30;
+      const expiresIso = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
       this.db
         .prepare("UPDATE users SET plan_id = ?, updated_at = ? WHERE id = ?")
         .run(existing.planId, now, existing.userId);

@@ -216,7 +216,7 @@ export function PaymentReceiptDocument({
   return (
     <article className="tsptw-receipt-sheet flex flex-col bg-white p-7 text-[#20242C]">
       <div>
-        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E7EB] pb-5">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E7EB] pb-5">
           <div className="flex items-start gap-3">
             <BrandLogo variant="mark" size="md" />
             <div>
@@ -255,7 +255,7 @@ export function PaymentReceiptDocument({
               </div>
             </dl>
           </div>
-        </header>
+        </div>
 
         <section className="grid grid-cols-1 gap-6 border-b border-[#E5E7EB] py-5 sm:grid-cols-2">
           <div>
@@ -266,12 +266,14 @@ export function PaymentReceiptDocument({
               <p className="text-[13px] font-semibold text-[#20242C]">{customer.name}</p>
               {customer.email && <p className="text-[#5A626E]">{customer.email}</p>}
               {resolvedCustomerId && (
-                <p className="pt-0.5 text-[#5A626E]">
-                  <span>{copy.customerId}: </span>
-                  <span className="font-mono-tabular text-[10px] text-[#20242C]">
+                <div className="pt-1">
+                  <div className="text-[10px] uppercase tracking-wide text-[#5A626E]">
+                    {copy.customerId}
+                  </div>
+                  <div className="font-mono-tabular break-all text-[10px] text-[#20242C]">
                     {resolvedCustomerId}
-                  </span>
-                </p>
+                  </div>
+                </div>
               )}
             </div>
           </div>

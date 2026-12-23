@@ -114,7 +114,7 @@ export function TopBar({
   }, [newMenuOpen]);
 
   return (
-    <header className="relative z-30 flex h-[56px] shrink-0 items-center border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+    <header data-app-topbar="true" className="relative z-30 flex h-[56px] shrink-0 items-center border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
       <PageContainer className="flex items-center justify-between gap-3">
         {/* LEFT: Workspace Context */}
         <div className="flex min-w-0 flex-1 items-center gap-2">

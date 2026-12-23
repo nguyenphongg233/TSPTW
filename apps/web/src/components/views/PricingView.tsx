@@ -344,8 +344,7 @@ export function PricingView() {
   };
 
   return (
-    <div className="pricing-surface min-h-full bg-[var(--pricing-bg)]">
-    <PageShell>
+    <PageShell className="pricing-surface !bg-[var(--pricing-bg)]">
       <PageHeader
         title="Plans & Pricing"
         description="Compare quotas, solver engines, API access, and export capabilities."
@@ -836,6 +835,5 @@ export function PricingView() {
         </div>
       )}
     </PageShell>
-    </div>
   );
 }

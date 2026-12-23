@@ -40,17 +40,17 @@ function VerifyEmailContent() {
 
   return (
     <div className="w-full space-y-5">
-      <div className="space-y-1.5">
-        <h1 className="text-[32px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--text-primary)]">
-          Email verification
+      <div className="space-y-2 text-center">
+        <h1 className="text-[28px] font-bold leading-[1.2] tracking-[-0.02em] text-[var(--text-primary)]">
+          Email Verification
         </h1>
-        <p className="text-[14px] font-medium text-[var(--text-primary)]">
-          Confirming your account email address
+        <p className="text-[14px] leading-[1.55] text-[var(--text-secondary)]">
+          Confirming your account email address.
         </p>
       </div>
 
       {state === "loading" && (
-        <div className="flex items-center gap-2 rounded-lg bg-[var(--info-soft-bg)] px-3 py-3 text-xs text-[var(--info-soft-text)]">
+        <div className="flex items-center justify-center gap-2 rounded-[10px] bg-[var(--info-soft-bg)] px-3.5 py-3 text-xs text-[var(--info-soft-text)]">
           <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
           <span>Verifying your email address...</span>
         </div>
@@ -59,7 +59,7 @@ function VerifyEmailContent() {
       {state === "verified" && (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-lg bg-[var(--success-soft-bg)] px-3 py-3 text-xs text-[var(--success-soft-text)]"
+          className="flex items-start gap-2 rounded-[10px] bg-[var(--success-soft-bg)] px-3.5 py-3 text-xs text-[var(--success-soft-text)]"
         >
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{message || "Your email address has been verified."}</span>
@@ -69,7 +69,7 @@ function VerifyEmailContent() {
       {state === "error" && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg bg-[var(--danger-soft-bg)] px-3 py-3 text-xs text-[var(--danger-soft-text)]"
+          className="flex items-start gap-2 rounded-[10px] bg-[var(--danger-soft-bg)] px-3.5 py-3 text-xs text-[var(--danger-soft-text)]"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{message || "Verification link is invalid or expired."}</span>
@@ -78,7 +78,7 @@ function VerifyEmailContent() {
 
       <Link
         href="/"
-        className="inline-flex h-[44px] w-full items-center justify-center rounded-full bg-[#C8102E] px-4 text-[14px] font-semibold text-white transition-all hover:bg-[#A20D25]"
+        className="inline-flex h-[46px] w-full items-center justify-center rounded-[10px] bg-[#C8102E] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#A20D25]"
       >
         Back to Studio
       </Link>
@@ -88,10 +88,10 @@ function VerifyEmailContent() {
 
 export default function VerifyEmailPage() {
   return (
-    <AuthPageShell backHref="/" backLabel="Back to TSPTW Studio">
+    <AuthPageShell backHref="/" backLabel="Back to Studio">
       <Suspense
         fallback={
-          <div className="flex w-full max-w-[420px] items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-xs text-[var(--text-secondary)]">
+          <div className="flex w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-xs text-[var(--text-secondary)]">
             Loading verification...
           </div>
         }

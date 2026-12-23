@@ -48,19 +48,19 @@ function ResetPasswordContent() {
 
   return (
     <div className="w-full">
-      <div className="space-y-1.5">
-        <h1 className="text-[32px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--text-primary)]">
-          Reset password
+      <div className="space-y-2 text-center">
+        <h1 className="text-[28px] font-bold leading-[1.2] tracking-[-0.02em] text-[var(--text-primary)]">
+          Reset Password
         </h1>
-        <p className="text-[14px] font-medium text-[var(--text-primary)]">
-          Choose a new password for your account
+        <p className="text-[14px] leading-[1.55] text-[var(--text-secondary)]">
+          Choose a new password for your account.
         </p>
       </div>
 
       {!token && !successMessage && (
         <div
           role="alert"
-          className="mt-5 flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs text-[var(--danger-soft-text)]"
+          className="mt-5 flex items-start gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3.5 py-2.5 text-xs text-[var(--danger-soft-text)]"
         >
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>Invalid or missing password reset token. Please request a new link.</span>
@@ -70,7 +70,7 @@ function ResetPasswordContent() {
       {error && (
         <div
           role="alert"
-          className="mt-5 flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs text-[var(--danger-soft-text)]"
+          className="mt-5 flex items-start gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3.5 py-2.5 text-xs text-[var(--danger-soft-text)]"
         >
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{error}</span>
@@ -81,14 +81,14 @@ function ResetPasswordContent() {
         <div className="mt-6 space-y-3">
           <div
             role="status"
-            className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--success-soft-bg)] px-3 py-2.5 text-xs text-[var(--success-soft-text)]"
+            className="flex items-start gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--success-soft-bg)] px-3.5 py-2.5 text-xs text-[var(--success-soft-text)]"
           >
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>{successMessage}</span>
           </div>
           <Link
             href="/login"
-            className="inline-flex h-[44px] w-full items-center justify-center rounded-full bg-[#C8102E] px-4 text-[14px] font-semibold text-white transition-all hover:bg-[#A20D25]"
+            className="inline-flex h-[46px] w-full items-center justify-center rounded-[10px] bg-[#C8102E] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#A20D25]"
           >
             Sign in with new password
           </Link>
@@ -109,8 +109,8 @@ function ResetPasswordContent() {
               maxLength={128}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
-              className="h-[44px] w-full rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-shadow focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15"
+              placeholder="At least 8 characters"
+              className="h-[46px] w-full rounded-[10px] border border-[var(--border-strong)] bg-[#F7F9FC] px-3.5 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-colors focus:border-[#C8102E] focus:bg-[var(--bg-surface)] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15 dark:bg-[var(--bg-app)]"
             />
           </div>
 
@@ -129,14 +129,14 @@ function ResetPasswordContent() {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Re-enter password"
-              className="h-[44px] w-full rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-shadow focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15"
+              className="h-[46px] w-full rounded-[10px] border border-[var(--border-strong)] bg-[#F7F9FC] px-3.5 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-colors focus:border-[#C8102E] focus:bg-[var(--bg-surface)] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15 dark:bg-[var(--bg-app)]"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading || !token}
-            className="mt-2 inline-flex h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#C8102E] px-4 text-[14px] font-semibold text-white transition-all hover:bg-[#A20D25] active:scale-[0.995] disabled:opacity-60"
+            className="mt-2 inline-flex h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-[#C8102E] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#A20D25] disabled:opacity-60"
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             <span>Reset password</span>
@@ -152,7 +152,7 @@ export default function ResetPasswordPage() {
     <AuthPageShell backHref="/login" backLabel="Back to sign in">
       <Suspense
         fallback={
-          <div className="flex w-full max-w-[420px] items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-xs text-[var(--text-secondary)]">
+          <div className="flex w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-xs text-[var(--text-secondary)]">
             Loading password reset...
           </div>
         }

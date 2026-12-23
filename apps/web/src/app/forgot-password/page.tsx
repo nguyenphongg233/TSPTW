@@ -52,19 +52,19 @@ function ForgotPasswordContent() {
 
   return (
     <div className="w-full">
-      <div className="space-y-1.5">
-        <h1 className="text-[32px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--text-primary)]">
-          Forgot password
+      <div className="space-y-2 text-center">
+        <h1 className="text-[28px] font-bold leading-[1.2] tracking-[-0.02em] text-[var(--text-primary)]">
+          Forgot Password
         </h1>
-        <p className="text-[14px] font-medium text-[var(--text-primary)]">
-          Enter your email to receive a reset link
+        <p className="text-[14px] leading-[1.55] text-[var(--text-secondary)]">
+          Enter your email to receive a password reset link.
         </p>
       </div>
 
       {error && (
         <div
           role="alert"
-          className="mt-5 flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs text-[var(--danger-soft-text)]"
+          className="mt-5 flex items-start gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--danger-soft-bg)] px-3.5 py-2.5 text-xs text-[var(--danger-soft-text)]"
         >
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{error}</span>
@@ -75,14 +75,14 @@ function ForgotPasswordContent() {
         <div className="mt-6 space-y-3">
           <div
             role="status"
-            className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--success-soft-bg)] px-3 py-2.5 text-xs text-[var(--success-soft-text)]"
+            className="flex items-start gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--success-soft-bg)] px-3.5 py-2.5 text-xs text-[var(--success-soft-text)]"
           >
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>{message}</span>
           </div>
 
           {devToken && (
-            <div className="rounded-lg bg-[var(--info-soft-bg)] px-3 py-2.5 text-xs text-[var(--info-soft-text)]">
+            <div className="rounded-[10px] bg-[var(--info-soft-bg)] px-3.5 py-2.5 text-xs text-[var(--info-soft-text)]">
               Dev reset link:{" "}
               <Link
                 href={`/reset-password?token=${encodeURIComponent(devToken)}`}
@@ -95,7 +95,7 @@ function ForgotPasswordContent() {
 
           <Link
             href="/login"
-            className="inline-flex h-[44px] w-full items-center justify-center rounded-full border border-[var(--text-primary)] bg-[var(--bg-surface)] px-4 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+            className="inline-flex h-[46px] w-full items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[#F7F9FC] px-4 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[#EEF2F6] dark:bg-[var(--bg-subtle)] dark:hover:bg-[var(--bg-hover)]"
           >
             Return to sign in
           </Link>
@@ -116,15 +116,15 @@ function ForgotPasswordContent() {
               maxLength={160}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className="h-[44px] w-full rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-shadow focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15"
+              placeholder="name@email.com"
+              className="h-[46px] w-full rounded-[10px] border border-[var(--border-strong)] bg-[#F7F9FC] px-3.5 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] transition-colors focus:border-[#C8102E] focus:bg-[var(--bg-surface)] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/15 dark:bg-[var(--bg-app)]"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="mt-2 inline-flex h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#C8102E] px-4 text-[14px] font-semibold text-white transition-all hover:bg-[#A20D25] active:scale-[0.995] disabled:opacity-60"
+            className="mt-2 inline-flex h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-[#C8102E] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#A20D25] disabled:opacity-60"
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             <span>Send reset link</span>
@@ -140,7 +140,7 @@ export default function ForgotPasswordPage() {
     <AuthPageShell backHref="/login" backLabel="Back to sign in">
       <Suspense
         fallback={
-          <div className="flex w-full max-w-[420px] items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-xs text-[var(--text-secondary)]">
+          <div className="flex w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-xs text-[var(--text-secondary)]">
             Loading password reset...
           </div>
         }

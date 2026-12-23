@@ -3,12 +3,16 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
+  Building2,
   Check,
+  Compass,
   Copy,
   Loader2,
   QrCode,
+  Rocket,
   ShieldAlert,
   X,
+  Zap,
 } from "lucide-react";
 import type {
   BillingOrderItem,
@@ -29,6 +33,8 @@ import {
 import { useAuthStore } from "../../store/auth-store";
 import { useWorkbenchStore } from "../../store/workbench-store";
 
+type BillingCycle = "monthly" | "annual";
+
 const SELECTABLE_PLAN_IDS = new Set<ChangePlanRequest["planId"]>([
   "free",
   "starter",
@@ -41,24 +47,110 @@ const CHECKOUT_PLAN_IDS = new Set<CreateCheckoutRequest["planId"]>([
   "pro",
 ]);
 
+const PLAN_RANK: Record<string, number> = {
+  free: 0,
+  starter: 1,
+  pro: 2,
+  enterprise: 3,
+};
+
+interface TierMeta {
+  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  tagline: string;
+  topBarClass: string;
+  cardBorderClass: string;
+  headerClass: string;
+  iconBoxClass: string;
+  titleClass: string;
+  mutedClass: string;
+  priceClass: string;
+}
+
+const DEFAULT_TIER_META: TierMeta = {
+  Icon: Compass,
+  tagline: "For learning & quick routing tests",
+  topBarClass: "bg-[var(--border-strong)]",
+  cardBorderClass: "border-[var(--border-subtle)]",
+  headerClass: "bg-[var(--bg-surface)]",
+  iconBoxClass: "bg-[var(--bg-subtle)] text-[var(--text-secondary-on-subtle)]",
+  titleClass: "text-[var(--text-primary)]",
+  mutedClass: "text-[var(--text-secondary)]",
+  priceClass: "text-[var(--text-primary)]",
+};
+
+const TIER_META: Record<string, TierMeta> = {
+  free: DEFAULT_TIER_META,
+  starter: {
+    Icon: Zap,
+    tagline: "For solo dispatchers & small shops",
+    topBarClass: "bg-[#D97706]",
+    cardBorderClass: "border-[var(--border-subtle)]",
+    headerClass: "bg-[var(--bg-surface)]",
+    iconBoxClass: "bg-[var(--warning-soft-bg)] text-[var(--warning-soft-text)]",
+    titleClass: "text-[var(--text-primary)]",
+    mutedClass: "text-[var(--text-secondary)]",
+    priceClass: "text-[var(--text-primary)]",
+  },
+  pro: {
+    Icon: Rocket,
+    tagline: "For dispatch teams & API automation",
+    topBarClass: "bg-[var(--cta-primary)]",
+    cardBorderClass: "border-[var(--border-accent)]",
+    headerClass: "bg-[var(--accent-soft-bg)]",
+    iconBoxClass: "bg-[var(--cta-primary)] text-[var(--cta-primary-text)]",
+    titleClass: "text-[var(--text-primary)]",
+    mutedClass: "text-[var(--accent-soft-text)]",
+    priceClass: "text-[var(--text-primary)]",
+  },
+  enterprise: {
+    Icon: Building2,
+    tagline: "For high-volume logistics & custom SLAs",
+    topBarClass: "bg-[var(--cta-primary)]",
+    cardBorderClass: "border-[#27272A]",
+    headerClass: "bg-[#18181B]",
+    iconBoxClass: "bg-[#27272A] text-[#FAFAFA]",
+    titleClass: "text-[#FAFAFA]",
+    mutedClass: "text-[#D4D4D8]",
+    priceClass: "text-[#FAFAFA]",
+  },
+};
+
 function formatVnd(amountVnd: number): string {
   if (amountVnd <= 0) return "0 đ";
   return `${amountVnd.toLocaleString("en-US")} đ`;
 }
 
-function formatPriceVnd(plan: PlanInfo): string {
+function getAnnualMonthlyPrice(priceVndMonth: number): number {
+  return Math.round((priceVndMonth * 0.8) / 1000) * 1000;
+}
+
+function formatDisplayedPrice(plan: PlanInfo, billingCycle: BillingCycle): string {
   if (plan.id === "enterprise") return "Custom";
+  if (plan.priceVndMonth <= 0) return formatVnd(0);
+  if (billingCycle === "annual") {
+    return formatVnd(getAnnualMonthlyPrice(plan.priceVndMonth));
+  }
   return formatVnd(plan.priceVndMonth);
 }
 
-function formatSolveQuota(plan: PlanInfo): string {
+function formatBillingNote(plan: PlanInfo, billingCycle: BillingCycle): string {
+  if (plan.id === "enterprise") return "Tailored invoicing & SLA";
+  if (plan.priceVndMonth <= 0) return "Free forever";
+  if (billingCycle === "annual") {
+    const annualTotal = getAnnualMonthlyPrice(plan.priceVndMonth) * 12;
+    return `Billed ${formatVnd(annualTotal)} / year`;
+  }
+  return "Billed monthly";
+}
+
+function formatCompactSolves(plan: PlanInfo): string {
   if (plan.monthlySolveLimit !== null) {
-    return `${plan.monthlySolveLimit.toLocaleString()} solves / month`;
+    return `${plan.monthlySolveLimit.toLocaleString("en-US")}/mo`;
   }
   if (plan.dailySolveLimit !== null) {
-    return `${plan.dailySolveLimit.toLocaleString()} solves / day`;
+    return `${plan.dailySolveLimit.toLocaleString("en-US")}/day`;
   }
-  return "Unlimited solves";
+  return "∞";
 }
 
 function formatPlanLabel(planId: string): string {
@@ -68,13 +160,6 @@ function formatPlanLabel(planId: string): string {
   if (planId === "enterprise") return "Enterprise";
   return planId;
 }
-
-const PLAN_RANK: Record<string, number> = {
-  free: 0,
-  starter: 1,
-  pro: 2,
-  enterprise: 3,
-};
 
 function formatSolverDisplay(solverId: string): string {
   if (solverId === "alns") return "ALNS v2";
@@ -140,6 +225,7 @@ export function PricingView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [switchingPlanId, setSwitchingPlanId] = useState<string | null>(null);
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
 
   const [checkout, setCheckout] = useState<ActiveCheckout | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
@@ -280,22 +366,66 @@ export function PricingView() {
         </div>
       )}
 
-      {authenticated && subscription && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-4 py-2.5 text-xs text-[var(--text-secondary)]">
-          <span>
-            Active subscription:{" "}
-            <strong className="font-semibold text-[var(--text-primary)]">
-              {currentPlan.name}
-            </strong>{" "}
-            ({subscription.status})
-          </span>
-          {subscription.currentPeriodEnd && (
-            <span className="font-mono-tabular">
-              Renews {new Date(subscription.currentPeriodEnd).toLocaleDateString()}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="group"
+          aria-label="Billing cycle"
+          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1"
+        >
+          <button
+            type="button"
+            aria-pressed={billingCycle === "monthly"}
+            onClick={() => setBillingCycle("monthly")}
+            className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              billingCycle === "monthly"
+                ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            Monthly
+          </button>
+          <button
+            type="button"
+            aria-pressed={billingCycle === "annual"}
+            onClick={() => setBillingCycle("annual")}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              billingCycle === "annual"
+                ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                : "text-[var(--text-secondary-on-subtle)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <span>Annual</span>
+            <span className="rounded-full bg-[var(--accent-soft-bg)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-soft-text)]">
+              Save 20%
             </span>
-          )}
+          </button>
         </div>
-      )}
+
+        {authenticated && subscription && (
+          <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs text-[var(--text-secondary)] shadow-[var(--shadow-xs)]">
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 rounded-full bg-[var(--status-feasible)]"
+            />
+            <span>
+              Active:{" "}
+              <strong className="font-semibold text-[var(--text-primary)]">
+                {currentPlan.name}
+              </strong>
+            </span>
+            {subscription.currentPeriodEnd && (
+              <>
+                <span aria-hidden="true" className="text-[var(--border-strong)]">
+                  ·
+                </span>
+                <span className="font-mono-tabular">
+                  Renews {new Date(subscription.currentPeriodEnd).toLocaleDateString()}
+                </span>
+              </>
+            )}
+          </div>
+        )}
+      </div>
 
       {loading ? (
         <div className="flex items-center justify-center gap-2 py-12 text-xs text-[var(--text-secondary)]">
@@ -309,6 +439,7 @@ export function PricingView() {
               const isCurrent = authenticated && currentPlan.id === plan.id;
               const isSwitching = switchingPlanId === plan.id;
               const isRecommended = plan.id === "pro";
+              const isEnterprise = plan.id === "enterprise";
               const isPaidCheckout = CHECKOUT_PLAN_IDS.has(
                 plan.id as CreateCheckoutRequest["planId"],
               );
@@ -316,125 +447,175 @@ export function PricingView() {
               const targetRank = PLAN_RANK[plan.id] ?? 0;
               const isUpgrade = targetRank > currentRank;
               const isPrimaryCta = isRecommended && (!authenticated || isUpgrade);
+              const meta = TIER_META[plan.id] ?? DEFAULT_TIER_META;
+              const TierIcon = meta.Icon;
+
+              const currentBadgeClass = isEnterprise
+                ? "bg-[#FCE8EC] text-[#9F1239]"
+                : isRecommended
+                  ? "border border-[var(--border-accent)] bg-[var(--bg-surface)] text-[var(--accent-soft-text)]"
+                  : "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]";
 
               return (
                 <section
                   key={plan.id}
-                  className={`flex flex-col rounded-xl border bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-xs)] ${
-                    isCurrent
+                  className={`flex flex-col overflow-hidden rounded-xl border bg-[var(--bg-surface)] shadow-[var(--shadow-xs)] transition-colors ${
+                    isCurrent && !isEnterprise
                       ? "border-[var(--border-accent)]"
-                      : isRecommended
-                        ? "border-[var(--border-strong)]"
-                        : "border-[var(--border-subtle)]"
+                      : meta.cardBorderClass
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-base font-semibold text-[var(--text-primary)]">
-                      {plan.name}
-                    </h2>
-                    {isCurrent && (
-                      <span className="rounded-full bg-[var(--accent-soft-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]">
-                        Current Plan
+                  <div className={`h-1 w-full ${meta.topBarClass}`} aria-hidden="true" />
+
+                  <div className={`p-5 pb-4 ${meta.headerClass}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${meta.iconBoxClass}`}
+                        >
+                          <TierIcon strokeWidth={1.75} className="h-4 w-4" />
+                        </span>
+                        <h2 className={`truncate text-base font-semibold ${meta.titleClass}`}>
+                          {plan.name}
+                        </h2>
+                      </div>
+
+                      {isCurrent ? (
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${currentBadgeClass}`}
+                        >
+                          Current Plan
+                        </span>
+                      ) : isRecommended ? (
+                        <span className="shrink-0 rounded-full bg-[var(--cta-primary)] px-2.5 py-0.5 text-xs font-medium text-[var(--cta-primary-text)]">
+                          Popular
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <p className={`mt-2 min-h-[34px] text-xs leading-[1.45] ${meta.mutedClass}`}>
+                      {meta.tagline}
+                    </p>
+
+                    <div className="mt-3 flex items-baseline gap-1.5">
+                      <span
+                        className={`font-mono-tabular text-2xl font-bold tracking-tight ${meta.priceClass}`}
+                      >
+                        {formatDisplayedPrice(plan, billingCycle)}
                       </span>
-                    )}
-                    {!isCurrent && isRecommended && (
-                      <span className="rounded-full bg-[var(--info-soft-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--info-soft-text)]">
-                        Popular
-                      </span>
-                    )}
+                      {!isEnterprise && (
+                        <span className={`text-xs ${meta.mutedClass}`}>/ month</span>
+                      )}
+                    </div>
+
+                    <p className={`mt-1 min-h-[18px] text-xs ${meta.mutedClass}`}>
+                      {formatBillingNote(plan, billingCycle)}
+                    </p>
                   </div>
 
-                  <div className="mt-3 flex items-baseline gap-1">
-                    <span className="font-mono-tabular text-2xl font-semibold text-[var(--text-primary)]">
-                      {formatPriceVnd(plan)}
-                    </span>
-                    {plan.id !== "enterprise" && (
-                      <span className="text-xs text-[var(--text-secondary)]">
-                        / month
-                      </span>
-                    )}
-                  </div>
-
-                  <ul className="mt-4 flex-1 space-y-2.5 border-t border-[var(--border-subtle)] pt-4 text-xs text-[var(--text-secondary)]">
-                    <li className="flex items-center gap-2">
-                      <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
-                      <span className="text-[var(--text-primary)]">
-                        {formatSolveQuota(plan)}
-                      </span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
-                      <span>
-                        Max stops:{" "}
-                        <strong className="font-mono-tabular text-[var(--text-primary)]">
-                          N={plan.maxN}
-                        </strong>
-                      </span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
-                      <span>
-                        Time limit:{" "}
-                        <strong className="font-mono-tabular text-[var(--text-primary)]">
+                  <div className="flex flex-1 flex-col border-t border-[var(--border-subtle)] p-5 pt-4">
+                    <div className="grid grid-cols-3 gap-1.5 rounded-lg bg-[var(--bg-subtle)] p-2.5 text-center">
+                      <div>
+                        <div className="text-xs text-[var(--text-secondary-on-subtle)]">
+                          Solves
+                        </div>
+                        <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--text-primary)]">
+                          {formatCompactSolves(plan)}
+                        </div>
+                      </div>
+                      <div className="border-x border-[var(--border-subtle)] px-1">
+                        <div className="text-xs text-[var(--text-secondary-on-subtle)]">
+                          Max N
+                        </div>
+                        <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--text-primary)]">
+                          {plan.maxN.toLocaleString("en-US")}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-xs text-[var(--text-secondary-on-subtle)]">
+                          Limit
+                        </div>
+                        <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--text-primary)]">
                           {plan.maxTimeLimitSec}s
-                        </strong>
-                      </span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
-                      <span>
-                        Solvers: {plan.allowedSolvers.map(formatSolverDisplay).join(", ")}
-                      </span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      {plan.maxApiKeys > 0 ? (
-                        <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
-                      ) : (
-                        <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
-                      )}
-                      <span>
-                        {plan.maxApiKeys > 0
-                          ? `${plan.maxApiKeys} API ${plan.maxApiKeys === 1 ? "key" : "keys"}`
-                          : "No API keys"}
-                      </span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
-                      <span>{formatRetentionLabel(plan.historyRetentionDays)}</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      {plan.allowPdfExport ? (
-                        <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
-                      ) : (
-                        <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
-                      )}
-                      <span>PDF solution report export</span>
-                    </li>
-                  </ul>
+                        </div>
+                      </div>
+                    </div>
 
-                  <button
-                    type="button"
-                    disabled={isCurrent || isSwitching}
-                    onClick={() => void handleSelectPlan(plan)}
-                    className={`mt-5 inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                      isCurrent
-                        ? "border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
-                        : isPrimaryCta
-                          ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)] hover:bg-[var(--cta-primary-hover)]"
-                          : "border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                    }`}
-                  >
-                    {isSwitching && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    <span>
-                      {!authenticated
-                        ? "Get Started"
-                        : isCurrent
-                          ? "Current Plan"
-                          : isPaidCheckout && isUpgrade
-                            ? `Upgrade to ${plan.name}`
-                            : `Switch to ${plan.name}`}
-                    </span>
-                  </button>
+                    <div className="mt-4">
+                      <div className="text-xs font-medium text-[var(--text-secondary)]">
+                        Solver engines
+                      </div>
+                      <div className="mt-1.5 flex min-h-[56px] flex-wrap content-start gap-1.5">
+                        {plan.allowedSolvers.map((solverId) => (
+                          <span
+                            key={solverId}
+                            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2 py-0.5 text-xs font-medium text-[var(--text-primary)]"
+                          >
+                            {formatSolverDisplay(solverId)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <ul className="mt-4 flex-1 space-y-2 border-t border-[var(--border-subtle)] pt-3.5 text-xs text-[var(--text-secondary)]">
+                      <li className="flex items-center gap-2">
+                        {plan.maxApiKeys > 0 ? (
+                          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
+                        ) : (
+                          <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+                        )}
+                        <span className={plan.maxApiKeys > 0 ? "text-[var(--text-primary)]" : ""}>
+                          {plan.maxApiKeys > 0
+                            ? `${plan.maxApiKeys} API ${plan.maxApiKeys === 1 ? "key" : "keys"}`
+                            : "No API keys"}
+                        </span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
+                        <span className="text-[var(--text-primary)]">
+                          {formatRetentionLabel(plan.historyRetentionDays)}
+                        </span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        {plan.allowPdfExport ? (
+                          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
+                        ) : (
+                          <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+                        )}
+                        <span className={plan.allowPdfExport ? "text-[var(--text-primary)]" : ""}>
+                          PDF solution report export
+                        </span>
+                      </li>
+                    </ul>
+
+                    <button
+                      type="button"
+                      disabled={isCurrent || isSwitching}
+                      onClick={() => void handleSelectPlan(plan)}
+                      className={`mt-5 inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                        isCurrent
+                          ? "border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                          : isPrimaryCta
+                            ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)] hover:bg-[var(--cta-primary-hover)]"
+                            : "border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                      }`}
+                    >
+                      {isSwitching ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : isCurrent ? (
+                        <Check className="h-3.5 w-3.5" />
+                      ) : null}
+                      <span>
+                        {!authenticated
+                          ? "Get Started"
+                          : isCurrent
+                            ? "Current Plan"
+                            : isPaidCheckout && isUpgrade
+                              ? `Upgrade to ${plan.name}`
+                              : `Switch to ${plan.name}`}
+                      </span>
+                    </button>
+                  </div>
                 </section>
               );
             })}
@@ -473,7 +654,7 @@ export function PricingView() {
                       <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
                         <th className="px-5 py-2.5 font-medium">Date</th>
                         <th className="px-4 py-2.5 font-medium">Plan</th>
-                        <th className="px-4 py-2.5 font-medium">Amount</th>
+                        <th className="px-4 py-2.5 text-right font-medium">Amount</th>
                         <th className="px-4 py-2.5 font-medium">Payment Code</th>
                         <th className="px-4 py-2.5 font-medium">Provider</th>
                         <th className="px-5 py-2.5 text-right font-medium">Status</th>
@@ -493,7 +674,7 @@ export function PricingView() {
                             <td className="whitespace-nowrap px-4 py-3 font-medium">
                               {formatPlanLabel(order.planId)}
                             </td>
-                            <td className="font-mono-tabular whitespace-nowrap px-4 py-3">
+                            <td className="font-mono-tabular whitespace-nowrap px-4 py-3 text-right">
                               {formatVnd(order.amountVnd)}
                             </td>
                             <td className="font-mono-tabular whitespace-nowrap px-4 py-3 text-[var(--text-secondary)]">
@@ -574,6 +755,12 @@ export function PricingView() {
                 >
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>{checkoutError}</span>
+                </div>
+              )}
+
+              {billingCycle === "annual" && (
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--accent-soft-bg)] px-3 py-2 text-xs text-[var(--accent-soft-text)]">
+                  Annual toggle is for pricing preview; checkout currently creates a 1-month order.
                 </div>
               )}
 

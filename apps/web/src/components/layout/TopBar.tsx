@@ -64,7 +64,7 @@ export function TopBar({
   pageTitle,
   isSolving,
   canSolve,
-  hasActiveSnapshot,
+  hasActiveSnapshot: _hasActiveSnapshot,
   connectionState,
   solver,
   onSolverChange,
@@ -298,7 +298,7 @@ export function TopBar({
             </Tooltip>
           )}
 
-          {(activeNav === "studio" || hasActiveSnapshot) && (
+          {activeNav === "studio" && (
             <Tooltip content="Export solution & report (E)" placement="bottom">
               <Button variant="secondary" size="md" onClick={onOpenExport} aria-label="Export">
                 <Download strokeWidth={1.5} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />

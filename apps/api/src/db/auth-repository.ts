@@ -134,7 +134,7 @@ export const DEFAULT_PLANS: readonly PlanInfo[] = [
   {
     id: "starter",
     name: "Starter",
-    monthlySolveLimit: 100,
+    monthlySolveLimit: 150,
     dailySolveLimit: null,
     maxN: 500,
     maxTimeLimitSec: 15,
@@ -143,7 +143,7 @@ export const DEFAULT_PLANS: readonly PlanInfo[] = [
     maxApiKeys: 2,
     historyRetentionDays: 30,
     allowPdfExport: true,
-    priceVndMonth: 199000,
+    priceVndMonth: 49000,
   },
   {
     id: "pro",
@@ -157,7 +157,7 @@ export const DEFAULT_PLANS: readonly PlanInfo[] = [
     maxApiKeys: 10,
     historyRetentionDays: 365,
     allowPdfExport: true,
-    priceVndMonth: 799000,
+    priceVndMonth: 199000,
   },
   {
     id: "enterprise",
@@ -211,11 +211,23 @@ export class AuthRepository {
   seedDefaultPlans(): void {
     runInTransaction(this.db, () => {
       const stmt = this.db.prepare(
-        `INSERT OR IGNORE INTO plans (
+        `INSERT INTO plans (
           id, name, monthly_solve_limit, daily_solve_limit, max_n, max_time_limit_sec,
           allowed_solvers_json, rate_limit_per_min, max_api_keys, history_retention_days,
           allow_pdf_export, price_vnd_month
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          name = excluded.name,
+          monthly_solve_limit = excluded.monthly_solve_limit,
+          daily_solve_limit = excluded.daily_solve_limit,
+          max_n = excluded.max_n,
+          max_time_limit_sec = excluded.max_time_limit_sec,
+          allowed_solvers_json = excluded.allowed_solvers_json,
+          rate_limit_per_min = excluded.rate_limit_per_min,
+          max_api_keys = excluded.max_api_keys,
+          history_retention_days = excluded.history_retention_days,
+          allow_pdf_export = excluded.allow_pdf_export,
+          price_vnd_month = excluded.price_vnd_month`,
       );
       for (const plan of DEFAULT_PLANS) {
         stmt.run(

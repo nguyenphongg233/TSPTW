@@ -38,7 +38,7 @@ const SAMPLE_PLAN = {
   maxApiKeys: 10,
   historyRetentionDays: 90,
   allowPdfExport: true,
-  priceVndMonth: 799000,
+  priceVndMonth: 199000,
 };
 
 afterEach(() => {

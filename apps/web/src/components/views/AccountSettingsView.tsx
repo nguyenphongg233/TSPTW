@@ -133,7 +133,8 @@ function computeInitials(name: string): string {
   );
 }
 
-function formatPlanPrice(priceVndMonth: number): string {
+function formatPlanPrice(planId: string, priceVndMonth: number): string {
+  if (planId === "enterprise") return "Custom";
   if (priceVndMonth <= 0) return "Free";
   return `${priceVndMonth.toLocaleString("en-US")} VND / month`;
 }
@@ -1665,7 +1666,7 @@ export function AccountSettingsView() {
                     {plan.name}
                   </span>
                   <span className="font-mono-tabular text-xs font-medium text-[var(--text-secondary)]">
-                    {formatPlanPrice(plan.priceVndMonth)}
+                    {formatPlanPrice(plan.id, plan.priceVndMonth)}
                   </span>
                 </div>
                 <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">

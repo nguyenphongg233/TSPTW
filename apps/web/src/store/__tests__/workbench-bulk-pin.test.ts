@@ -86,4 +86,48 @@ describe("workbench bulk actions and pinned baseline", () => {
     useWorkbenchStore.getState().clearPinnedBaseline();
     expect(useWorkbenchStore.getState().pinnedBaseline).toBeNull();
   });
+
+  it("clears pinnedBaseline when loading a new instance, blank geo map, or empty canvas", () => {
+    const snap = {
+      v: 1 as const,
+      type: "best_solution" as const,
+      seq: 1,
+      iter: 5,
+      elapsedMs: 50,
+      travelCost: 30,
+      completionTime: 50,
+      waitingTime: 0,
+      feasible: true,
+      source: "initial",
+      destroyOp: null,
+      repairOp: null,
+      route: [0, 1, 2, 3],
+      finishTime: [0, 10, 20, 30],
+    };
+
+    useWorkbenchStore.setState({ snapshots: [snap] });
+    useWorkbenchStore.getState().pinCurrentSolution();
+    expect(useWorkbenchStore.getState().pinnedBaseline).not.toBeNull();
+    useWorkbenchStore.getState().setInstance({ ...SAMPLE_INSTANCE, label: "other_instance" });
+    expect(useWorkbenchStore.getState().pinnedBaseline).toBeNull();
+
+    useWorkbenchStore.setState({ snapshots: [snap] });
+    useWorkbenchStore.getState().pinCurrentSolution();
+    useWorkbenchStore.getState().createBlankGeoCanvas("hanoi");
+    expect(useWorkbenchStore.getState().pinnedBaseline).toBeNull();
+
+    useWorkbenchStore.setState({ instance: SAMPLE_INSTANCE, snapshots: [snap] });
+    useWorkbenchStore.getState().pinCurrentSolution();
+    useWorkbenchStore.getState().clearToEmptyCanvas();
+    expect(useWorkbenchStore.getState().pinnedBaseline).toBeNull();
+  });
+
+  it("supports undo and redo after addExplicitNode", () => {
+    useWorkbenchStore.getState().addExplicitNode(40, 10);
+    expect(useWorkbenchStore.getState().instance?.n).toBe(4);
+    useWorkbenchStore.getState().undoInstance();
+    expect(useWorkbenchStore.getState().instance?.n).toBe(3);
+    useWorkbenchStore.getState().redoInstance();
+    expect(useWorkbenchStore.getState().instance?.n).toBe(4);
+  });
 });

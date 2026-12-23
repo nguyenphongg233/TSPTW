@@ -555,11 +555,11 @@ select:focus-visible {
     page-break-inside: avoid;
   }
 
-  body:has(.print-dispatch-sheet-root) > * {
+  body:has(#tsptw-dispatch-print-root) > *:not(#tsptw-dispatch-print-root) {
     display: none !important;
   }
 
-  body:has(.print-dispatch-sheet-root) .print-dispatch-sheet-root {
+  body:has(#tsptw-dispatch-print-root) #tsptw-dispatch-print-root {
     display: block !important;
     position: static !important;
   }

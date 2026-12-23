@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { Printer, X } from "lucide-react";
 import { deriveGanttStops } from "@/lib/gantt-schedule";
 import { formatObjective, getObjectiveUnit } from "@/lib/chart-format";
@@ -41,7 +42,7 @@ export function PrintDispatchSheet({ open, onClose }: PrintDispatchSheetProps) {
     return deriveGanttStops(activeSnapshot, instance.customers);
   }, [open, instance, activeSnapshot]);
 
-  if (!open || !instance || !activeSnapshot) return null;
+  if (!open || !instance || !activeSnapshot || typeof document === "undefined") return null;
 
   const isGeo = instance.coordinateSource === "geo";
   const startTimeSec = instance.geoMeta?.startTimeSec ?? 28800;
@@ -60,8 +61,9 @@ export function PrintDispatchSheet({ open, onClose }: PrintDispatchSheetProps) {
         ? `+${Math.round(val)}`
         : String(Math.round(val));
 
-  return (
+  return createPortal(
     <div
+      id="tsptw-dispatch-print-root"
       role="dialog"
       aria-modal="true"
       aria-label="Printable dispatch manifest"
@@ -188,6 +190,7 @@ export function PrintDispatchSheet({ open, onClose }: PrintDispatchSheetProps) {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

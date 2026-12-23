@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { AlignJustify, ChevronDown, Info, Lock, Rows3, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { StatusChip } from "@/components/ui/StatusChip";
@@ -99,6 +99,22 @@ export function StopsTable({ externalSearchQuery = "" }: StopsTableProps = {}) {
   const [editDraft, setEditDraft] = useState("");
   const [bulkOpen, setBulkOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [instance?.label]);
+
+  useEffect(() => {
+    if (!instance) {
+      setSelectedIds([]);
+      return;
+    }
+    const validIds = new Set(instance.customers.map((c) => c.id));
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [instance?.n, instance?.customers]);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 

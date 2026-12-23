@@ -339,6 +339,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
         instance: nextInstance,
         instanceHistoryPast: [],
         instanceHistoryFuture: [],
+        pinnedBaseline: null,
         savedCustomersBeforeRelax,
         workspaceTab: "map",
         hasValidationErrors: nextInstance
@@ -540,6 +541,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
         },
       },
       workspaceTab: "map",
+      instanceHistoryPast: [],
+      instanceHistoryFuture: [],
+      pinnedBaseline: null,
       hasValidationErrors: false,
       activeJobId: null,
       status: "idle",
@@ -593,6 +597,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
       const customers = [...state.instance.customers, newCustomer];
       const coords = [...state.instance.coords, { id: nextId, x: rx, y: ry }];
       return {
+        instanceHistoryPast: pushHistory(state.instanceHistoryPast, state.instance),
+        instanceHistoryFuture: [],
         instance: {
           ...state.instance,
           n: nextId,
@@ -845,6 +851,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
       instance: null,
       instanceHistoryPast: [],
       instanceHistoryFuture: [],
+      pinnedBaseline: null,
       savedCustomersBeforeRelax: null,
       hasValidationErrors: false,
       activeJobId: null,

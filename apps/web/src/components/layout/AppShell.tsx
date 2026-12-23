@@ -702,7 +702,7 @@ export function AppShell({
     setWorkspaceTab("map");
     setToast({
       kind: "info",
-      text: "Real-world map ready — click Place Stop to drop Depot and delivery pins.",
+      text: "Real-world map ready — click anywhere on the map to place Depot first, then add delivery stops.",
     });
   }, [createBlankGeoCanvas, setWorkspaceTab, setToast]);
 

@@ -475,6 +475,33 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
         circuity: 1.3,
         routeMode: "closed" as const,
       };
+      const hasDepot = state.instance.coords.some((pt) => pt.id === 0);
+      if (!hasDepot) {
+        const coords = [{ id: 0, x: rx, y: ry }, ...state.instance.coords];
+        const stopNames = {
+          ...(prevMeta.stopNames ?? {}),
+          0: name ?? prevMeta.stopNames?.[0] ?? "Depot #0",
+        };
+        return {
+          instanceHistoryPast: pushHistory(state.instanceHistoryPast, state.instance),
+          instanceHistoryFuture: [],
+          instance: {
+            ...state.instance,
+            coords,
+            presetRef: undefined,
+            rawInp: undefined,
+            dirty: true,
+            geoMeta: {
+              ...prevMeta,
+              center: [rx, ry],
+              stopNames,
+            },
+          },
+          selectedCustomerId: 0,
+          geoRouteGeometry: null,
+        };
+      }
+
       const hasTrailingSink =
         prevMeta.routeMode === "closed" &&
         state.instance.customers.length > 0 &&

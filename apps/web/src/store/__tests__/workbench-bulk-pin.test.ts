@@ -130,4 +130,33 @@ describe("workbench bulk actions and pinned baseline", () => {
     useWorkbenchStore.getState().redoInstance();
     expect(useWorkbenchStore.getState().instance?.n).toBe(4);
   });
+
+  it("places Depot (id 0) first on a blank geo canvas and supports undo", () => {
+    useWorkbenchStore.getState().createBlankGeoCanvas("hanoi");
+    expect(useWorkbenchStore.getState().instance?.coords).toEqual([]);
+
+    useWorkbenchStore.getState().addGeoNode(105.85, 21.02, "Main Depot");
+    let inst = useWorkbenchStore.getState().instance;
+    expect(inst?.n).toBe(0);
+    expect(inst?.customers).toEqual([]);
+    expect(inst?.coords).toEqual([{ id: 0, x: 105.85, y: 21.02 }]);
+    expect(inst?.geoMeta?.stopNames?.[0]).toBe("Main Depot");
+    expect(useWorkbenchStore.getState().selectedCustomerId).toBe(0);
+
+    useWorkbenchStore.getState().addGeoNode(105.86, 21.03, "Customer A");
+    inst = useWorkbenchStore.getState().instance;
+    expect(inst?.n).toBe(1);
+    expect(inst?.customers.map((c) => c.id)).toEqual([1]);
+    expect(inst?.coords.map((pt) => pt.id)).toEqual([0, 1]);
+    expect(inst?.geoMeta?.stopNames?.[1]).toBe("Customer A");
+
+    useWorkbenchStore.getState().undoInstance();
+    inst = useWorkbenchStore.getState().instance;
+    expect(inst?.n).toBe(0);
+    expect(inst?.coords.map((pt) => pt.id)).toEqual([0]);
+
+    useWorkbenchStore.getState().undoInstance();
+    inst = useWorkbenchStore.getState().instance;
+    expect(inst?.coords).toEqual([]);
+  });
 });

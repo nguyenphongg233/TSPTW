@@ -553,12 +553,19 @@ export function GeoRouteMap({
 
   const isSolving = status === "queued" || status === "running";
   const canEdit = !isSolving;
+  const hasDepot = Boolean(instance?.coords.some((pt) => pt.id === 0));
   toolModeRef.current = toolMode;
   isLockedRef.current = isSolving;
   showLabelsRef.current = showLabels;
   selectedCustomerIdRef.current = selectedCustomerId;
   hoveredCustomerIdRef.current = hoveredCustomerId;
   hasSolvedRef.current = Boolean(activeSnapshot);
+
+  useEffect(() => {
+    if (canEdit && instance?.coordinateSource === "geo" && !hasDepot) {
+      setToolMode("place");
+    }
+  }, [canEdit, instance?.coordinateSource, hasDepot]);
 
   useEffect(() => {
     setMounted(true);
@@ -1728,9 +1735,11 @@ export function GeoRouteMap({
           unvisitedCount={statusCounts.unvisited}
           canvasWidth={canvasWidth}
           preSolveHintText={
-            toolMode === "place"
-              ? "Click map to add a pin"
-              : "Drag pins · Run Solver to optimize"
+            !hasDepot
+              ? "Click anywhere on map to place Depot"
+              : toolMode === "place"
+                ? "Click map to add a delivery stop"
+                : "Drag Depot or pins · Run Solver to optimize"
           }
           hintDismissed={hintDismissed}
           onDismissHint={dismissHintPersistently}

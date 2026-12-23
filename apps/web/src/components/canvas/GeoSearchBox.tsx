@@ -12,7 +12,7 @@ function roundCoord(value: number): number {
 
 export function GeoSearchBox() {
   const instance = useWorkbenchStore((s) => s.instance);
-  const setInstance = useWorkbenchStore((s) => s.setInstance);
+  const addGeoNode = useWorkbenchStore((s) => s.addGeoNode);
   const setToast = useWorkbenchStore((s) => s.setToast);
 
   const [query, setQuery] = useState("");
@@ -93,64 +93,15 @@ export function GeoSearchBox() {
     const lng = roundCoord(result.lng);
     const lat = roundCoord(result.lat);
 
-    if (!instance) {
-      setInstance({
-        label: "custom_geo_map",
-        n: 0,
-        customers: [],
-        coords: [{ id: 0, x: lng, y: lat }],
-        coordinateSource: "geo",
-        dirty: true,
-        geoMeta: {
-          startTimeSec: 28800,
-          distanceMetric: "osrm",
-          speedKmh: 30,
-          circuity: 1.3,
-          routeMode: "closed",
-          center: [lng, lat],
-          zoom: 13,
-          stopNames: { 0: result.shortName },
-        },
-      });
-    } else {
-      const maxId = Math.max(
-        0,
-        ...instance.customers.map((c) => c.id),
-        ...instance.coords.map((pt) => pt.id),
-      );
-      const nextId = maxId + 1;
-      const nextCustomers = [
-        ...instance.customers,
-        { id: nextId, e: 0, l: 86400, s: 300 },
-      ];
-      const nextCoords = [...instance.coords, { id: nextId, x: lng, y: lat }];
-      const prevMeta = instance.geoMeta ?? {
-        startTimeSec: 28800,
-        distanceMetric: "osrm" as const,
-        speedKmh: 30,
-        circuity: 1.3,
-        routeMode: "closed" as const,
-      };
-      setInstance({
-        ...instance,
-        n: Math.max(instance.n, nextId),
-        customers: nextCustomers,
-        coords: nextCoords,
-        coordinateSource: "geo",
-        presetRef: undefined,
-        rawInp: undefined,
-        dirty: true,
-        geoMeta: {
-          ...prevMeta,
-          stopNames: {
-            ...(prevMeta.stopNames ?? {}),
-            [nextId]: result.shortName,
-          },
-        },
-      });
-    }
+    const hadDepot = Boolean(
+      instance?.coordinateSource === "geo" && instance.coords.some((pt) => pt.id === 0),
+    );
+    addGeoNode(lng, lat, result.shortName);
 
-    setToast({ kind: "info", text: `Added "${result.shortName}"` });
+    setToast({
+      kind: "info",
+      text: hadDepot ? `Added "${result.shortName}"` : `Set Depot: "${result.shortName}"`,
+    });
     setQuery("");
     setResults([]);
     setOpen(false);

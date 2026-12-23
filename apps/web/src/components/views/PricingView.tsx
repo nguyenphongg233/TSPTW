@@ -57,25 +57,16 @@ const PLAN_RANK: Record<string, number> = {
 interface TierMeta {
   Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   tagline: string;
-  topBarClass: string;
-  cardBorderClass: string;
-  headerClass: string;
+  cardClass: string;
   iconBoxClass: string;
-  titleClass: string;
-  mutedClass: string;
-  priceClass: string;
 }
 
 const DEFAULT_TIER_META: TierMeta = {
   Icon: Compass,
   tagline: "For learning & quick routing tests",
-  topBarClass: "bg-[var(--border-strong)]",
-  cardBorderClass: "border-[var(--border-subtle)]",
-  headerClass: "bg-[var(--bg-surface)]",
-  iconBoxClass: "bg-[var(--bg-subtle)] text-[var(--text-secondary-on-subtle)]",
-  titleClass: "text-[var(--text-primary)]",
-  mutedClass: "text-[var(--text-secondary)]",
-  priceClass: "text-[var(--text-primary)]",
+  cardClass: "border-[var(--border-subtle)] bg-[var(--bg-surface)]",
+  iconBoxClass:
+    "border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary-on-subtle)]",
 };
 
 const TIER_META: Record<string, TierMeta> = {
@@ -83,35 +74,21 @@ const TIER_META: Record<string, TierMeta> = {
   starter: {
     Icon: Zap,
     tagline: "For solo dispatchers & small shops",
-    topBarClass: "bg-[#D97706]",
-    cardBorderClass: "border-[var(--border-subtle)]",
-    headerClass: "bg-[var(--bg-surface)]",
-    iconBoxClass: "bg-[var(--warning-soft-bg)] text-[var(--warning-soft-text)]",
-    titleClass: "text-[var(--text-primary)]",
-    mutedClass: "text-[var(--text-secondary)]",
-    priceClass: "text-[var(--text-primary)]",
+    cardClass: "border-[var(--border-subtle)] bg-[var(--bg-surface)]",
+    iconBoxClass:
+      "border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]",
   },
   pro: {
     Icon: Rocket,
     tagline: "For dispatch teams & API automation",
-    topBarClass: "bg-[var(--cta-primary)]",
-    cardBorderClass: "border-[var(--border-accent)]",
-    headerClass: "bg-[var(--accent-soft-bg)]",
-    iconBoxClass: "bg-[var(--cta-primary)] text-[var(--cta-primary-text)]",
-    titleClass: "text-[var(--text-primary)]",
-    mutedClass: "text-[var(--accent-soft-text)]",
-    priceClass: "text-[var(--text-primary)]",
+    cardClass: "border-[var(--border-accent)] bg-[var(--bg-surface)] ring-1 ring-[var(--border-accent)]",
+    iconBoxClass: "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]",
   },
   enterprise: {
     Icon: Building2,
     tagline: "For high-volume logistics & custom SLAs",
-    topBarClass: "bg-[var(--cta-primary)]",
-    cardBorderClass: "border-[#27272A]",
-    headerClass: "bg-[#18181B]",
-    iconBoxClass: "bg-[#27272A] text-[#FAFAFA]",
-    titleClass: "text-[#FAFAFA]",
-    mutedClass: "text-[#D4D4D8]",
-    priceClass: "text-[#FAFAFA]",
+    cardClass: "border-[var(--border-strong)] bg-[var(--bg-app)]",
+    iconBoxClass: "bg-[var(--text-primary)] text-[var(--bg-surface)]",
   },
 };
 
@@ -449,173 +426,164 @@ export function PricingView() {
               const isPrimaryCta = isRecommended && (!authenticated || isUpgrade);
               const meta = TIER_META[plan.id] ?? DEFAULT_TIER_META;
               const TierIcon = meta.Icon;
-
-              const currentBadgeClass = isEnterprise
-                ? "bg-[#FCE8EC] text-[#9F1239]"
-                : isRecommended
-                  ? "border border-[var(--border-accent)] bg-[var(--bg-surface)] text-[var(--accent-soft-text)]"
-                  : "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-text)]";
+              const quotaStripClass = isEnterprise
+                ? "border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                : "bg-[var(--bg-subtle)]";
+              const solverChipClass = isEnterprise
+                ? "border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                : "border border-[var(--border-subtle)] bg-[var(--bg-app)]";
+              const resolvedCardClass = isCurrent && !isRecommended
+                ? isEnterprise
+                  ? "border-[var(--border-accent)] bg-[var(--bg-app)]"
+                  : "border-[var(--border-accent)] bg-[var(--bg-surface)]"
+                : meta.cardClass;
 
               return (
                 <section
                   key={plan.id}
-                  className={`flex flex-col overflow-hidden rounded-xl border bg-[var(--bg-surface)] shadow-[var(--shadow-xs)] transition-colors ${
-                    isCurrent && !isEnterprise
-                      ? "border-[var(--border-accent)]"
-                      : meta.cardBorderClass
-                  }`}
+                  className={`flex flex-1 flex-col rounded-xl border p-5 shadow-[var(--shadow-xs)] transition-colors ${resolvedCardClass}`}
                 >
-                  <div className={`h-1 w-full ${meta.topBarClass}`} aria-hidden="true" />
-
-                  <div className={`p-5 pb-4 ${meta.headerClass}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${meta.iconBoxClass}`}
-                        >
-                          <TierIcon strokeWidth={1.75} className="h-4 w-4" />
-                        </span>
-                        <h2 className={`truncate text-base font-semibold ${meta.titleClass}`}>
-                          {plan.name}
-                        </h2>
-                      </div>
-
-                      {isCurrent ? (
-                        <span
-                          className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${currentBadgeClass}`}
-                        >
-                          Current Plan
-                        </span>
-                      ) : isRecommended ? (
-                        <span className="shrink-0 rounded-full bg-[var(--cta-primary)] px-2.5 py-0.5 text-xs font-medium text-[var(--cta-primary-text)]">
-                          Popular
-                        </span>
-                      ) : null}
-                    </div>
-
-                    <p className={`mt-2 min-h-[34px] text-xs leading-[1.45] ${meta.mutedClass}`}>
-                      {meta.tagline}
-                    </p>
-
-                    <div className="mt-3 flex items-baseline gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <span
-                        className={`font-mono-tabular text-2xl font-bold tracking-tight ${meta.priceClass}`}
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${meta.iconBoxClass}`}
                       >
-                        {formatDisplayedPrice(plan, billingCycle)}
+                        <TierIcon strokeWidth={1.75} className="h-4 w-4" />
                       </span>
-                      {!isEnterprise && (
-                        <span className={`text-xs ${meta.mutedClass}`}>/ month</span>
-                      )}
+                      <h2 className="truncate text-base font-semibold text-[var(--text-primary)]">
+                        {plan.name}
+                      </h2>
                     </div>
 
-                    <p className={`mt-1 min-h-[18px] text-xs ${meta.mutedClass}`}>
-                      {formatBillingNote(plan, billingCycle)}
-                    </p>
+                    {isCurrent ? (
+                      <span className="shrink-0 rounded-full bg-[var(--accent-soft-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]">
+                        Current Plan
+                      </span>
+                    ) : isRecommended ? (
+                      <span className="shrink-0 rounded-full bg-[var(--accent-soft-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent-soft-text)]">
+                        Popular
+                      </span>
+                    ) : null}
                   </div>
 
-                  <div className="flex flex-1 flex-col border-t border-[var(--border-subtle)] p-5 pt-4">
-                    <div className="grid grid-cols-3 gap-1.5 rounded-lg bg-[var(--bg-subtle)] p-2.5 text-center">
-                      <div>
-                        <div className="text-xs text-[var(--text-secondary-on-subtle)]">
-                          Solves
-                        </div>
-                        <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--text-primary)]">
-                          {formatCompactSolves(plan)}
-                        </div>
+                  <p className="mt-2 min-h-[34px] text-xs leading-[1.45] text-[var(--text-secondary)]">
+                    {meta.tagline}
+                  </p>
+
+                  <div className="mt-3 flex items-baseline gap-1.5">
+                    <span className="font-mono-tabular text-2xl font-bold tracking-tight text-[var(--text-primary)]">
+                      {formatDisplayedPrice(plan, billingCycle)}
+                    </span>
+                    {!isEnterprise && (
+                      <span className="text-xs text-[var(--text-secondary)]">/ month</span>
+                    )}
+                  </div>
+
+                  <p className="mt-1 min-h-[18px] text-xs text-[var(--text-secondary)]">
+                    {formatBillingNote(plan, billingCycle)}
+                  </p>
+
+                  <div className={`mt-4 grid grid-cols-3 gap-1.5 rounded-lg p-2.5 text-center ${quotaStripClass}`}>
+                    <div>
+                      <div className="text-xs text-[var(--text-secondary-on-subtle)]">
+                        Solves
                       </div>
-                      <div className="border-x border-[var(--border-subtle)] px-1">
-                        <div className="text-xs text-[var(--text-secondary-on-subtle)]">
-                          Max N
-                        </div>
-                        <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--text-primary)]">
-                          {plan.maxN.toLocaleString("en-US")}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-xs text-[var(--text-secondary-on-subtle)]">
-                          Limit
-                        </div>
-                        <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--text-primary)]">
-                          {plan.maxTimeLimitSec}s
-                        </div>
+                      <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--text-primary)]">
+                        {formatCompactSolves(plan)}
                       </div>
                     </div>
-
-                    <div className="mt-4">
-                      <div className="text-xs font-medium text-[var(--text-secondary)]">
-                        Solver engines
+                    <div className="border-x border-[var(--border-subtle)] px-1">
+                      <div className="text-xs text-[var(--text-secondary-on-subtle)]">
+                        Max N
                       </div>
-                      <div className="mt-1.5 flex min-h-[56px] flex-wrap content-start gap-1.5">
-                        {plan.allowedSolvers.map((solverId) => (
-                          <span
-                            key={solverId}
-                            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2 py-0.5 text-xs font-medium text-[var(--text-primary)]"
-                          >
-                            {formatSolverDisplay(solverId)}
-                          </span>
-                        ))}
+                      <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--text-primary)]">
+                        {plan.maxN.toLocaleString("en-US")}
                       </div>
                     </div>
+                    <div>
+                      <div className="text-xs text-[var(--text-secondary-on-subtle)]">
+                        Limit
+                      </div>
+                      <div className="font-mono-tabular mt-0.5 text-xs font-semibold text-[var(--text-primary)]">
+                        {plan.maxTimeLimitSec}s
+                      </div>
+                    </div>
+                  </div>
 
-                    <ul className="mt-4 flex-1 space-y-2 border-t border-[var(--border-subtle)] pt-3.5 text-xs text-[var(--text-secondary)]">
-                      <li className="flex items-center gap-2">
-                        {plan.maxApiKeys > 0 ? (
-                          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
-                        ) : (
-                          <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
-                        )}
-                        <span className={plan.maxApiKeys > 0 ? "text-[var(--text-primary)]" : ""}>
-                          {plan.maxApiKeys > 0
-                            ? `${plan.maxApiKeys} API ${plan.maxApiKeys === 1 ? "key" : "keys"}`
-                            : "No API keys"}
+                  <div className="mt-4">
+                    <div className="text-xs font-medium text-[var(--text-secondary)]">
+                      Solver engines
+                    </div>
+                    <div className="mt-1.5 flex min-h-[56px] flex-wrap content-start gap-1.5">
+                      {plan.allowedSolvers.map((solverId) => (
+                        <span
+                          key={solverId}
+                          className={`rounded-md px-2 py-0.5 text-xs font-medium text-[var(--text-primary)] ${solverChipClass}`}
+                        >
+                          {formatSolverDisplay(solverId)}
                         </span>
-                      </li>
-                      <li className="flex items-center gap-2">
+                      ))}
+                    </div>
+                  </div>
+
+                  <ul className="mt-4 flex-1 space-y-2 border-t border-[var(--border-subtle)] pt-3.5 text-xs text-[var(--text-secondary)]">
+                    <li className="flex items-center gap-2">
+                      {plan.maxApiKeys > 0 ? (
                         <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
-                        <span className="text-[var(--text-primary)]">
-                          {formatRetentionLabel(plan.historyRetentionDays)}
-                        </span>
-                      </li>
-                      <li className="flex items-center gap-2">
-                        {plan.allowPdfExport ? (
-                          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
-                        ) : (
-                          <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
-                        )}
-                        <span className={plan.allowPdfExport ? "text-[var(--text-primary)]" : ""}>
-                          PDF solution report export
-                        </span>
-                      </li>
-                    </ul>
-
-                    <button
-                      type="button"
-                      disabled={isCurrent || isSwitching}
-                      onClick={() => void handleSelectPlan(plan)}
-                      className={`mt-5 inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                        isCurrent
-                          ? "border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
-                          : isPrimaryCta
-                            ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)] hover:bg-[var(--cta-primary-hover)]"
-                            : "border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                      }`}
-                    >
-                      {isSwitching ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : isCurrent ? (
-                        <Check className="h-3.5 w-3.5" />
-                      ) : null}
-                      <span>
-                        {!authenticated
-                          ? "Get Started"
-                          : isCurrent
-                            ? "Current Plan"
-                            : isPaidCheckout && isUpgrade
-                              ? `Upgrade to ${plan.name}`
-                              : `Switch to ${plan.name}`}
+                      ) : (
+                        <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+                      )}
+                      <span className={plan.maxApiKeys > 0 ? "text-[var(--text-primary)]" : ""}>
+                        {plan.maxApiKeys > 0
+                          ? `${plan.maxApiKeys} API ${plan.maxApiKeys === 1 ? "key" : "keys"}`
+                          : "No API keys"}
                       </span>
-                    </button>
-                  </div>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
+                      <span className="text-[var(--text-primary)]">
+                        {formatRetentionLabel(plan.historyRetentionDays)}
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      {plan.allowPdfExport ? (
+                        <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-feasible)]" />
+                      ) : (
+                        <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+                      )}
+                      <span className={plan.allowPdfExport ? "text-[var(--text-primary)]" : ""}>
+                        PDF solution report export
+                      </span>
+                    </li>
+                  </ul>
+
+                  <button
+                    type="button"
+                    disabled={isCurrent || isSwitching}
+                    onClick={() => void handleSelectPlan(plan)}
+                    className={`mt-5 inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                      isCurrent
+                        ? "border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                        : isPrimaryCta
+                          ? "bg-[var(--cta-primary)] text-[var(--cta-primary-text)] hover:bg-[var(--cta-primary-hover)]"
+                          : "border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                    }`}
+                  >
+                    {isSwitching ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : isCurrent ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : null}
+                    <span>
+                      {!authenticated
+                        ? "Get Started"
+                        : isCurrent
+                          ? "Current Plan"
+                          : isPaidCheckout && isUpgrade
+                            ? `Upgrade to ${plan.name}`
+                            : `Switch to ${plan.name}`}
+                    </span>
+                  </button>
                 </section>
               );
             })}
